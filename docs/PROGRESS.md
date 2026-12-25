@@ -3,34 +3,42 @@
 Read this, then [CLAUDE.md](../CLAUDE.md), before continuing. [FEATURES.md](FEATURES.md) lists what
 works, [ROADMAP.md](ROADMAP.md) what comes next.
 
-## State on 24 December 2026, 23:30
+## State on 25 December 2026
 
-**The P0 workflow passes end to end** as an automated test that clicks through the real panels
+**The whole workflow of the plan passes** as an automated test that clicks through the real panels
 (`tests/UiTests.cpp`): load a sound and an instrument, compose, edit notes, arrange, play, mix, save,
-reopen, render. All P1 items of the plan are done, and from P2: VST3 hosting, latency compensation,
-stretching, pitch, slicing, sidechain and stems.
+reopen, render. Everything the plan marked as essential or important is done. From the optional part:
+VST3 hosting, latency compensation, stretching, pitch, slicing, sidechain, stems, templates, knob
+recording, mono and glide.
 
 | Area | State |
 |---|---|
 | Model, commands, undo, project files, command-line tool | done, tested |
 | Engine, sampler, slicer, two synths, 12 effects, export | done, tested |
 | VST3 hosting | done, tested with two plugins built from JUCE's examples, none of them commercial |
-| Interface | done, tested with simulated input and screenshots |
-| Real audio device, output muted | 20 s of the demo song: no dropouts, 6 to 9 % CPU at 10 ms |
+| Interface | done, tested with simulated input, screenshots and key presses sent to the real program |
+| Real audio device, output muted | 240 s of the demo song: no dropouts, 8 % CPU at 10 ms |
 | Recording | tested with synthetic input only |
+
+### Test results
+
+@RESULTS@
 
 ## Checklist for a person
 
 Nothing here could be checked by a program or without disturbing the night:
 
-1. **Listen** to the demo song, the factory sounds and each preset. Clicks, harshness, wrong balance?
+1. **Listen** to the demo song, the four templates, the factory sounds and each preset. Clicks, harshness, wrong
+   balance? Levels were set by measurement only.
 2. **Play and edit** for ten minutes. Do dragging, scrolling and snapping feel right?
 3. **Record** a microphone: choose the input in Options > Settings > Audio, arm with the record button, play.
    Does the take land on the beat? Try the count-in too.
-4. **MIDI keyboard:** play a channel, then record notes.
-5. **ASIO**, if you have a driver.
-6. **Your own VST3 plugins:** Options > Scan plugins. Open windows, automate a parameter, save, reopen.
-7. **Smart App Control** (below): does the packaged `Sonarium.exe` start on this PC and on another one?
+4. **MIDI keyboard:** play a channel with pedal and pitch wheel, link a knob (right click a control), record notes.
+5. **Record knob movements** (right click the record button) with the mouse and the wheel while the song plays.
+6. **Mono and glide** in the synthesizers: does a played bass line feel right?
+7. **ASIO**, if you have a driver.
+8. **Your own VST3 plugins:** Options > VST3 plugins. Open windows, automate a parameter, save, reopen.
+9. **Smart App Control** (below): does the packaged `Sonarium.exe` start on this PC and on another one?
 
 ## Known problem: Smart App Control
 
@@ -43,7 +51,11 @@ executable is the proper fix for distribution.
 ## Lessons that cost time
 
 - Values from `session.project()` are stale after any command. Copy what you need first.
-- An `Engine` is large. Tests keep it on the heap; dozens on one stack overflow it (exit code 127 without output).
+- An `Engine` and a `Session` are large. Tests keep them on the heap or in a function of their own; dozens in one
+  function overflow the stack (exit code 127 without output).
 - A plugin's state is read a moment after its last change, so that the audio side has the new values. Saving
   and undo read it at once.
-- Peak functions skip NaN. Use `isFinite`.
+- Peak functions skip NaN, so a level check can pass on broken sound. Use `isFinite` or `Engine::invalidBlocks()`.
+  One division by zero in a fade once silenced the demo song after five seconds while every test passed.
+- Do not edit sources while a build runs in the background: a mix of old and new files fails in ways that look like bugs.
+- On Windows, JUCE forgets the right mouse button before a button's click callback. Use `ButtonWithMenu`.

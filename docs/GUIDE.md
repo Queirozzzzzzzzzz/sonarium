@@ -39,6 +39,7 @@
 
 ## MIDI devices
 
+- A MIDI device works as soon as it is plugged in. Options > Settings > Audio and MIDI can switch it off.
 - Notes play the selected channel. The sustain pedal holds them, the pitch wheel bends them by up to two semitones.
 - Right click a knob, choose "Link to a MIDI controller" and move a knob on your device. From then on it moves the one on the screen.
 

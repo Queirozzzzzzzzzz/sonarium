@@ -11,10 +11,15 @@ namespace sonarium {
 
 Session::Session()
     : engine([this](const juce::String& path, const SampleVariant& variant) { return library.get(path, variant); }, &pluginHost),
-      host(engine, recorder), recovery(appDataFolder().getChildFile("Recovery")) {
+      host(engine, recorder, prefs), recovery(appDataFolder().getChildFile("Recovery")) {
     FactoryContent::unpack();
     store.addListener(this);
     library.addChangeListener(this);
+    host.onNotice = [this](const juce::String& text, bool isError) { post(text, isError); };
+    host.beforeRestart = [this] {
+        if (recorder.isRecording())
+            finishRecording(); // its file has the rate of the device that is gone
+    };
     replaceProject(createDefaultProject(), {});
     startTimerHz(30);
 }
@@ -349,6 +354,7 @@ void Session::startRecording() {
         return;
     }
     const auto target = recordingFolder().getChildFile("Recording " + juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M-%S") + ".wav");
+    recordLatency = host.roundTripLatency();
     if (const auto result = recorder.start(target, engine.sampleRate(), host.numInputs()); result.failed())
         post(result.getErrorMessage(), true);
 }
@@ -414,7 +420,7 @@ void Session::finishRecording() {
     // Place the take on the first track that is free there.
     const auto& p = project();
     // The player heard the song late by the device and by slow plugins.
-    const double latency = (host.roundTripLatency() + engine.latencyOf(p.master().id)) / engine.sampleRate();
+    const double latency = (recordLatency + engine.latencyOf(p.master().id)) / engine.sampleRate();
     const int length = std::max(ticksPerStep, (int) ((recorded / engine.sampleRate() - latency) * p.bpm / 60.0 * ticksPerBeat));
     const auto track = freeTrack(recordStartTick, length, "Recordings");
     run("clips.add", makeArgs({ { "clips", juce::Array<juce::var> { makeArgs({ { "kind", "audio" }, { "source", sample }, { "track", track },

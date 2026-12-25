@@ -72,6 +72,10 @@ undoable and part of the project.
 collected on the message thread. Knob movements are found by comparing versions of the project, so they are
 recorded whoever moves the knob. While a control is recorded, older automation of it is ignored.
 
+**Devices** (`AudioHost`): when an output disappears JUCE falls back to another; the host ends a running take, tells the
+user, and returns to the chosen output once it is back. `MidiInputs` opens every MIDI input that is plugged in and was
+not switched off. Tests use a made-up device type, so they never touch real devices.
+
 **MIDI input** (`AudioHost`): notes go to the selected channel, and end on the channel they began on. The pedal
 is handled before the engine. Controllers are queued for the message thread, where `Session` turns them into
 ordinary commands through `Project::controllers`.

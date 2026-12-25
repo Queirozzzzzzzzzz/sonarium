@@ -161,7 +161,7 @@ private:
     ControlRecorder controls;
     Id wheelChannel = 0; // which channel the pitch wheel bent last, and how far
     float wheelBend = 0.0f;
-    int recordStartTick = 0;
+    int recordStartTick = 0, recordLatency = 0;
     juce::String recordGesture, pendingPreview;
     std::map<std::pair<Id, int>, RecordedNote> heldNotes;
 

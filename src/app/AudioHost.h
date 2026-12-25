@@ -1,5 +1,7 @@
 #pragma once
 
+#include "app/MidiInputs.h"
+#include "app/Preferences.h"
 #include "audio/Engine.h"
 #include "audio/Recorder.h"
 
@@ -10,9 +12,9 @@
 namespace sonarium {
 
 /** Connects the engine to audio and MIDI devices. */
-class AudioHost : private juce::AudioIODeviceCallback, private juce::MidiInputCallback {
+class AudioHost : private juce::AudioIODeviceCallback, private juce::MidiInputCallback, private juce::ChangeListener {
 public:
-    AudioHost(Engine&, Recorder&);
+    AudioHost(Engine&, Recorder&, Preferences&);
     ~AudioHost() override;
 
     /** Opens the saved device, or the default output. Returns an error to show, or an empty string. */
@@ -26,6 +28,10 @@ public:
     int numInputs() const { return inputs; }
     /** Samples between playing a sound and recording it. */
     int roundTripLatency() const;
+    /** Something the user should know about the devices, and whether it is a problem. */
+    std::function<void(const juce::String&, bool)> onNotice;
+    /** On the message thread, before the engine changes to the rate of a device that starts. */
+    std::function<void()> beforeRestart;
     /** Discards all output; used by automated tests. */
     void setSilent(bool shouldBeSilent) { silent = shouldBeSilent; }
 
@@ -43,11 +49,16 @@ private:
     void audioDeviceIOCallbackWithContext(const float* const*, int, float* const*, int, int, const juce::AudioIODeviceCallbackContext&) override;
     void audioDeviceAboutToStart(juce::AudioIODevice*) override;
     void audioDeviceStopped() override;
+    void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& m) override { receiveMidi(m); }
 
     Engine& engine;
     Recorder& recorder;
+    Preferences& prefs;
     juce::AudioDeviceManager manager;
+    MidiInputs midiInputs;
+    juce::StringArray outputs; // that were there at the last look
+    juce::String lastOutput;
     juce::CriticalSection midiLock; // several MIDI devices may call at once; the engine queue takes one writer
     RealtimeQueue<Controller, 1024> controllers;
     std::bitset<128> pressed, sustained; // keys; sustained ones were released while the pedal was down

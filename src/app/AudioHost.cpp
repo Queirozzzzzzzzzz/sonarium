@@ -2,7 +2,11 @@
 
 namespace sonarium {
 
-AudioHost::AudioHost(Engine& e, Recorder& r) : engine(e), recorder(r) {}
+AudioHost::AudioHost(Engine& e, Recorder& r, Preferences& p) : engine(e), recorder(r), prefs(p) {
+    midiInputs.isOpen = [this](const juce::String& id) { return manager.isMidiInputDeviceEnabled(id); };
+    midiInputs.setOpen = [this](const juce::String& id, bool on) { manager.setMidiInputDeviceEnabled(id, on); };
+    midiInputs.switchedOff = juce::StringArray::fromLines(prefs.values().getValue("midiInputsOff"));
+}
 AudioHost::~AudioHost() { close(); }
 
 juce::String AudioHost::open(const juce::XmlElement* savedState) {
@@ -10,14 +14,47 @@ juce::String AudioHost::open(const juce::XmlElement* savedState) {
     const bool wantsInput = savedState != nullptr && savedState->getStringAttribute("audioInputDeviceName").isNotEmpty();
     const auto error = manager.initialise(wantsInput ? 2 : 0, 2, savedState, true);
     manager.addMidiInputDeviceCallback({}, this);
-    for (const auto& device : juce::MidiInput::getAvailableDevices())
-        if (savedState == nullptr)
-            manager.setMidiInputDeviceEnabled(device.identifier, true);
     manager.addAudioCallback(this);
+    if (auto* type = manager.getCurrentDeviceTypeObject())
+        outputs = type->getDeviceNames(false);
+    lastOutput = manager.getCurrentAudioDevice() != nullptr ? manager.getAudioDeviceSetup().outputDeviceName : juce::String();
+    if (const auto wanted = savedState != nullptr ? savedState->getStringAttribute("audioOutputDeviceName") : juce::String();
+        onNotice && wanted.isNotEmpty() && lastOutput.isNotEmpty() && wanted != lastOutput)
+        onNotice(wanted + " is not connected. The sound goes to " + lastOutput, true);
+    changeListenerCallback(nullptr);
+    manager.addChangeListener(this);
     return error;
 }
 
+/** Devices came, went or were chosen. JUCE itself changes to another output when the one in use disappears. */
+void AudioHost::changeListenerCallback(juce::ChangeBroadcaster*) {
+    juce::StringArray plugged;
+    for (const auto& device : juce::MidiInput::getAvailableDevices())
+        plugged.add(device.identifier);
+    midiInputs.update(plugged);
+    if (const auto off = midiInputs.switchedOff.joinIntoString("\n"); off != prefs.values().getValue("midiInputsOff"))
+        prefs.values().setValue("midiInputsOff", off);
+
+    const auto current = [this] { return manager.getCurrentAudioDevice() != nullptr ? manager.getAudioDeviceSetup().outputDeviceName : juce::String(); };
+    auto* type = manager.getCurrentDeviceTypeObject();
+    const auto now = type != nullptr ? type->getDeviceNames(false) : juce::StringArray();
+    const bool appeared = std::any_of(now.begin(), now.end(), [this](const auto& name) { return ! outputs.contains(name); });
+    outputs = now;
+    if (const auto wanted = manager.createStateXml(); appeared) {
+        const auto name = wanted != nullptr ? wanted->getStringAttribute("audioOutputDeviceName") : juce::String();
+        if (manager.getCurrentAudioDevice() == nullptr || (name != current() && now.contains(name)))
+            manager.initialise(wanted != nullptr && wanted->getStringAttribute("audioInputDeviceName").isNotEmpty() ? 2 : 0, 2, wanted.get(), true);
+    }
+    const auto previous = std::exchange(lastOutput, current());
+    if (onNotice && previous.isNotEmpty() && previous != lastOutput && ! now.contains(previous))
+        onNotice(lastOutput.isEmpty() ? previous + " was disconnected. There is no sound until an output is connected"
+                                      : previous + " was disconnected. The sound now goes to " + lastOutput, true);
+    else if (onNotice && previous != lastOutput && appeared && lastOutput.isNotEmpty())
+        onNotice("The sound goes to " + lastOutput, false);
+}
+
 void AudioHost::close() {
+    manager.removeChangeListener(this);
     manager.removeAudioCallback(this);
     manager.removeMidiInputDeviceCallback({}, this);
     manager.closeAudioDevice();
@@ -49,6 +86,8 @@ void AudioHost::audioDeviceAboutToStart(juce::AudioIODevice* device) {
     ready = false;
     inputs = device->getActiveInputChannels().countNumberOfSetBits();
     const auto start = [this, rate = device->getCurrentSampleRate()] {
+        if (beforeRestart)
+            beforeRestart();
         engine.prepare(rate);
         ready = true;
     };

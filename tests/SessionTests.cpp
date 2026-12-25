@@ -22,6 +22,133 @@ struct SessionTests : juce::UnitTest {
     }
 
     // On its own, as objects that hold an engine are too large to share the stack with those below.
+    /** Audio devices that exist only in this test, so that they can be unplugged. */
+    struct FakeDevices : juce::AudioIODeviceType {
+        struct Device : juce::AudioIODevice {
+            Device(const juce::String& n, double r, bool hasInput) : AudioIODevice(n, "Fake"), rate(r), input(hasInput) {}
+            juce::StringArray getOutputChannelNames() override { return { "L", "R" }; }
+            juce::StringArray getInputChannelNames() override { return input ? juce::StringArray { "L", "R" } : juce::StringArray(); }
+            juce::Array<double> getAvailableSampleRates() override { return { rate }; }
+            juce::Array<int> getAvailableBufferSizes() override { return { 256 }; }
+            int getDefaultBufferSize() override { return 256; }
+            juce::String open(const juce::BigInteger&, const juce::BigInteger&, double, int) override { opened = true; return {}; }
+            void close() override { stop(); opened = false; }
+            bool isOpen() override { return opened; }
+            void start(juce::AudioIODeviceCallback* c) override { callback = c; if (c != nullptr) c->audioDeviceAboutToStart(this); }
+            void stop() override { if (auto* c = std::exchange(callback, nullptr)) c->audioDeviceStopped(); }
+            bool isPlaying() override { return callback != nullptr; }
+            juce::String getLastError() override { return {}; }
+            int getCurrentBufferSizeSamples() override { return 256; }
+            double getCurrentSampleRate() override { return rate; }
+            int getCurrentBitDepth() override { return 32; }
+            juce::BigInteger getActiveOutputChannels() const override { return 3; }
+            juce::BigInteger getActiveInputChannels() const override { return input ? 3 : 0; }
+            int getOutputLatencyInSamples() override { return 0; }
+            int getInputLatencyInSamples() override { return 0; }
+            void run(int blocks) {
+                juce::AudioBuffer<float> in(2, 256), out(2, 256);
+                in.clear();
+                for (int i = 0; i < blocks && callback != nullptr; ++i)
+                    callback->audioDeviceIOCallbackWithContext(in.getArrayOfReadPointers(), input ? 2 : 0, out.getArrayOfWritePointers(), 2, 256, {});
+            }
+            double rate;
+            bool input, opened = false;
+            juce::AudioIODeviceCallback* callback = nullptr;
+        };
+        FakeDevices() : AudioIODeviceType("Fake") {}
+        void scanForDevices() override {}
+        juce::StringArray getDeviceNames(bool) const override { return names; }
+        int getDefaultDeviceIndex(bool) const override { return 0; }
+        int getIndexOfDevice(juce::AudioIODevice* d, bool) const override { return d != nullptr ? names.indexOf(d->getName()) : -1; }
+        bool hasSeparateInputsAndOutputs() const override { return false; }
+        juce::AudioIODevice* createDevice(const juce::String& out, const juce::String& in) override {
+            const auto name = out.isNotEmpty() ? out : in;
+            return names.contains(name) ? new Device(name, name == "Interface" ? 44100.0 : 48000.0, in.isNotEmpty()) : nullptr;
+        }
+        void plug(const juce::StringArray& now) {
+            names = now;
+            callDeviceChangeListeners();
+            test::runMessages(50);
+        }
+        juce::StringArray names;
+    };
+
+    void testDevicesComeAndGo() {
+        beginTest("Audio devices come and go");
+        {
+            Session s;
+            auto& devices = s.audio().devices();
+            auto* fake = new FakeDevices;
+            devices.addAudioDeviceType(std::unique_ptr<juce::AudioIODeviceType>(fake)); // the only one, so no real device is touched
+            const auto output = [&] { return devices.getCurrentAudioDevice() != nullptr ? devices.getCurrentAudioDevice()->getName() : juce::String(); };
+            s.audio().open(nullptr);
+            expect(output().isEmpty() && ! s.audio().isRunning(), "started without any device");
+            fake->plug({ "Speakers" });
+            expectEquals(output(), juce::String("Speakers"));
+            expect(s.audio().isRunning());
+            fake->plug({ "Speakers", "Interface" });
+            expectEquals(output(), juce::String("Speakers"), "a new device is not used unasked");
+            auto setup = devices.getAudioDeviceSetup();
+            setup.outputDeviceName = setup.inputDeviceName = "Interface";
+            expect(devices.setAudioDeviceSetup(setup, true).isEmpty());
+            test::runMessages(50);
+            expect(output() == "Interface" && s.audio().numInputs() == 2);
+            expectEquals(s.audioEngine().sampleRate(), 44100.0);
+
+            // Unplugged in the middle of a take: the take ends, playing goes on
+            const auto samples = s.project().samples.size();
+            const test::TemporaryFolder folder;
+            expect(s.save(folder.file("Take.sonarium")).wasOk());
+            s.setSongMode(true);
+            s.setRecordSource(Session::RecordSource::audio);
+            s.setRecordArmed(true);
+            s.togglePlay();
+            expect(s.isRecording());
+            static_cast<FakeDevices::Device*>(devices.getCurrentAudioDevice())->run(172); // one second
+            fake->plug({ "Speakers" });
+            expectEquals(output(), juce::String("Speakers"));
+            expectEquals(s.audioEngine().sampleRate(), 48000.0);
+            expect(! s.isRecording() && s.isPlaying());
+            expectEquals(s.project().samples.size(), samples + 1, "the take was kept");
+            const auto clip = s.project().clips->empty() ? Clip() : s.project().clips->back();
+            expectWithinAbsoluteError((double) clip.length / s.project().ticksPerBar(), s.project().bpm / 60.0 / s.project().beatsPerBar, 0.02, "one second long");
+            s.stop();
+            fake->plug({ "Speakers", "Interface" });
+            expectEquals(output(), juce::String("Interface"), "the chosen device is used again when it is back");
+            fake->plug({});
+            expect(output().isEmpty() && ! s.audio().isRunning());
+            fake->plug({ "Interface" });
+            expectEquals(output(), juce::String("Interface"));
+            s.audio().close();
+        }
+
+        beginTest("MIDI inputs open when plugged in, unless switched off");
+        {
+            MidiInputs inputs;
+            std::set<juce::String> open;
+            juce::StringArray opened;
+            inputs.isOpen = [&](const juce::String& id) { return open.contains(id); };
+            inputs.setOpen = [&](const juce::String& id, bool on) {
+                if (on && id != "busy") { open.insert(id); opened.add(id); }
+                else open.erase(id);
+            };
+            inputs.update({ "keys", "busy" });
+            expect(open == std::set<juce::String> { "keys" });
+            inputs.update({ "keys", "busy", "pads" });
+            expect(open == std::set<juce::String> { "keys", "pads" });
+            open.erase("pads"); // in the settings
+            inputs.update({ "keys", "busy", "pads" });
+            expect(inputs.switchedOff == juce::StringArray("pads"), "a busy device was not switched off");
+            inputs.update({ "busy" });
+            inputs.update({ "keys", "busy", "pads" });
+            expect(open == std::set<juce::String> { "keys" });
+            expectEquals(opened.joinIntoString(" "), juce::String("keys pads keys"), "opened again, as the old connection is dead");
+            open.insert("pads");
+            inputs.update({ "keys", "busy", "pads" });
+            expect(inputs.switchedOff.isEmpty());
+        }
+    }
+
     void testPitchWheel() {
         beginTest("Recording the pitch wheel");
         {
@@ -378,6 +505,7 @@ struct SessionTests : juce::UnitTest {
         }
 
         testPitchWheel();
+        testDevicesComeAndGo();
 
         beginTest("A knob of a MIDI device moves what it is linked to");
         {

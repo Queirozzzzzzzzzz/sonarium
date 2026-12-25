@@ -1,0 +1,431 @@
+#include "audio/Engine.h"
+
+#include <algorithm>
+
+namespace sonarium {
+
+constexpr int liveTagBase = 1 << 24; // live notes are tagged by key, sequenced ones count from 1
+
+Engine::Engine(PlanBuilder::SampleSource source, PluginProvider* provider)
+    : sampleSource(std::move(source)), plugins(provider) {
+    project = createEmptyProject();
+    settings.pattern = project.patterns.front().id;
+}
+
+Engine::~Engine() {
+    delete pendingPlan.exchange(nullptr);
+    delete plan;
+    collectGarbage();
+}
+
+// ---- Message thread -------------------------------------------------------------------------
+
+void Engine::prepare(double newRate) {
+    rate = newRate;
+    delete pendingPlan.exchange(nullptr);
+    delete plan;
+    plan = nullptr;
+    collectGarbage();
+    builder.prepare(rate);
+    for (auto& n : activeNotes) n.used = false;
+    for (auto& v : clipVoices) v.used = false;
+    previewPosition = -1.0;
+    clickSample = -1;
+    refresh();
+}
+
+void Engine::setProject(const Project& newProject) {
+    project = newProject;
+    refresh();
+}
+
+void Engine::setPlayback(const PlaybackSettings& newSettings) {
+    settings = newSettings;
+    refresh();
+}
+
+void Engine::refresh() { publish(builder.build(project, settings, sampleSource, plugins)); }
+
+void Engine::publish(std::unique_ptr<RenderPlan> next) {
+    collectGarbage();
+    delete pendingPlan.exchange(next.release()); // a plan the audio thread never picked up
+}
+
+void Engine::collectGarbage() {
+    RenderPlan* retired = nullptr;
+    while (retiredPlans.pop(retired))
+        delete retired;
+}
+
+// ---- Audio thread ---------------------------------------------------------------------------
+
+void Engine::adoptPlan() noexcept {
+    if (auto* next = pendingPlan.exchange(nullptr)) {
+        if (plan != nullptr)
+            retiredPlans.push(plan); // emptied before every publish, so there is always room
+        plan = next;
+    }
+}
+
+void Engine::updateTransport() noexcept {
+    if (panicRequested.exchange(false)) {
+        for (auto& c : plan->channels)
+            if (c.state->instrument != nullptr)
+                c.state->instrument->stopNotes(true);
+        for (auto& t : plan->tracks)
+            for (auto& e : t.effects)
+                if (e.state->effect != nullptr)
+                    e.state->effect->reset();
+        previewPosition = -1.0;
+    }
+    if (const int target = seekRequested.exchange(-1); target >= 0) {
+        releaseActiveNotes();
+        for (auto& v : clipVoices) v.used = false;
+        timeline.locate(target);
+    }
+    if (const bool shouldPlay = playRequested; shouldPlay != playing) {
+        playing = shouldPlay;
+        if (! playing) {
+            releaseActiveNotes();
+            for (auto& c : plan->channels)
+                if (c.state->instrument != nullptr)
+                    c.state->instrument->stopNotes(false);
+            for (auto& v : clipVoices) v.used = false;
+        }
+    }
+}
+
+void Engine::process(float* const* outputs, int numChannels, int numSamples) noexcept {
+    const juce::ScopedNoDenormals noDenormals;
+    adoptPlan();
+    if (plan == nullptr) {
+        for (int c = 0; c < numChannels; ++c)
+            juce::FloatVectorOperations::clear(outputs[c], numSamples);
+        return;
+    }
+    numEvents = 0;
+    updateTransport();
+
+    for (int done = 0; done < numSamples;) {
+        int count = std::min(maxBlockSize, numSamples - done);
+        if (playing && looping) {
+            const int start = plan->loopStart, end = plan->loopEnd;
+            if (plan->songMode && timeline.nextTick() > end) {
+                // Started behind the loop region: play on freely.
+            } else {
+                if (timeline.nextTick() > end) // the pattern became shorter
+                    timeline.locate(start + (timeline.nextTick() - start) % std::max(1, end - start));
+                auto untilEnd = timeline.samplesUntil(end);
+                if (untilEnd <= 0) {
+                    timeline.wrap(start, end);
+                    for (auto& v : clipVoices) v.used = false;
+                    untilEnd = std::max((juce::int64) 1, timeline.samplesUntil(end));
+                }
+                count = (int) std::min((juce::int64) count, untilEnd);
+            }
+        }
+        processChunk(count);
+        for (int c = 0; c < numChannels; ++c)
+            if (c < 2)
+                juce::FloatVectorOperations::copy(outputs[c] + done, mixed.getReadPointer(numChannels == 1 ? 0 : c), count);
+            else
+                juce::FloatVectorOperations::clear(outputs[c] + done, count);
+        if (numChannels == 1) {
+            juce::FloatVectorOperations::add(outputs[0] + done, mixed.getReadPointer(1), count);
+            juce::FloatVectorOperations::multiply(outputs[0] + done, 0.5f, count);
+        }
+        numEvents = 0;
+        done += count;
+    }
+    if (seekRequested.load() < 0)
+        reportedPosition = timeline.position();
+}
+
+void Engine::processChunk(int numSamples) noexcept {
+    std::copy(plan->base.begin(), plan->base.end(), plan->live.begin());
+    const double tick = timeline.position();
+    if (playing && plan->songMode)
+        applyAutomation(tick);
+    const double bpm = plan->live[RenderPlan::tempoSlot];
+    reportedTempo = bpm;
+    timeline.setSamplesPerTick(rate * 60.0 / (bpm * ticksPerBeat));
+
+    gatherLiveNotes();
+    advanceActiveNotes(numSamples);
+    if (playing) {
+        // Offsets are measured before the timeline moves on.
+        auto ahead = timeline;
+        const bool loops = looping && ! (plan->songMode && timeline.nextTick() > plan->loopEnd);
+        gatherSequence(ahead.advance(numSamples, loops ? plan->loopEnd : endTick.load()), numSamples);
+        timeline = ahead;
+    }
+    std::sort(events.begin(), events.begin() + numEvents, [](const ChannelEvent& a, const ChannelEvent& b) {
+        return std::make_tuple(a.channel, a.event.offset, a.event.on, a.event.tag) < std::make_tuple(b.channel, b.event.offset, b.event.on, b.event.tag);
+    });
+
+    for (auto& t : plan->tracks)
+        t.state->buffer.clear();
+    renderChannels(numSamples);
+    if (playing && plan->songMode)
+        renderAudioClips(tick, numSamples);
+    renderMixer(numSamples);
+    renderPreview(numSamples);
+    renderClick(numSamples);
+}
+
+void Engine::applyAutomation(double tick) noexcept {
+    for (const auto& lane : plan->automation) {
+        const RenderPlan::AutomationClip* current = nullptr;
+        for (const auto& clip : lane.clips) // sorted by start; after a clip its last value holds
+            if (clip.start <= tick)
+                current = &clip;
+        if (current != nullptr) {
+            const double local = std::min(tick, (double) current->end) - current->start + current->offset;
+            plan->live[(size_t) lane.slot] = lane.spec->denormalise(current->curve.valueAt(local));
+        }
+    }
+}
+
+void Engine::addEvent(int channel, NoteEvent event) noexcept {
+    if (channel >= 0 && numEvents < (int) events.size())
+        events[(size_t) numEvents++] = { channel, event };
+}
+
+void Engine::gatherLiveNotes() noexcept {
+    const auto handle = [&](LiveNote note) {
+        if (note.channel == 0)
+            note.channel = midiChannel;
+        addEvent(plan->channelIndex(note.channel), { 0, note.on, note.key, note.velocity, liveTagBase + note.key });
+        if (playing)
+            recordedNotes.push({ note, timeline.position() });
+    };
+    LiveNote note;
+    while (uiNotes.pop(note)) handle(note);
+    while (midiNotes.pop(note)) handle(note);
+}
+
+int Engine::offsetOf(int tick, int numSamples) const noexcept {
+    return (int) juce::jlimit((juce::int64) 0, (juce::int64) numSamples - 1, timeline.samplesUntil(tick));
+}
+
+void Engine::gatherSequence(juce::Range<int> ticks, int numSamples) noexcept {
+    if (ticks.isEmpty())
+        return;
+    if (plan->metronome) {
+        const int beat = (ticks.getStart() + ticksPerBeat - 1) / ticksPerBeat;
+        if (beat * ticksPerBeat < ticks.getEnd()) {
+            clickSample = 0;
+            clickOffset = offsetOf(beat * ticksPerBeat, numSamples);
+            clickAccent = beat % plan->beatsPerBar == 0;
+        }
+    }
+    if (! plan->songMode) {
+        const auto& pattern = plan->patterns[(size_t) plan->pattern];
+        gatherPattern(pattern, ticks, 0, std::numeric_limits<int>::max(), 0, numSamples);
+        return;
+    }
+    for (const auto& clip : plan->patternClips) {
+        if (clip.start >= ticks.getEnd())
+            break; // sorted by start
+        if (clip.end > ticks.getStart())
+            gatherPattern(plan->patterns[(size_t) clip.pattern], ticks, clip.start, clip.end, clip.offset, numSamples);
+    }
+}
+
+void Engine::gatherPattern(const RenderPlan::PatternNode& pattern, juce::Range<int> ticks, int clipStart, int clipEnd, int offset, int numSamples) noexcept {
+    const int from = std::max(ticks.getStart(), clipStart), to = std::min(ticks.getEnd(), clipEnd);
+    if (from >= to || pattern.length <= 0)
+        return;
+    // `base` is the song position of tick 0 of the current repetition.
+    const int origin = clipStart - offset % pattern.length;
+    for (int base = origin + (from - origin) / pattern.length * pattern.length; base < to; base += pattern.length) {
+        for (const auto& part : pattern.parts) {
+            const auto& list = *part.events;
+            auto e = std::lower_bound(list.begin(), list.end(), from - base, [](const RenderPlan::Event& x, int t) { return x.tick < t; });
+            for (; e != list.end() && e->tick < std::min(to - base, pattern.length); ++e) {
+                const int tick = base + e->tick;
+                const int start = offsetOf(tick, numSamples);
+                const int tag = nextTag;
+                nextTag = nextTag % (liveTagBase - 1) + 1;
+                addEvent(part.channel, { start, true, e->key, e->velocity, tag });
+
+                const int length = std::min(e->length, clipEnd - tick);
+                const auto samples = std::max((juce::int64) 1, (juce::int64) std::llround(length * rate * 60.0 / (plan->live[RenderPlan::tempoSlot] * ticksPerBeat)));
+                if (start + samples < numSamples) {
+                    addEvent(part.channel, { (int) (start + samples), false, e->key, 0.0f, tag });
+                    continue;
+                }
+                for (auto& n : activeNotes)
+                    if (! n.used) {
+                        n = { plan->channels[(size_t) part.channel].id, e->key, tag, start + samples - numSamples, true };
+                        break;
+                    }
+            }
+        }
+    }
+}
+
+void Engine::advanceActiveNotes(int numSamples) noexcept {
+    for (auto& n : activeNotes) {
+        if (! n.used)
+            continue;
+        if (n.samplesLeft < numSamples) {
+            addEvent(plan->channelIndex(n.channel), { (int) n.samplesLeft, false, n.key, 0.0f, n.tag });
+            n.used = false;
+        } else {
+            n.samplesLeft -= numSamples;
+        }
+    }
+}
+
+void Engine::releaseActiveNotes() noexcept {
+    for (auto& n : activeNotes)
+        if (n.used) {
+            addEvent(plan->channelIndex(n.channel), { 0, false, n.key, 0.0f, n.tag });
+            n.used = false;
+        }
+}
+
+ProcessContext Engine::contextFor(RenderPlan::Params params, const SampleData* sample) const noexcept {
+    return { { plan->live.data() + params.first, (size_t) params.count }, sample, plan->live[RenderPlan::tempoSlot], timeline.position(), playing };
+}
+
+void Engine::addWithGain(juce::AudioBuffer<float>& target, const juce::AudioBuffer<float>& source, int numSamples,
+                         StereoGain& gain, float volume, float pan, bool audible) noexcept {
+    const float left = audible ? volume * std::min(1.0f, 1.0f - pan) : 0.0f;
+    const float right = audible ? volume * std::min(1.0f, 1.0f + pan) : 0.0f;
+    if (! std::exchange(gain.started, true)) {
+        gain.left = left;
+        gain.right = right;
+    }
+    target.addFromWithRamp(0, 0, source.getReadPointer(0), numSamples, gain.left, left);
+    target.addFromWithRamp(1, 0, source.getReadPointer(1), numSamples, gain.right, right);
+    gain.left = left;
+    gain.right = right;
+}
+
+void Engine::renderChannels(int numSamples) noexcept {
+    std::array<NoteEvent, 256> own;
+    int next = 0;
+    for (size_t i = 0; i < plan->channels.size(); ++i) {
+        auto& c = plan->channels[i];
+        size_t count = 0;
+        for (; next < numEvents && events[(size_t) next].channel == (int) i; ++next)
+            if (count < own.size())
+                own[count++] = events[(size_t) next].event;
+        if (c.state->instrument == nullptr)
+            continue;
+        scratch.clear();
+        c.state->instrument->process(scratch, numSamples, { own.data(), count }, contextFor(c.params, c.sample.get()));
+        const float volume = plan->live[(size_t) c.volumeSlot], pan = plan->live[(size_t) c.volumeSlot + 1];
+        if (c.audible)
+            c.state->meter.add(scratch.getMagnitude(0, numSamples) * volume);
+        addWithGain(plan->tracks[(size_t) c.track].state->buffer, scratch, numSamples, c.state->gain, volume, pan, c.audible);
+    }
+}
+
+void Engine::renderAudioClips(double tick, int numSamples) noexcept {
+    const double samplesPerTick = rate * 60.0 / (plan->live[RenderPlan::tempoSlot] * ticksPerBeat);
+    for (auto& v : clipVoices)
+        v.touched = false;
+    for (const auto& clip : plan->audioClips) {
+        const double startSample = (clip.start - tick) * samplesPerTick, endSample = (clip.end - tick) * samplesPerTick;
+        if (startSample >= numSamples)
+            break; // sorted by start
+        if (endSample <= 0.0)
+            continue;
+        const int from = std::max(0, (int) std::floor(startSample + 1.0e-6)), to = std::min(numSamples, (int) std::floor(endSample + 1.0e-6)); // rounded like notes
+        if (from >= to)
+            continue;
+
+        ClipVoice* voice = nullptr;
+        for (auto& v : clipVoices)
+            if (v.used && v.clip == clip.id)
+                voice = &v;
+        if (voice == nullptr)
+            for (auto& v : clipVoices)
+                if (! v.used) { voice = &v; break; }
+        if (voice == nullptr)
+            continue;
+        const double step = clip.sample->sampleRate / rate;
+        if (! voice->used || voice->start != clip.start || voice->offset != clip.offset)
+            *voice = { clip.id, clip.offset * clip.sample->sampleRate + std::max(0.0, from - startSample) * step, clip.start, clip.offset, true, true };
+        voice->touched = true;
+
+        // Short fades at both ends of the clip prevent clicks.
+        const double fade = 0.003 * rate;
+        const bool stereo = clip.sample->audio.getNumChannels() > 1, fromFileStart = clip.offset <= 0.0;
+        auto& target = plan->tracks[(size_t) clip.track].state->buffer;
+        for (int i = from; i < to; ++i) {
+            const double in = fromFileStart ? 1.0 : (i - startSample) / fade, out = (endSample - i) / fade;
+            const float gain = clip.gain * (float) juce::jlimit(0.0, 1.0, std::min(in, out));
+            for (int c = 0; c < 2; ++c)
+                target.addSample(c, i, gain * readInterpolated(clip.sample->audio.getReadPointer(stereo ? c : 0), clip.sample->length(), voice->position));
+            voice->position += step;
+        }
+    }
+    for (auto& v : clipVoices)
+        if (! v.touched)
+            v.used = false;
+}
+
+void Engine::renderMixer(int numSamples) noexcept {
+    mixed.clear();
+    for (auto& t : plan->tracks) {
+        auto& state = *t.state;
+        for (auto& e : t.effects)
+            if (e.enabled)
+                e.state->effect->process(state.buffer, numSamples, contextFor(e.params, nullptr));
+
+        // The fader, leaving the result in the track's own buffer for meters and stems.
+        scratch.clear();
+        addWithGain(scratch, state.buffer, numSamples, state.gain, plan->live[(size_t) t.volumeSlot], plan->live[(size_t) t.volumeSlot + 1], t.audible);
+        for (int c = 0; c < 2; ++c)
+            state.buffer.copyFrom(c, 0, scratch, c, 0, numSamples);
+        state.left.add(state.buffer.getMagnitude(0, 0, numSamples));
+        state.right.add(state.buffer.getMagnitude(1, 0, numSamples));
+
+        auto& target = t.output >= 0 ? plan->tracks[(size_t) t.output].state->buffer : mixed;
+        for (int c = 0; c < 2; ++c)
+            target.addFrom(c, 0, state.buffer, c, 0, numSamples);
+    }
+    // A faulty plugin must not send NaN or infinity to the speakers.
+    if (! std::isfinite(mixed.getMagnitude(0, numSamples)))
+        mixed.clear();
+}
+
+void Engine::renderPreview(int numSamples) noexcept {
+    if (plan->previewSerial != previewSerial) {
+        previewSerial = plan->previewSerial;
+        previewPosition = plan->preview != nullptr ? 0.0 : -1.0;
+    }
+    if (previewPosition < 0.0 || plan->preview == nullptr)
+        return;
+    const auto& sample = *plan->preview;
+    const bool stereo = sample.audio.getNumChannels() > 1;
+    for (int i = 0; i < numSamples && previewPosition >= 0.0; ++i) {
+        for (int c = 0; c < 2; ++c)
+            mixed.addSample(c, i, 0.7f * readInterpolated(sample.audio.getReadPointer(stereo ? c : 0), sample.length(), previewPosition));
+        previewPosition += sample.sampleRate / rate;
+        if (previewPosition >= sample.length())
+            previewPosition = -1.0;
+    }
+}
+
+void Engine::renderClick(int numSamples) noexcept {
+    if (clickSample < 0)
+        return;
+    const int length = (int) (0.05 * rate);
+    const float frequency = clickAccent ? 1760.0f : 1175.0f;
+    for (int i = clickOffset; i < numSamples && clickSample < length; ++i, ++clickSample) {
+        const float t = (float) (clickSample / rate);
+        const float value = 0.35f * std::sin(juce::MathConstants<float>::twoPi * frequency * t) * std::exp(-t / 0.01f);
+        mixed.addSample(0, i, value);
+        mixed.addSample(1, i, value);
+    }
+    clickOffset = 0;
+    if (clickSample >= length)
+        clickSample = -1;
+}
+
+} // namespace sonarium

@@ -1,0 +1,615 @@
+#include "TestSupport.h"
+
+#include "audio/AudioExport.h"
+
+#include <cstdlib>
+#include <new>
+
+using namespace sonarium;
+
+// Counts allocations made while a thread is marked as real-time.
+static thread_local bool realtimeSection = false;
+static std::atomic<int> realtimeAllocations { 0 };
+
+void* operator new(std::size_t size) {
+    if (realtimeSection)
+        ++realtimeAllocations;
+    if (auto* p = std::malloc(size == 0 ? 1 : size))
+        return p;
+    throw std::bad_alloc();
+}
+void* operator new[](std::size_t size) { return operator new(size); }
+void operator delete(void* p) noexcept {
+    if (realtimeSection && p != nullptr)
+        ++realtimeAllocations;
+    std::free(p);
+}
+void operator delete[](void* p) noexcept { operator delete(p); }
+void operator delete(void* p, std::size_t) noexcept { operator delete(p); }
+void operator delete[](void* p, std::size_t) noexcept { operator delete(p); }
+
+namespace {
+
+/** A sampler channel that plays a single-sample impulse: every note becomes one nonzero sample. */
+struct ImpulseRig {
+    test::Session session;
+    SamplePtr impulse;
+    Engine engine { [this](const juce::String&) { return impulse; } };
+    Id channel, pattern;
+
+    explicit ImpulseRig(double sampleRate) {
+        auto data = std::make_shared<SampleData>();
+        data->audio.setSize(1, 8);
+        data->audio.clear();
+        data->audio.setSample(0, 0, 1.0f);
+        data->sampleRate = sampleRate;
+        impulse = data;
+        channel = session.channel(0);
+        pattern = session.pattern();
+        session.run("channel.set", makeArgs({ { "channel", channel }, { "volume", 1.0 }, { "mixerTrack", session.project().master().id } }));
+        engine.prepare(sampleRate);
+    }
+
+    void update(bool song = false) {
+        engine.setProject(session.project());
+        PlaybackSettings s;
+        s.songMode = song;
+        s.pattern = pattern;
+        engine.setPlayback(s);
+    }
+
+    /** Renders with changing block sizes and returns the positions of all impulses. */
+    std::vector<int> onsets(int total, juce::Random random = juce::Random(5)) {
+        std::vector<int> found;
+        juce::AudioBuffer<float> block(2, 1024);
+        for (int done = 0; done < total;) {
+            const int n = std::min(total - done, 1 + random.nextInt(1024));
+            engine.process(block.getArrayOfWritePointers(), 2, n);
+            for (int i = 0; i < n; ++i)
+                if (std::abs(block.getSample(0, i)) > 1.0e-4f)
+                    found.push_back(done + i);
+            done += n;
+        }
+        return found;
+    }
+};
+
+juce::String describe(const std::vector<int>& values) {
+    juce::StringArray text;
+    for (const auto v : values)
+        text.add(juce::String(v));
+    return text.joinIntoString(", ");
+}
+
+/** The level of one frequency, by correlation. */
+float levelAt(const juce::AudioBuffer<float>& audio, int start, int count, double hz, double rate, int channel = 0) {
+    double re = 0, im = 0;
+    for (int i = 0; i < count; ++i) {
+        const double phase = juce::MathConstants<double>::twoPi * hz * i / rate, window = 1.0 - std::cos(juce::MathConstants<double>::twoPi * i / count);
+        re += window * audio.getSample(channel, start + i) * std::cos(phase);
+        im += window * audio.getSample(channel, start + i) * std::sin(phase);
+    }
+    return (float) (2.0 * std::sqrt(re * re + im * im) / count);
+}
+
+} // namespace
+
+struct EngineTests : juce::UnitTest {
+    EngineTests() : UnitTest("Engine", "Engine") {}
+
+    void expectOnsets(const std::vector<int>& actual, const std::vector<int>& expected, const juce::String& what = {}) {
+        expect(actual == expected, what + " expected " + describe(expected) + " but got " + describe(actual));
+    }
+
+    void runTest() override {
+        beginTest("Notes start on the exact sample and patterns loop without drift");
+        for (const double rate : { 44100.0, 48000.0, 96000.0 }) {
+            ImpulseRig rig(rate);
+            rig.session.run("project.set", makeArgs({ { "bpm", 120.0 } }));
+            for (const int step : { 0, 3, 7, 15 })
+                rig.session.addNote(rig.pattern, rig.channel, step * ticksPerStep);
+            rig.update();
+            rig.engine.play();
+            const int bar = (int) (rate * 2.0), step = bar / 16;
+            std::vector<int> expected;
+            for (int b = 0; b < 4; ++b)
+                for (const int s : { 0, 3, 7, 15 })
+                    expected.push_back(b * bar + (int) std::floor(s * bar / 16.0));
+            juce::ignoreUnused(step);
+            expectOnsets(rig.onsets(bar * 4), expected, juce::String(rate));
+        }
+
+        beginTest("Odd tempos stay within one sample after hundreds of loops");
+        {
+            ImpulseRig rig(44100.0);
+            rig.session.run("project.set", makeArgs({ { "bpm", 173.37 } }));
+            rig.session.addNote(rig.pattern, rig.channel, 0);
+            rig.update();
+            rig.engine.play();
+            const double bar = 44100.0 * 60.0 / 173.37 * 4.0;
+            const auto found = rig.onsets((int) (bar * 300.5));
+            expectEquals((int) found.size(), 301);
+            for (size_t i = 0; i < found.size(); ++i)
+                expect(std::abs(found[i] - bar * (double) i) <= 1.01, "loop " + juce::String((int) i) + " off by " + juce::String(found[i] - bar * (double) i));
+        }
+
+        beginTest("Changing the tempo while playing neither drops nor repeats notes");
+        {
+            ImpulseRig rig(44100.0);
+            for (int s = 0; s < 16; ++s)
+                rig.session.addNote(rig.pattern, rig.channel, s * ticksPerStep);
+            rig.update();
+            rig.engine.play();
+            juce::Random random(3);
+            size_t count = 0;
+            double ticks = 0;
+            for (int i = 0; i < 400; ++i) {
+                const double bpm = 60 + random.nextInt(200);
+                rig.session.run("project.set", makeArgs({ { "bpm", bpm } }));
+                rig.update();
+                const int n = 200 + random.nextInt(3000);
+                count += rig.onsets(n, juce::Random(i)).size();
+                ticks += n * bpm * ticksPerBeat / (44100.0 * 60.0);
+            }
+            expectWithinAbsoluteError((double) count, std::ceil(ticks / ticksPerStep), 1.0);
+        }
+
+        beginTest("Song mode plays clips with offset, trimming, repetition and loop region");
+        {
+            ImpulseRig rig(48000.0); // 25 samples per tick at 120 BPM
+            rig.session.addNote(rig.pattern, rig.channel, 0);
+            rig.session.addNote(rig.pattern, rig.channel, 1920);
+            const auto clip = (int) rig.session.addClip("pattern", rig.pattern, rig.session.track(), 960, 3840 + 960).output["ids"][0];
+            rig.update(true);
+            rig.engine.play();
+            expectOnsets(rig.onsets(7680 * 25), { 960 * 25, 2880 * 25, 4800 * 25 }, "repeat");
+
+            rig.session.run("clips.set", makeArgs({ { "clips", juce::Array<juce::var> { makeArgs({ { "id", clip }, { "offset", 960 }, { "length", 1920 } }) } } }));
+            rig.engine.stop();
+            rig.onsets(64);
+            rig.update(true);
+            rig.engine.seek(0);
+            rig.engine.play();
+            expectOnsets(rig.onsets(3840 * 25), { 1920 * 25 }, "offset");
+
+            rig.session.run("project.set", makeArgs({ { "loopEnabled", true }, { "loopStart", 1440 }, { "loopEnd", 2400 } }));
+            rig.engine.stop();
+            rig.onsets(64);
+            rig.update(true);
+            rig.engine.seek(1440);
+            rig.engine.play();
+            expectOnsets(rig.onsets(960 * 25 * 3), { 480 * 25, 1440 * 25, 2400 * 25 }, "loop region");
+        }
+
+        beginTest("Mute, solo and routing");
+        {
+            ImpulseRig rig(44100.0);
+            rig.session.addNote(rig.pattern, rig.channel, 0);
+            const auto insert = rig.session.project().mixer[1].id, other = rig.session.project().mixer[2].id;
+            const auto count = [&] {
+                rig.engine.prepare(44100.0); // fresh gains
+                rig.update();
+                rig.engine.seek(0);
+                rig.engine.play();
+                return (int) rig.onsets(4000).size();
+            };
+            const auto set = [&](const char* command, const char* key, Id id, const char* field, juce::var value) {
+                expect(rig.session.run(command, makeArgs({ { key, id }, { field, value } })).ok());
+            };
+            set("channel.set", "channel", rig.channel, "mixerTrack", insert);
+            expectEquals(count(), 1);
+            set("mixer.set", "track", insert, "output", other);
+            expectEquals(count(), 1, "through a bus");
+            set("mixer.set", "track", other, "solo", true);
+            expectEquals(count(), 1, "a soloed bus keeps its inputs");
+            set("mixer.set", "track", other, "solo", false);
+            set("mixer.set", "track", rig.session.project().mixer[3].id, "solo", true);
+            expectEquals(count(), 0, "another track is soloed");
+            rig.session.store.undo();
+            set("channel.set", "channel", rig.channel, "mute", true);
+            expectEquals(count(), 0, "muted");
+        }
+
+        beginTest("Notes end at their length, also when edited or stopped while sounding");
+        {
+            test::Session s;
+            SampleLibrary library;
+            Engine engine([&](const juce::String& p) { return library.getNow(p); });
+            engine.prepare(44100.0);
+            const auto synthChannel = s.channel(4);
+            s.run("channel.set", makeArgs({ { "channel", synthChannel }, { "params", makeArgs({ { "release", 5 }, { "sustain", 1 } }) } }));
+            s.addNote(s.pattern(), synthChannel, 0, 60, ticksPerBeat); // half a second at 120 BPM
+            const auto update = [&] {
+                engine.setProject(s.project());
+                PlaybackSettings p;
+                p.pattern = s.pattern();
+                engine.setPlayback(p);
+            };
+            const auto magnitude = [&](int samples) {
+                juce::AudioBuffer<float> b(2, samples);
+                engine.process(b.getArrayOfWritePointers(), 2, samples);
+                return b.getMagnitude(0, samples);
+            };
+            update();
+            engine.play();
+            expect(magnitude(20000) > 0.05f);
+            magnitude(3000);
+            expect(magnitude(10000) < 1.0e-3f, "silent after the note");
+
+            engine.seek(0);
+            expect(magnitude(4000) > 0.05f);
+            s.run("notes.remove", makeArgs({ { "pattern", s.pattern() }, { "channel", synthChannel } }));
+            update();
+            magnitude(20000);
+            expect(magnitude(5000) < 1.0e-3f, "deleted while sounding");
+
+            s.store.undo();
+            update();
+            engine.seek(0);
+            expect(magnitude(4000) > 0.05f);
+            engine.stop();
+            magnitude(1000);
+            expect(magnitude(4000) < 1.0e-3f, "stopped while sounding");
+        }
+
+        beginTest("Audio clips start, end and seek precisely");
+        {
+            ImpulseRig rig(48000.0);
+            auto ramp = std::make_shared<SampleData>();
+            ramp->audio.setSize(1, 48000);
+            for (int i = 0; i < 48000; ++i)
+                ramp->audio.setSample(0, i, (float) (i + 1) / 48000.0f);
+            ramp->sampleRate = 48000.0;
+            rig.impulse = ramp;
+            const auto sample = rig.session.run("sample.add", makeArgs({ { "path", "C:/ramp.wav" } })).id();
+            rig.session.addClip("audio", sample, rig.session.track(), 960, 960); // one beat = 24000 samples
+            rig.update(true);
+            const auto valueAt = [&](int tick, int sampleOffset) {
+                rig.engine.seek(tick);
+                rig.engine.play();
+                juce::AudioBuffer<float> b(2, sampleOffset + 1);
+                rig.engine.process(b.getArrayOfWritePointers(), 2, sampleOffset + 1);
+                return b.getSample(0, sampleOffset);
+            };
+            expectWithinAbsoluteError(valueAt(0, 23999), 0.0f, 1.0e-6f);
+            expectWithinAbsoluteError(valueAt(0, 24000 + 12000), 0.25f, 1.0e-3f);
+            expectWithinAbsoluteError(valueAt(1440, 0), 0.25f, 1.0e-3f, "seeking into the clip");
+            expectWithinAbsoluteError(valueAt(0, 48000), 0.0f, 1.0e-6f, "after the end");
+        }
+
+        beginTest("Automation controls parameters and holds its last value");
+        {
+            test::Session s;
+            const auto master = s.project().master().id;
+            const auto a = s.run("automation.add", makeArgs({ { "target", master }, { "param", "volume" }, { "points", juce::Array<juce::var> {
+                makeArgs({ { "tick", 0 }, { "value", 0.0 } }), makeArgs({ { "tick", 3840 }, { "value", 1.0 } }) } } }));
+            expect(a.ok(), a.error());
+            s.addClip("automation", a.id(), s.track(), 0, 3840);
+            RenderPlan::AutomationClip clip { 0, 3840, 0, s.project().automations[0] };
+            expectWithinAbsoluteError(clip.curve.valueAt(1920), 0.5f, 1.0e-6f);
+
+            const auto tempo = s.run("automation.add", makeArgs({ { "target", 0 }, { "param", "bpm" } })).id();
+            s.addClip("automation", tempo, s.track(1), 0, 3840);
+            s.run("automation.set", makeArgs({ { "automation", tempo }, { "points", juce::Array<juce::var> {
+                makeArgs({ { "tick", 0 }, { "value", tempoSpec().normalise(240.0f) } }) } } }));
+            Engine engine([](const juce::String&) { return SamplePtr(); });
+            engine.prepare(48000.0);
+            engine.setProject(s.project());
+            PlaybackSettings p;
+            p.songMode = true;
+            engine.setPlayback(p);
+            engine.play();
+            juce::AudioBuffer<float> b(2, 480);
+            for (int i = 0; i < 10; ++i)
+                engine.process(b.getArrayOfWritePointers(), 2, 480);
+            expectWithinAbsoluteError(engine.currentTempo(), 240.0, 0.01);
+            expectWithinAbsoluteError(engine.position(), 4800.0 / 48000.0 * 4.0 * 960.0, 0.1);
+        }
+    }
+};
+static EngineTests engineTests;
+
+struct DeviceTests : juce::UnitTest {
+    DeviceTests() : UnitTest("Devices", "Devices") {}
+
+    static constexpr double rate = 48000.0;
+
+    /** Runs an effect over a stereo sine and returns the result. */
+    juce::AudioBuffer<float> process(const juce::String& type, std::map<int, float> values, double hz, float level, int length = 48000) {
+        auto effect = createEffect(type);
+        effect->prepare(rate);
+        auto params = findDeviceType(type)->defaults();
+        for (const auto& [index, value] : values)
+            params[(size_t) index] = value;
+        juce::AudioBuffer<float> audio(2, length), block(2, maxBlockSize);
+        for (int start = 0; start < length; start += maxBlockSize) {
+            const int n = std::min(maxBlockSize, length - start);
+            for (int i = 0; i < n; ++i)
+                for (int c = 0; c < 2; ++c)
+                    block.setSample(c, i, hz > 0 ? level * (float) std::sin(juce::MathConstants<double>::twoPi * hz * (start + i) / rate)
+                                                 : start + i == 0 ? level : 0.0f);
+            effect->process(block, n, { params, nullptr, 120.0, 0.0, true });
+            for (int c = 0; c < 2; ++c)
+                audio.copyFrom(c, start, block, c, 0, n);
+        }
+        return audio;
+    }
+    float gainDb(const juce::String& type, std::map<int, float> values, double hz, float level = 0.25f) {
+        const auto out = process(type, std::move(values), hz, level);
+        return gainToDb(levelAt(out, 24000, 24000, hz, rate) / level);
+    }
+
+    void runTest() override {
+        beginTest("The synthesizer plays in tune");
+        for (int wave = 0; wave < 5; ++wave) {
+            auto synthesizer = createInstrument("synth");
+            synthesizer->prepare(rate);
+            auto params = findDeviceType("synth")->defaults();
+            params[synth::osc1Wave] = params[synth::osc2Wave] = (float) wave;
+            params[synth::osc2Detune] = 0;
+            params[synth::sustain] = 1;
+            juce::AudioBuffer<float> audio(2, 24000), block(2, maxBlockSize);
+            const NoteEvent on { 0, true, 69, 1.0f, 1 };
+            for (int start = 0; start < 24000; start += maxBlockSize) {
+                const int n = std::min(maxBlockSize, 24000 - start);
+                block.clear();
+                synthesizer->process(block, n, start == 0 ? std::span(&on, 1) : std::span<const NoteEvent>(), { params, nullptr, 120.0, 0.0, true });
+                for (int c = 0; c < 2; ++c)
+                    audio.copyFrom(c, start, block, c, 0, n);
+            }
+            const float a4 = levelAt(audio, 4000, 20000, 440.0, rate);
+            expect(a4 > 0.05f, "wave " + juce::String(wave) + " level " + juce::String(a4));
+            expect(levelAt(audio, 4000, 20000, 466.16, rate) < a4 * 0.02f, "a semitone up");
+            expect(audio.getMagnitude(0, 24000) < 1.0f, "no clipping");
+        }
+
+        beginTest("The sampler transposes by key");
+        {
+            auto sine = std::make_shared<SampleData>();
+            sine->audio.setSize(1, 96000);
+            for (int i = 0; i < 96000; ++i)
+                sine->audio.setSample(0, i, (float) std::sin(juce::MathConstants<double>::twoPi * 440.0 * i / rate));
+            sine->sampleRate = rate;
+            auto player = createInstrument("sampler");
+            player->prepare(rate);
+            const auto params = findDeviceType("sampler")->defaults();
+            juce::AudioBuffer<float> audio(2, maxBlockSize * 40), block(2, maxBlockSize);
+            const NoteEvent on { 0, true, 72, 1.0f, 1 };
+            for (int b = 0; b < 40; ++b) {
+                block.clear();
+                player->process(block, maxBlockSize, b == 0 ? std::span(&on, 1) : std::span<const NoteEvent>(), { params, sine.get(), 120.0, 0.0, true });
+                audio.copyFrom(0, b * maxBlockSize, block, 0, 0, maxBlockSize);
+            }
+            expectWithinAbsoluteError(levelAt(audio, 1000, 9000, 880.0, rate), 1.0f, 0.02f);
+        }
+
+        beginTest("Equalizer bands reach their gain");
+        expectWithinAbsoluteError(gainDb("eq", {}, 1000), 0.0f, 0.01f);
+        expectWithinAbsoluteError(gainDb("eq", { { eq::midFreq, 1000.0f }, { eq::midGain, 9.0f } }, 1000), 9.0f, 0.1f);
+        expectWithinAbsoluteError(gainDb("eq", { { eq::lowFreq, 300.0f }, { eq::lowGain, -12.0f } }, 40), -12.0f, 0.5f);
+        expectWithinAbsoluteError(gainDb("eq", { { eq::highFreq, 4000.0f }, { eq::highGain, 6.0f } }, 16000), 6.0f, 0.5f);
+        expect(gainDb("eq", { { eq::lowCut, 1000.0f } }, 100) < -35.0f);
+
+        beginTest("The filter attenuates beyond its cutoff");
+        expect(gainDb("filter", { { filter::cutoff, 500.0f }, { filter::resonance, 0.2f } }, 8000) < -40.0f);
+        expect(std::abs(gainDb("filter", { { filter::cutoff, 8000.0f }, { filter::resonance, 0.2f } }, 100)) < 1.0f);
+
+        beginTest("The compressor follows its ratio");
+        // -10 dB in, threshold -30 dB, ratio 4: 20 dB over becomes 5 dB over. Ripple of the detector allows some slack.
+        expectWithinAbsoluteError(gainDb("compressor", { { compressor::threshold, -30.0f }, { compressor::ratio, 4.0f }, { compressor::attack, 0.1f }, { compressor::release, 500.0f } },
+                                         1000, dbToGain(-10)), -15.0f, 0.7f);
+        expectWithinAbsoluteError(gainDb("compressor", { { compressor::threshold, -20.0f } }, 1000, dbToGain(-40)), 0.0f, 0.05f);
+
+        beginTest("The limiter never exceeds its ceiling");
+        {
+            const auto out = process("limiter", { { limiter::gain, 18.0f }, { limiter::ceiling, -1.0f } }, 200, 0.9f);
+            expect(out.getMagnitude(0, 48000) <= dbToGain(-1.0f) + 1.0e-5f);
+            expect(out.getMagnitude(24000, 24000) > dbToGain(-1.5f));
+        }
+
+        beginTest("The delay repeats on the beat");
+        {
+            const auto out = process("delay", { { delay::division, 5.0f }, { delay::pingPong, 0.0f }, { delay::highCut, 20000.0f }, { delay::mix, 1.0f } }, 0, 1.0f, 60000);
+            int peak = 1;
+            for (int i = 1; i < 40000; ++i)
+                if (std::abs(out.getSample(0, i)) > std::abs(out.getSample(0, peak)))
+                    peak = i;
+            expectWithinAbsoluteError(peak, 24000, 2, "a quarter note at 120 BPM");
+        }
+
+        beginTest("The reverb rings and fades");
+        {
+            const auto out = process("reverb", { { reverb::mix, 1.0f } }, 0, 1.0f, 144000);
+            const float early = out.getRMSLevel(0, 2000, 6000), late = out.getRMSLevel(0, 130000, 10000);
+            expect(early > 1.0e-4f && late < early * 0.05f, juce::String(early) + " " + juce::String(late));
+        }
+
+        beginTest("Every effect stays finite and silent for silence, at extreme settings");
+        for (const auto& type : deviceTypes()) {
+            if (type.kind != DeviceType::Kind::effect)
+                continue;
+            for (const float position : { 0.0f, 0.5f, 1.0f }) {
+                std::map<int, float> values;
+                for (size_t i = 0; i < type.params.size(); ++i)
+                    values[(int) i] = type.params[i].denormalise(position);
+                expect(std::isfinite(process(type.id, values, 997, 1.0f).getMagnitude(0, 48000)), type.id);
+                expect(process(type.id, values, 0, 0.0f).getMagnitude(0, 48000) < 1.0e-6f, type.id + " silence");
+            }
+        }
+    }
+};
+static DeviceTests deviceTests;
+
+struct RenderTests : juce::UnitTest {
+    RenderTests() : UnitTest("Rendering", "Render") {}
+
+    void runTest() override {
+        test::TemporaryFolder dir;
+        SampleLibrary library;
+        test::Session s;
+        for (int step = 0; step < 16; step += 4)
+            s.run("step.set", makeArgs({ { "pattern", s.pattern() }, { "channel", s.channel(0) }, { "step", step }, { "on", true } }));
+        s.addNote(s.pattern(), s.channel(4), 0, 60, 3840);
+        s.addClip("pattern", s.pattern(), s.track(), 0, 7680);
+
+        beginTest("Exports are readable and hold the same audio in every format");
+        juce::AudioBuffer<float> reference;
+        for (const auto format : AudioExport::availableFormats()) {
+            ExportOptions options;
+            options.format = format;
+            AudioExport exporter(s.project(), options, dir.file("mix " + juce::String((int) format)), library);
+            float last = 0;
+            const auto result = exporter.run([&](float p) { last = p; return true; });
+            expect(result.wasOk(), AudioExport::nameFor(format) + ": " + result.getErrorMessage());
+            expect(last >= 1.0f);
+            const auto audio = library.getNow(exporter.files()[0].getFullPathName());
+            expect(audio != nullptr, AudioExport::nameFor(format));
+            if (audio == nullptr)
+                continue;
+            expect(audio->sampleRate == 44100.0 && audio->audio.getNumChannels() == 2);
+            expect(audio->length() >= 4 * 44100 && audio->length() < 13 * 44100, juce::String(audio->length()));
+            if (reference.getNumSamples() == 0)
+                reference = audio->audio;
+            expect(reference.getMagnitude(0, 40000) > 0.1f);
+            expectWithinAbsoluteError(audio->audio.getRMSLevel(0, 0, 150000), reference.getRMSLevel(0, 0, 150000), 0.003f, AudioExport::nameFor(format));
+        }
+
+        beginTest("Stems add up to the mix");
+        {
+            ExportOptions options;
+            options.format = ExportOptions::Format::wav32;
+            options.stems = true;
+            AudioExport stems(s.project(), options, dir.file("song"), library);
+            expect(stems.run(nullptr).wasOk());
+            expect(stems.files().size() >= 3);
+            juce::AudioBuffer<float> sum(2, 100000);
+            sum.clear();
+            SamplePtr master;
+            for (const auto& f : stems.files()) {
+                const auto audio = library.getNow(f.getFullPathName());
+                if (f.getFileName().contains("Master"))
+                    master = audio;
+                else if (audio != nullptr)
+                    for (int c = 0; c < 2; ++c)
+                        sum.addFrom(c, 0, audio->audio, c, 0, 100000);
+            }
+            expect(master != nullptr);
+            if (master != nullptr) {
+                sum.addFrom(0, 0, master->audio, 0, 0, 100000, -1.0f);
+                expect(sum.getMagnitude(0, 0, 100000) < 1.0e-4f, juce::String(sum.getMagnitude(0, 0, 100000)));
+            }
+        }
+
+        beginTest("Rendering is repeatable and can be cancelled");
+        {
+            const auto a = OfflineRenderer(s.project(), {}, library).renderToBuffer(), b = OfflineRenderer(s.project(), {}, library).renderToBuffer();
+            expectEquals(a.getNumSamples(), b.getNumSamples());
+            bool same = true;
+            for (int i = 0; i < std::min(a.getNumSamples(), b.getNumSamples()); ++i)
+                same &= a.getSample(0, i) == b.getSample(0, i);
+            expect(same);
+            AudioExport cancelled(s.project(), {}, dir.file("cancelled"), library);
+            expect(cancelled.run([](float) { return false; }).failed());
+            expect(! dir.file("cancelled.wav").exists());
+            expect(OfflineRenderer(createDefaultProject(), {}, library).run(nullptr, {}, nullptr).failed(), "empty song");
+        }
+    }
+};
+static RenderTests renderTests;
+
+struct RealtimeTests : juce::UnitTest {
+    RealtimeTests() : UnitTest("Real-time safety", "Realtime") {}
+
+    void runTest() override {
+        test::Session s;
+        SampleLibrary library;
+        for (int i = 0; i < 64; ++i)
+            s.addNote(s.pattern(), s.channel(i % 5), i * 61, 36 + i % 48, 300);
+        size_t track = 1;
+        for (const auto& type : deviceTypes())
+            if (type.kind == DeviceType::Kind::effect)
+                s.run("effect.add", makeArgs({ { "track", s.project().mixer[1 + track++ % 6].id }, { "type", type.id } }));
+        s.addClip("pattern", s.pattern(), s.track(), 0, 7680);
+        const auto sample = s.run("sample.add", makeArgs({ { "path", "factory:Nature/Ocean Wave.wav" } })).id();
+        s.addClip("audio", sample, s.track(1), 0, 7680);
+        const auto a = s.run("automation.add", makeArgs({ { "target", s.project().channels[4].instrument.id }, { "param", "cutoff" } })).id();
+        s.addClip("automation", a, s.track(2), 0, 7680);
+
+        Engine engine([&](const juce::String& p) { return library.getNow(p); });
+        engine.prepare(44100.0);
+        PlaybackSettings playback;
+        playback.songMode = playback.metronome = true;
+        engine.setProject(s.project());
+        engine.setPlayback(playback);
+        juce::AudioBuffer<float> b(2, 512);
+        const auto processSafely = [&](int blocks) {
+            realtimeSection = true;
+            for (int i = 0; i < blocks; ++i)
+                engine.process(b.getArrayOfWritePointers(), 2, 512);
+            realtimeSection = false;
+        };
+
+        beginTest("The allocation counter works");
+        realtimeSection = true;
+        delete new int(1);
+        realtimeSection = false;
+        expectEquals(realtimeAllocations.load(), 2);
+
+        beginTest("The audio callback never allocates or frees");
+        realtimeAllocations = 0;
+        engine.play();
+        processSafely(200);
+        for (int i = 0; i < 100; ++i) { // edits, notes and transport changes while playing
+            s.run("channel.set", makeArgs({ { "channel", s.channel(i % 5) }, { "volume", (i % 10) * 0.1 } }));
+            if (i % 7 == 0) s.addNote(s.pattern(), s.channel(4), i * 10, 60);
+            if (i % 13 == 0) engine.seek(i * 40);
+            if (i % 29 == 0) engine.panic();
+            engine.playNote({ s.channel(4), 60 + i % 12, 0.8f, i % 2 == 0 });
+            engine.setProject(s.project());
+            processSafely(3);
+        }
+        engine.stop();
+        processSafely(20);
+        expectEquals(realtimeAllocations.load(), 0);
+
+        beginTest("Plans can be exchanged while another thread renders");
+        {
+            std::atomic<bool> run { true };
+            std::atomic<int> blocks { 0 };
+            std::thread audio([&] {
+                juce::AudioBuffer<float> out(2, 256);
+                while (run) {
+                    engine.process(out.getArrayOfWritePointers(), 2, 256);
+                    ++blocks;
+                }
+            });
+            engine.play();
+            for (int i = 0; i < 1500; ++i) {
+                if (i % 40 == 0 && s.project().channels.size() < 12)
+                    s.run("channel.add", makeArgs({ { "instrument", "synth" } }));
+                else if (i % 40 == 20)
+                    s.run("channel.remove", makeArgs({ { "channel", s.project().channels.back().id } }));
+                else
+                    s.run("project.set", makeArgs({ { "bpm", 60 + i % 200 } }));
+                engine.setProject(s.project());
+            }
+            engine.stop();
+            run = false;
+            audio.join();
+            expect(blocks > 100, juce::String(blocks.load()));
+        }
+
+        beginTest("Rendering is much faster than real time");
+        {
+            engine.setProject(s.project());
+            engine.play();
+            const auto start = juce::Time::getMillisecondCounterHiRes();
+            for (int i = 0; i < 861; ++i) // ten seconds
+                engine.process(b.getArrayOfWritePointers(), 2, 512);
+            const auto ms = juce::Time::getMillisecondCounterHiRes() - start;
+            logMessage("10 s of a busy project rendered in " + juce::String(ms, 0) + " ms");
+            expect(ms < 5000.0);
+        }
+    }
+};
+static RealtimeTests realtimeTests;

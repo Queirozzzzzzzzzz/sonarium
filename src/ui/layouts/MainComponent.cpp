@@ -3,6 +3,7 @@
 #include "modules/Panels.h"
 #include "project/MidiFiles.h"
 #include "project/ProjectFile.h"
+#include "ui/components/Controls.h"
 
 namespace sonarium {
 
@@ -279,6 +280,12 @@ void MainComponent::showUtility(const juce::String& name, Icon icon, std::functi
 
 // ---- Session events ----
 
+void MainComponent::projectClosing() {
+    for (auto& [device, window] : std::map(devices))
+        closeWindow(*window);
+    pluginWindows.clear();
+}
+
 void MainComponent::projectChanged(const Project&, const Project& now) {
     for (auto& [device, window] : std::map(devices))
         if (now.findDevice(device) == nullptr)
@@ -422,11 +429,13 @@ void MainComponent::saveProject(bool as, bool withSamples, std::function<void()>
     }
     const auto suggested = projectFolder(owner).getChildFile(File::createLegalFileName(owner.displayName()) + ProjectFile::extension);
     chooseFile(withSamples ? "Save the project with its samples" : "Save the project", suggested, "*" + ProjectFile::extension, true, [this, withSamples, then](const File& f) {
-        writeProject(f.withFileExtension(ProjectFile::extension), withSamples, then);
+        writeProject(withExtension(f, ProjectFile::extension), withSamples, then);
     });
 }
 
 void MainComponent::confirmDiscard(std::function<void()> proceed) {
+    if (owner.isRecording())
+        owner.stop(); // the take becomes part of the project, and is asked about
     if (! owner.hasUnsavedChanges()) {
         proceed();
         return;
@@ -758,7 +767,7 @@ bool MainComponent::perform(const InvocationInfo& info) {
             break;
         case app::exportMidi:
             chooseFile("Export the song as MIDI", projectFolder(owner).getChildFile(File::createLegalFileName(owner.displayName()) + ".mid"), "*.mid", true, [this](const File& f) {
-                const auto target = f.withFileExtension(".mid");
+                const auto target = withExtension(f, ".mid");
                 const auto result = MidiFiles::writeSong(owner.project(), target);
                 owner.post(result.failed() ? result.getErrorMessage() : "Wrote " + target.getFileName(), result.failed());
             });

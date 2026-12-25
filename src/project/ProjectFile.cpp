@@ -27,8 +27,9 @@ static juce::File findSample(const juce::String& name, const juce::File& project
         return beside;
     for (const auto& folder : folders)
         if (juce::File::isAbsolutePath(folder))
-            for (const auto& entry : juce::RangedDirectoryIterator(juce::File(folder), true, name, juce::File::findFiles))
-                return entry.getFile();
+            for (const auto& entry : juce::RangedDirectoryIterator(juce::File(folder), true, name.containsAnyOf(",;") ? "*" : name, juce::File::findFiles)) // both separate patterns
+                if (entry.getFile().getFileName().equalsIgnoreCase(name))
+                    return entry.getFile();
     return {};
 }
 

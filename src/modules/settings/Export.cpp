@@ -82,7 +82,7 @@ private:
         const auto folder = last.isDirectory() ? last : juce::File::getSpecialLocation(juce::File::userMusicDirectory);
         chooser = std::make_unique<juce::FileChooser>("Export audio", folder.getChildFile(juce::File::createLegalFileName(session.displayName()) + extension), "*" + extension);
         chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
-                             [this, chosen, extension](const juce::FileChooser& c) { if (c.getResult() != juce::File()) begin(c.getResult().withFileExtension(extension), chosen); });
+                             [this, chosen, extension](const juce::FileChooser& c) { if (c.getResult() != juce::File()) begin(withExtension(c.getResult(), extension), chosen); });
     }
 
     void begin(const juce::File& target, ExportOptions::Format chosen) {

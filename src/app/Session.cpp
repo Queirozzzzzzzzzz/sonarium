@@ -608,6 +608,7 @@ void Session::replaceProject(Project replacement, const juce::File& file) {
     engine.stop();
     finishRecording();
     engine.seek(0);
+    listeners.call([](Listener& l) { l.projectClosing(); });
     projectFile = file;
     pattern = channel = mixerTrack = 0;
     recovery.clear();

@@ -451,4 +451,8 @@ juce::PopupMenu colourMenu(juce::uint32 current, std::function<void(juce::uint32
     return menu;
 }
 
+juce::File withExtension(const juce::File& chosen, const juce::String& extension) {
+    return chosen.hasFileExtension(extension) ? chosen : chosen.getSiblingFile(chosen.getFileName() + extension).getNonexistentSibling();
+}
+
 } // namespace sonarium

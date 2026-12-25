@@ -19,6 +19,8 @@ public:
     struct Listener {
         virtual ~Listener() = default;
         virtual void projectChanged(const Project& /*before*/, const Project& /*now*/) {}
+        /** Another project follows, in which every id means something else. */
+        virtual void projectClosing() {}
         /** The current pattern, channel or mixer track, or the play mode. */
         virtual void selectionChanged() {}
         virtual void transportChanged() {}

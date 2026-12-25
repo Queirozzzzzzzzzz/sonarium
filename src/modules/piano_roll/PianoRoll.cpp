@@ -22,6 +22,7 @@ public:
         return "Piano roll" + (c != nullptr && p != nullptr ? " - " + c->name + " (" + p->name + ")" : juce::String());
     }
     void projectChanged(const Project&, const Project&) override;
+    void projectClosing() override { selection.clear(); } // copied notes fit into any project
     void selectionChanged() override;
     void frame() override;
     void paint(juce::Graphics&) override;
@@ -722,7 +723,7 @@ void Roll::showTools() {
         chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [this](const juce::FileChooser& c) {
             if (c.getResult() == juce::File() || pattern() == nullptr)
                 return;
-            const auto target = c.getResult().withFileExtension(".mid");
+            const auto target = withExtension(c.getResult(), ".mid");
             const auto result = MidiFiles::writePattern(session.project(), *pattern(), target);
             session.post(result.failed() ? result.getErrorMessage() : "Wrote " + target.getFileName(), result.failed());
         });

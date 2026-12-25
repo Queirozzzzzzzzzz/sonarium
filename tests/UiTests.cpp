@@ -1,6 +1,7 @@
 #include "TestSupport.h"
 
 #include "project/Presets.h"
+#include "project/ProjectFile.h"
 #include "audio/OfflineRenderer.h"
 #include "modules/playlist/ClipSettings.h"
 #include "ui/components/TapTempo.h"
@@ -422,6 +423,70 @@ struct UiTests : juce::UnitTest {
             for (int i = 0; i < 2; ++i)
                 press(control_z);
             expectEquals(app.project().findChannel(channel)->volume, 0.1f, "undo goes on while held");
+        }
+
+        beginTest("A take that is still being recorded is asked about before the project is replaced");
+        {
+            App app;
+            auto& s = *app.session;
+            s.audioEngine().prepare(48000.0);
+            juce::AudioBuffer<float> out(2, 512);
+            const auto run = [&] { for (int i = 0; i < 20; ++i) s.audioEngine().process(out.getArrayOfWritePointers(), 2, 512); };
+            s.setRecordSource(Session::RecordSource::notes);
+            s.setRecordArmed(true);
+            s.togglePlay();
+            run();
+            s.playNote(s.currentChannel(), 64, 0.7f, true); // and the key stays down
+            run();
+            expect(s.isRecording() && ! s.hasUnsavedChanges());
+            bool gone = false;
+            app.main().confirmDiscard([&] { gone = true; });
+            expect(! gone && ! s.isRecording() && s.hasUnsavedChanges());
+            expectEquals((int) notes(app).size(), 1);
+            juce::ModalComponentManager::getInstance()->cancelAllModalComponents();
+            test::runMessages(50);
+            expect(! gone, "cancelled");
+        }
+
+        beginTest("Nothing of a project stays when another one is opened, although its ids are used again");
+        {
+            App app;
+            auto& s = *app.session;
+            const auto device = s.project().channels.back().instrument.id; // a synthesizer
+            app.main().editDevice(device);
+            app.showOnly(PanelType::playlist);
+            click(app, "playlistGrid", { 5.0f, 20.0f });
+            app.main().perform(app::copy);
+            auto other = s.project();
+            other.channels.back().instrument.id = other.newId();
+            other.mixer[1].effects.push_back(other.channels.front().instrument);
+            auto& limiter = other.mixer[1].effects.back();
+            limiter.id = device;
+            limiter.type = "limiter";
+            limiter.params = findDeviceType("limiter")->defaults();
+            const test::TemporaryFolder folder;
+            const auto file = folder.file("Other.sonarium");
+            expect(ProjectFile::save(other, file).wasOk());
+            const auto clips = other.clips->size();
+            expect(s.open(file).wasOk());
+            expectEquals(app.project().findDevice(device)->type, juce::String("limiter"));
+            app.main().runFrame();
+            app.window->createComponentSnapshot(app.window->getLocalBounds()); // draws every window
+            app.main().perform(app::paste);
+            expectEquals(app.project().clips->size(), clips, "a clip of the other project cannot be pasted");
+            app.main().perform(app::remove);
+            expectEquals(app.project().clips->size(), clips, "nothing is selected");
+        }
+
+        beginTest("Names typed without an extension never overwrite another file unasked");
+        {
+            const test::TemporaryFolder folder;
+            folder.file("Song.sonarium").replaceWithText("x");
+            const auto name = [&](const juce::String& typed) { return withExtension(folder.file(typed), ".sonarium").getFileName(); };
+            expectEquals(name("Song.sonarium"), juce::String("Song.sonarium"), "Windows has asked");
+            expectEquals(name("Other"), juce::String("Other.sonarium"));
+            expectEquals(name("Song.wav"), juce::String("Song.wav.sonarium"));
+            expect(name("Song") != "Song.sonarium" && name("Song").endsWith(".sonarium"));
         }
 
         beginTest("Every theme and panel draws at the smallest window size");

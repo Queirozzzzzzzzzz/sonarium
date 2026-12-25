@@ -71,6 +71,7 @@ private:
 
     // Session
     void projectChanged(const Project&, const Project&) override;
+    void projectClosing() override;
     void transportChanged() override { manager.commandStatusChanged(); }
     void selectionChanged() override { updateTitles(); }
     void messagePosted(const juce::String&, bool isError) override;

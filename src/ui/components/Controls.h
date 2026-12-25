@@ -140,4 +140,7 @@ juce::PopupMenu colourMenu(juce::uint32 current, std::function<void(juce::uint32
 /** Merge keys for gestures that start in a component. */
 juce::String newGestureKey();
 
+/** The file to write after a save dialog. Adds a missing extension, but never lands on a file that the dialog did not ask about. */
+juce::File withExtension(const juce::File& chosen, const juce::String& extension);
+
 } // namespace sonarium

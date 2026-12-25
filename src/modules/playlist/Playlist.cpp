@@ -20,6 +20,11 @@ public:
     explicit List(Shell&);
 
     void projectChanged(const Project&, const Project&) override;
+    void projectClosing() override {
+        selection.clear();
+        clipboard.clear();
+        brush = {};
+    }
     void selectionChanged() override;
     void samplesChanged() override { repaint(); }
     void frame() override;

@@ -95,6 +95,21 @@ struct ProjectTests : juce::UnitTest {
             dir.file("b/Song samples/My Kick.wav").deleteFile();
             expect(ProjectFile::load(dir.file("b/Song.sonarium"), loaded).wasOk(), "loads despite a missing sample");
             expectEquals((int) ProjectFile::missingSamples(loaded).size(), 1);
+
+            // Found again in a sample folder by its exact name; commas mean something else in search patterns
+            for (const juce::String name : { "Kick, hard.wav", "Plain.wav" }) {
+                const auto original = dir.file("c/" + name);
+                original.getParentDirectory().createDirectory();
+                FactoryContent::resolve("factory:Drums/Rim.wav").copyFileTo(original);
+                p.samples.back().path = original.getFullPathName();
+                expect(ProjectFile::save(p, dir.file("d/Song.sonarium")).wasOk());
+                const auto moved = dir.file("pack/deep/" + name);
+                moved.getParentDirectory().createDirectory();
+                dir.file("pack/hard.wav").replaceWithText("not this one");
+                expect(original.moveFileTo(moved));
+                expect(ProjectFile::load(dir.file("d/Song.sonarium"), loaded, { dir.file("pack").getFullPathName() }).wasOk());
+                expectEquals(loaded.samples.back().path, moved.getFullPathName());
+            }
         }
     }
 };

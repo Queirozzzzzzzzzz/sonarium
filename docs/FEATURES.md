@@ -51,7 +51,7 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 | Feature | State | Notes |
 |---|---|---|
 | Export WAV (16, 24, 32-bit), FLAC, MP3, stems | Done | MP3 uses the encoder that is part of Windows |
-| MIDI import and export | Done | Notes and tempo |
+| MIDI import and export | Done | Notes and tempo. Songs longer than 64 bars become several patterns in the playlist |
 | WAV, AIFF, FLAC, OGG, MP3 as samples | Done | Decoded into memory |
 
 ## Interface

@@ -14,6 +14,7 @@ struct Track {
 struct Content {
     double bpm = 0.0; // 0 when the file has no tempo
     std::vector<Track> tracks;
+    bool complete = true; // false if notes at impossible times were left out
 };
 
 juce::Result read(const juce::File&, Content&);

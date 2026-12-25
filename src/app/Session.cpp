@@ -758,30 +758,53 @@ juce::Result Session::importMidi(const juce::File& file) {
     MidiFiles::Content content;
     if (const auto result = MidiFiles::read(file, content); result.failed())
         return result;
-    store.beginTransaction("Import MIDI");
     int end = ticksPerStep;
     for (const auto& t : content.tracks)
         for (const auto& n : t.notes)
             end = std::max(end, n.end());
-    const int bar = project().ticksPerBar();
-    const int steps = std::min(1024, (end + bar - 1) / bar * bar / ticksPerStep);
-    const auto target = run("pattern.add", makeArgs({ { "name", file.getFileNameWithoutExtension() }, { "steps", steps } })).id();
+    // One pattern, or several in a row for what is longer than a pattern can be
+    const int bar = project().ticksPerBar(), longest = 1024 * ticksPerStep / bar * bar;
+    const auto name = file.getFileNameWithoutExtension();
+    store.beginTransaction("Import MIDI");
     if (content.bpm >= 20.0 && content.bpm <= 400.0)
         run("project.set", makeArgs({ { "bpm", content.bpm } }));
-    bool complete = true;
-    for (const auto& t : content.tracks) {
-        const auto c = run("channel.add", makeArgs({ { "instrument", "synth" }, { "name", t.name } })).id();
-        juce::Array<juce::var> notes;
-        for (const auto& n : t.notes)
-            if (n.end() <= 1024 * ticksPerStep)
-                notes.add(makeArgs({ { "start", n.start }, { "length", n.length }, { "key", n.key }, { "velocity", n.velocity } }));
-            else
-                complete = false;
-        run("notes.add", makeArgs({ { "pattern", target }, { "channel", c }, { "notes", notes } }));
+    std::vector<Id> channels;
+    for (const auto& t : content.tracks)
+        channels.push_back(run("channel.add", makeArgs({ { "instrument", "synth" }, { "name", t.name } })).id());
+    bool complete = content.complete;
+    Id first = 0;
+    juce::Array<juce::var> clips;
+    const int songEnd = project().songLength();
+    for (int from = 0, part = 1; from < end; from += longest, ++part) {
+        Id target = 0;
+        for (size_t i = 0; i < content.tracks.size(); ++i) {
+            juce::Array<juce::var> notes;
+            for (const auto& n : content.tracks[i].notes)
+                if (n.start >= from && n.start < from + longest)
+                    notes.add(makeArgs({ { "start", n.start - from }, { "length", std::min(n.length, from + longest - n.start) }, { "key", n.key }, { "velocity", n.velocity } }));
+            if (notes.isEmpty())
+                continue;
+            if (target == 0) {
+                const int length = std::min(longest, (end - from + bar - 1) / bar * bar);
+                target = run("pattern.add", makeArgs({ { "name", end > longest ? name + " " + juce::String(part) : name }, { "steps", length / ticksPerStep } })).id();
+                clips.add(makeArgs({ { "kind", "pattern" }, { "source", target }, { "start", songEnd + from }, { "length", length } }));
+            }
+            complete &= run("notes.add", makeArgs({ { "pattern", target }, { "channel", channels[i] }, { "notes", notes } })).ok();
+        }
+        first = first != 0 ? first : target;
+    }
+    if (clips.size() > 1) {
+        const auto track = freeTrack(songEnd, end, name);
+        for (auto& c : clips)
+            c.getDynamicObject()->setProperty("track", track);
+        run("clips.add", makeArgs({ { "clips", clips } }));
     }
     store.commitTransaction();
-    selectPattern(target);
-    post(complete ? "Imported " + file.getFileName() : "Imported the first 64 bars of " + file.getFileName(), ! complete);
+    selectPattern(first);
+    if (clips.size() > 1)
+        setSongMode(true);
+    const auto what = file.getFileName() + (clips.size() > 1 ? " as " + juce::String(clips.size()) + " patterns in the playlist" : juce::String());
+    post(complete ? "Imported " + what : "Imported " + what + ". Some notes were damaged and are missing", ! complete);
     return juce::Result::ok();
 }
 

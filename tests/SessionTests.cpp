@@ -6,6 +6,7 @@
 #include "audio/Slices.h"
 #include "modules/piano_roll/Scales.h"
 #include "project/FactoryContent.h"
+#include "project/MidiFiles.h"
 #include "project/Presets.h"
 
 using namespace sonarium;
@@ -764,6 +765,67 @@ struct SessionTests : juce::UnitTest {
         }
 
         testTemplates();
+
+        beginTest("MIDI files of any length are imported completely, damaged ones do no harm");
+        {
+            const test::TemporaryFolder folder;
+            const auto file = folder.file("Long song.mid");
+            juce::MidiFile midi;
+            midi.setTicksPerQuarterNote(480);
+            const int bars = 150;
+            for (int t = 0; t < 2; ++t) {
+                juce::MidiMessageSequence track;
+                for (int i = 0; i < bars * 4; ++i) { // the second track is silent for most of the song
+                    if (t == 1 && i < bars * 3)
+                        continue;
+                    track.addEvent(juce::MidiMessage::noteOn(t + 1, 40 + i % 30, 0.8f), i * 480);
+                    track.addEvent(juce::MidiMessage::noteOff(t + 1, 40 + i % 30), i * 480 + 300);
+                }
+                midi.addTrack(track);
+            }
+            {
+                juce::FileOutputStream stream(file);
+                midi.writeTo(stream);
+            }
+            Session s;
+            const auto channels = s.project().channels.size(), patterns = s.project().patterns.size();
+            s.run("clips.add", makeArgs({ { "clips", juce::Array<juce::var> { makeArgs({ { "kind", "pattern" }, { "source", s.currentPattern() }, { "track", s.project().tracks[0].id }, { "start", 0 }, { "length", 960 * 6 } }) } } }));
+            const auto before = s.project();
+            expect(s.importMidi(file).wasOk());
+            expectEquals(s.project().patterns.size(), patterns + 3, "64, 64 and 22 bars");
+            expectEquals(s.project().channels.size(), channels + 2);
+            const auto notes = MidiFiles::arrangedNotes(s.project(), s.project().channels[channels].id);
+            expectEquals((int) notes.size(), bars * 4);
+            const int start = 3840 * 2; // the next bar after the song
+            bool exact = true;
+            for (int i = 0; i < (int) notes.size(); ++i)
+                exact &= notes[(size_t) i].start == start + i * 960 && notes[(size_t) i].length == 600 && notes[(size_t) i].key == 40 + i % 30;
+            expect(exact, "every note is where it was");
+            expectEquals((int) MidiFiles::arrangedNotes(s.project(), s.project().channels.back().id).size(), bars);
+            s.undo();
+            expect(*s.project().clips == *before.clips && s.project().patterns.size() == patterns, "one step");
+
+            juce::MemoryBlock whole;
+            file.loadFileAsData(whole);
+            juce::Random random(4);
+            int opened = 0;
+            for (int i = 0; i < 300; ++i) {
+                auto broken = whole;
+                for (int k = 1 + random.nextInt(12); --k >= 0;)
+                    broken[(size_t) random.nextInt((int) broken.getSize())] = (char) random.nextInt(256);
+                if (i % 5 == 0)
+                    broken.setSize((size_t) random.nextInt((int) broken.getSize()));
+                const auto bad = folder.file("bad.mid");
+                bad.replaceWithData(broken.getData(), broken.getSize());
+                if (s.importMidi(bad).wasOk()) {
+                    ++opened;
+                    Project again;
+                    expect(ProjectSerializer::fromVar(ProjectSerializer::toVar(s.project()), again).wasOk() && again == s.project(), "damaged file " + juce::String(i));
+                    s.undo();
+                }
+            }
+            expect(opened > 50, "most still open: " + juce::String(opened));
+        }
 
         beginTest("Presets");
         for (const auto& type : deviceTypes()) {

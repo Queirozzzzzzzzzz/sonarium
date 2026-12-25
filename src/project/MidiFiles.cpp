@@ -25,11 +25,15 @@ juce::Result read(const juce::File& file, Content& content) {
             else if (m.isTrackNameEvent())
                 trackName = m.getTextFromTextMetaEvent();
             else if (m.isNoteOn()) {
+                if (m.getTimeStamp() * scale > 1.0e8) { // damaged: more than ten hours
+                    content.complete = false;
+                    continue;
+                }
                 const double end = event->noteOffObject != nullptr ? event->noteOffObject->message.getTimeStamp()
                                                                    : m.getTimeStamp() + midi.getTimeFormat() / 4.0;
                 Note n;
                 n.start = juce::roundToInt(m.getTimeStamp() * scale);
-                n.length = std::max(1, juce::roundToInt(end * scale) - n.start);
+                n.length = std::max(1, juce::roundToInt(std::min(end * scale, 1.1e8)) - n.start);
                 n.key = m.getNoteNumber();
                 n.velocity = m.getFloatVelocity();
                 byChannel[m.getChannel()].notes.push_back(n);

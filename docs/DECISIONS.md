@@ -15,4 +15,7 @@
 | Plugins scanned in a second process | A faulty plugin cannot take the program down | Loaded plugins still run inside the program |
 | MP3 through Windows Media Foundation | No extra library | Constant 320 kbit/s |
 | Patch to JUCE's WASAPI device query (`cmake/Juce.cmake`) | It asked the driver about 64 channels at every rate, which took 7 s here | Checked at configure time; warns if JUCE changes |
+| Knob recording compares project versions instead of watching controls | One mechanism for mouse, MIDI devices and scripts | Plugin windows are not recorded |
+| MIDI controllers are linked in the project, not in the settings | A link names a device in the song; undo applies | Links are made again for each song, or kept in a template |
+| Demo and templates are command scripts | They test the same interface that agents use | Changes to commands must keep them valid; a test plays each one |
 | Plugin and audio device errors are messages, never dialogs that block | Work continues | Shown in the hint area for a few seconds |

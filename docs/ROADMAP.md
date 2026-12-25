@@ -15,7 +15,7 @@ In order of value for the person making music. [FEATURES.md](FEATURES.md) has th
 5. Streaming long audio files from disk.
 6. Better stretching of full mixes; tempo automation that reaches stretched clips.
 7. Track groups.
-8. A multi-sample instrument, more presets and factory sounds.
+8. A multi-sample instrument, more presets and factory sounds; recording the pitch wheel.
 9. Time signature changes, clip groups.
 10. Detachable windows for several monitors; accessibility of the grids.
 

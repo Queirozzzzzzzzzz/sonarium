@@ -12,7 +12,7 @@
 | Devices | sampler, synth and each effect, measured |
 | Render | WAV, FLAC, MP3, stems |
 | Realtime | no allocation in `Engine::process`; speed |
-| Session | selection, recovery after a killed process, recording from synthetic input, presets, scales |
+| Session | selection, recovery after a killed process, recording notes, audio and knobs from synthetic input, MIDI pedal, wheel and controllers, presets, scales; the demo song and all templates are played, live and exported |
 | Plugins | VST3 scan, faulty files, playing, state with undo, save and reopen |
 | Fuzz | thousands of random commands and damaged files: the project stays sound, undo is exact, the engine plays it. `SONARIUM_FUZZ="4000 100 8"` runs 4000 steps for 8 seeds from 100 |
 | Ui | the real window with simulated mouse input: step grid, piano roll, playlist, mixer, **the whole workflow from loading to reopening**, layout, all themes |

@@ -59,12 +59,25 @@ survives plan changes; it is dropped when another project opens.
 - Blocks are split into at most 256 samples and at loop points. Events carry exact sample offsets.
 - Sounding notes are tracked by the engine, not the plan, so editing while playing cannot leave notes hanging.
 - Automation writes into the live copy of the value array once per chunk; gains are smoothed.
+- A block with NaN or infinity, from a plugin or a damaged file, is cleared where it appears and the processor
+  that made it is reset; otherwise filters and echoes would keep it for good. `invalidBlocks()` counts them; tests expect 0.
 - `OfflineRenderer` uses a second engine with the same code, so an export sounds like playback.
 
 **Plugins** (`audio/plugins`): `PluginHost` scans VST3 files in a second process (the program started
 with `--scan-plugin`), and remembers files that crash or hang. Loaded plugins are kept per device id.
 A change made in a plugin's window is captured as text and stored with `device.set`, which makes it
 undoable and part of the project.
+
+**Recording** (`Session`, `Recorder`, `ControlRecorder`): notes and audio are captured by the audio thread and
+collected on the message thread. Knob movements are found by comparing versions of the project, so they are
+recorded whoever moves the knob. While a control is recorded, older automation of it is ignored.
+
+**MIDI input** (`AudioHost`): notes go to the selected channel, and end on the channel they began on. The pedal
+is handled before the engine. Controllers are queued for the message thread, where `Session` turns them into
+ordinary commands through `Project::controllers`.
+
+**Templates** (`app/Templates`): the demo song and the factory templates are command scripts in `assets/`,
+written by `scripts/make_*.py`. The user's templates are project files.
 
 ## Interface
 

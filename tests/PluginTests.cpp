@@ -2,6 +2,8 @@
 
 #include "app/Session.h"
 #include "audio/OfflineRenderer.h"
+#include "modules/plugins/PluginWindow.h"
+#include "ui/layouts/MainWindow.h"
 
 using namespace sonarium;
 
@@ -165,6 +167,28 @@ struct PluginTests : juce::UnitTest {
                 peak = juce::jmax(peak, out.getMagnitude(0, 512));
             }
             expectGreaterThan(peak, 0.05f);
+        }
+
+        beginTest("A plugin opens in a window of its own and closes with its channel");
+        AeroLookAndFeel look;
+        look.setTheme(Theme::create(false, true, 200));
+        const auto windows = [] {
+            int count = 0;
+            for (int i = 0; i < juce::TopLevelWindow::getNumTopLevelWindows(); ++i)
+                if (auto* w = dynamic_cast<PluginWindow*>(juce::TopLevelWindow::getTopLevelWindow(i)))
+                    count += w->isVisible() && w->getContentComponent() != nullptr && w->getContentComponent()->getWidth() > 50;
+            return count;
+        };
+        {
+            MainWindow window(s, look, false);
+            window.setBounds(0, 0, 1536, 820);
+            window.contents().editDevice(device);
+            expectEquals(windows(), 1, "at once");
+            test::runMessages(1000);
+            expectEquals(windows(), 1, "after a second");
+            s.run("channel.remove", makeArgs({ { "channel", channel } }));
+            test::runMessages(50);
+            expectEquals(windows(), 0, "closed with the channel");
         }
     }
 };

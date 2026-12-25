@@ -24,7 +24,7 @@ juce_add_binary_data(sonarium_assets NAMESPACE assets HEADER_NAME SonariumAssets
 # Everything that does not draw: model, commands, persistence, audio engine.
 file(GLOB_RECURSE SONARIUM_CORE_SOURCES CONFIGURE_DEPENDS
     src/shared/*.cpp src/core/*.cpp src/commands/*.cpp src/project/*.cpp
-    src/audio/*.cpp src/midi/*.cpp src/ai/*.cpp)
+    src/audio/*.cpp src/midi/*.cpp src/ai/*.cpp src/app/*.cpp)
 add_library(sonarium_core STATIC ${SONARIUM_CORE_SOURCES})
 target_include_directories(sonarium_core PUBLIC src)
 target_compile_options(sonarium_core PRIVATE /W4)

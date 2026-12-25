@@ -1,0 +1,136 @@
+#pragma once
+
+#include "app/AudioHost.h"
+#include "app/Preferences.h"
+#include "app/Recovery.h"
+#include "commands/Commands.h"
+
+namespace sonarium {
+
+/** Everything behind the user interface: the open project, playback, selection and preferences.
+
+    Panels read from here, change the project only through `run`, and react to Listener calls.
+    Contains no drawing code. Message thread only. */
+class Session : private ProjectStore::Listener, private juce::ChangeListener, private juce::Timer {
+public:
+    struct Listener {
+        virtual ~Listener() = default;
+        virtual void projectChanged(const Project& /*before*/, const Project& /*now*/) {}
+        /** The current pattern, channel or mixer track, or the play mode. */
+        virtual void selectionChanged() {}
+        virtual void transportChanged() {}
+        virtual void samplesChanged() {}
+        /** Something to tell the user. */
+        virtual void messagePosted(const juce::String&, bool /*isError*/) {}
+    };
+
+    explicit Session(PluginProvider* = nullptr);
+    ~Session() override;
+
+    const Project& project() const { return store.project(); }
+    Preferences& preferences() { return prefs; }
+    SampleLibrary& samples() { return library; }
+    Engine& audioEngine() { return engine; }
+    AudioHost& audio() { return host; }
+    ProjectStore& projectStore() { return store; }
+
+    void addListener(Listener* l) { listeners.add(l); }
+    void removeListener(Listener* l) { listeners.remove(l); }
+
+    // ---- Editing ----
+    /** Runs a command. Failures are shown to the user. */
+    CommandResult run(const juce::String& name, const juce::var& args, const juce::String& mergeKey = {});
+    /** A new merge key, for the duration of one mouse drag. */
+    juce::String newGesture() { return "gesture" + juce::String(++gestureCounter); }
+    void undo();
+    void redo();
+    void post(const juce::String& message, bool isError = false);
+
+    // ---- Selection ----
+    Id currentPattern() const { return pattern; }
+    Id currentChannel() const { return channel; }
+    Id currentMixerTrack() const { return mixerTrack; }
+    void selectPattern(Id);
+    void selectChannel(Id);
+    void selectMixerTrack(Id);
+
+    // ---- Transport ----
+    bool songMode() const { return playback.songMode; }
+    void setSongMode(bool);
+    bool metronome() const { return playback.metronome; }
+    void setMetronome(bool);
+    bool isPlaying() const { return engine.isPlaying(); }
+    void togglePlay();
+    void stop(); // a second stop returns to the start and silences everything
+    void seek(int tick);
+    double position() const { return engine.position(); }
+
+    bool isRecordArmed() const { return armed; }
+    void setRecordArmed(bool);
+    /** What to capture while armed. */
+    bool recordsAudio() const { return captureAudio; }
+    void setRecordsAudio(bool shouldRecordAudio) { captureAudio = shouldRecordAudio; }
+    bool isRecording() const { return recorder.isRecording() || recordingNotes; }
+
+    void playNote(Id channelId, int key, float velocity, bool on) { engine.playNote({ channelId, key, velocity, on }); }
+    void previewSample(const juce::String& path);
+    void stopPreview();
+
+    // ---- Files ----
+    const juce::File& file() const { return projectFile; }
+    juce::String displayName() const;
+    bool hasUnsavedChanges() const { return store.isModified(); }
+    void newProject(bool empty);
+    juce::Result open(const juce::File&);
+    juce::Result save(const juce::File&, bool withSamples = false);
+    juce::Result openDemo();
+    std::optional<Recovery::Found> findRecovery() const { return recovery.find(); }
+    void restore(Recovery::Found);
+    void discardRecovery() { recovery.discardAbandoned(); }
+    /** Saves a recovery copy now if there is unsaved work. */
+    void autosave();
+    /** Where recordings go. */
+    juce::File recordingFolder() const;
+
+    // ---- Import helpers used by several panels ----
+    Id addSampleChannel(const juce::String& path);
+    juce::Result importMidi(const juce::File&);
+
+private:
+    void projectChanged(const Project& before, const Project& now) override;
+    void changeListenerCallback(juce::ChangeBroadcaster*) override;
+    void timerCallback() override;
+    void replaceProject(Project, const juce::File&);
+    void validateSelection();
+    void applyPlayback();
+    void startRecording();
+    void finishRecording();
+    void collectRecordedNotes();
+    void storeRecordedNote(RecordedNote started, double endTick);
+    void notifySelection() { listeners.call([](Listener& l) { l.selectionChanged(); }); }
+    void notifyTransport() { listeners.call([](Listener& l) { l.transportChanged(); }); }
+
+    Preferences prefs;
+    ProjectStore store;
+    CommandDispatcher dispatcher { store };
+    SampleLibrary library;
+    Engine engine;
+    Recorder recorder;
+    AudioHost host;
+    Recovery recovery;
+    PlaybackSettings playback;
+    juce::File projectFile;
+    Id pattern = 0, channel = 0, mixerTrack = 0;
+    int gestureCounter = 0;
+
+    bool armed = false, captureAudio = false, recordingNotes = false;
+    int recordStartTick = 0;
+    juce::String recordGesture, pendingPreview;
+    std::map<std::pair<Id, int>, RecordedNote> heldNotes;
+
+    juce::int64 autosavedRevision = 0;
+    juce::uint32 lastAutosave = 0;
+    juce::ListenerList<Listener> listeners;
+};
+
+} // namespace sonarium

@@ -122,6 +122,14 @@ struct Clip {
     bool operator==(const Clip&) const = default;
 };
 
+/** A named place in the song. */
+struct Marker {
+    Id id = 0;
+    int tick = 0;
+    juce::String name;
+    bool operator==(const Marker&) const = default;
+};
+
 struct AutomationPoint {
     int tick = 0;
     float value = 0.0f; // proportion of the parameter's range
@@ -155,6 +163,7 @@ struct Project {
     std::vector<PlaylistTrack> tracks;
     std::vector<Automation> automations;
     Cow<std::vector<Clip>> clips; // sorted by start
+    std::vector<Marker> markers;  // sorted by tick
 
     Id nextId = 1;
     Id newId() { return nextId++; }

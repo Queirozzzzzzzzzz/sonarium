@@ -2,6 +2,7 @@
 
 #include "audio/OfflineRenderer.h"
 #include "modules/playlist/ClipSettings.h"
+#include "ui/components/TapTempo.h"
 #include "ui/layouts/MainWindow.h"
 
 using namespace sonarium;
@@ -280,6 +281,17 @@ struct UiTests : juce::UnitTest {
             RenderOptions options;
             OfflineRenderer renderer(app.project(), options, session.samples());
             expectGreaterThan(renderer.renderToBuffer().getMagnitude(0, 44100), 0.05f);
+        }
+
+        beginTest("Tapping finds the tempo");
+        {
+            TapCounter counter;
+            std::optional<double> bpm;
+            for (int i = 0; i < 8; ++i)
+                bpm = counter.tap(i * 0.5 + (i % 2) * 0.01);
+            expectWithinAbsoluteError(bpm.value_or(0.0), 120.0, 1.0);
+            expect(! counter.tap(100.0) && ! counter.tap(100.4), "a pause starts again");
+            expectWithinAbsoluteError(counter.tap(100.8).value_or(0.0), 150.0, 0.1);
         }
 
         beginTest("The top bar never overlaps itself");

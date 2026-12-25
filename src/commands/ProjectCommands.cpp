@@ -43,6 +43,38 @@ void registerProjectCommands(CommandRegistry& r) {
             return juce::Result::ok();
         } });
 
+    const auto sortMarkers = [](Project& p) { std::stable_sort(p.markers.begin(), p.markers.end(), [](const Marker& x, const Marker& y) { return x.tick < y.tick; }); };
+    r.add({ "marker.add", "Add marker", "Names a place in the song, such as a verse or a chorus.", {
+        integerParam("tick", "Song position in ticks.", 0, maxTick).asRequired(), stringParam("name", "Name.") },
+        [sortMarkers](Project& p, const Args& a, juce::var& out) {
+            Marker m;
+            m.id = p.newId();
+            m.tick = a.integer("tick");
+            m.name = a.text("name", "Marker " + juce::String((int) p.markers.size() + 1));
+            out = makeArgs({ { "id", m.id } });
+            p.markers.push_back(std::move(m));
+            sortMarkers(p);
+            return juce::Result::ok();
+        } });
+
+    r.add({ "marker.set", "Change marker", "Moves or renames a marker.", {
+        idParam("marker", "Marker id.").asRequired(), integerParam("tick", "Song position in ticks.", 0, maxTick), stringParam("name", "Name.") },
+        [sortMarkers](Project& p, const Args& a, juce::var&) {
+            auto* m = findById(p.markers, a.id("marker"));
+            if (m == nullptr)
+                return edit::missing("marker", a.id("marker"));
+            a.update("tick", m->tick);
+            a.update("name", m->name);
+            sortMarkers(p);
+            return juce::Result::ok();
+        } });
+
+    r.add({ "marker.remove", "Delete marker", "Deletes a marker.", { idParam("marker", "Marker id.").asRequired() },
+        [](Project& p, const Args& a, juce::var&) {
+            const auto id = a.id("marker");
+            return std::erase_if(p.markers, [&](const Marker& m) { return m.id == id; }) > 0 ? juce::Result::ok() : edit::missing("marker", id);
+        } });
+
     r.add({ "sample.add", "Add sample", "Registers an audio file so that audio clips can use it.", {
         stringParam("path", "Absolute path, or factory:<name>.").asRequired() },
         [](Project& p, const Args& a, juce::var& out) {

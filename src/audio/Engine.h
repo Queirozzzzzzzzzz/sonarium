@@ -60,7 +60,8 @@ public:
     /** Deletes plans that the audio thread no longer uses. Call regularly. */
     void collectGarbage();
 
-    void play() { playRequested = true; }
+    /** Starts playing, after clicking the given number of beats. */
+    void play(int beatsToCount = 0) { countIn = beatsToCount; playRequested = true; }
     void stop() { playRequested = false; }
     bool isPlaying() const { return playRequested; }
     void seek(int tick) { seekRequested = tick; reportedPosition = tick; }
@@ -88,6 +89,11 @@ public:
 
     // ---- Audio thread ----
     /** Fills `numChannels` outputs. */
+    /** Where in the next block the song starts to move: 0 while it plays, `numSamples` while it does
+        not. Call before `process`. */
+    int rollingFrom(int numSamples) const noexcept {
+        return playing && playRequested ? 0 : ! playRequested || (countLeft == 0 && countIn > 0) ? numSamples : std::min(countLeft, numSamples);
+    }
     void process(float* const* outputs, int numChannels, int numSamples) noexcept;
 
 private:
@@ -98,6 +104,7 @@ private:
     void publish(std::unique_ptr<RenderPlan>);
     void adoptPlan() noexcept;
     void updateTransport() noexcept;
+    int samplesPerBeat() const noexcept;
     void processChunk(int numSamples) noexcept;
     void applyAutomation(double tick) noexcept;
     void gatherLiveNotes() noexcept;
@@ -131,13 +138,14 @@ private:
     RealtimeQueue<LiveNote, 512> uiNotes, midiNotes;
     RealtimeQueue<RecordedNote, 1024> recordedNotes;
     std::atomic<bool> playRequested { false }, panicRequested { false }, looping { true };
-    std::atomic<int> seekRequested { -1 }, endTick { std::numeric_limits<int>::max() };
+    std::atomic<int> countIn { 0 }, seekRequested { -1 }, endTick { std::numeric_limits<int>::max() };
     std::atomic<double> reportedPosition { 0.0 }, reportedTempo { 120.0 };
 
     // Audio thread
     RenderPlan* plan = nullptr;
     Timeline timeline;
     bool playing = false;
+    int countLeft = 0, countToClick = 0, countedBeats = 0; // samples, samples, beats
     std::array<ActiveNote, 512> activeNotes;
     std::array<ChannelEvent, 2048> events;
     int numEvents = 0, nextTag = 1;

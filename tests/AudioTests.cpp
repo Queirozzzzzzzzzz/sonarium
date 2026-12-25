@@ -35,7 +35,9 @@ namespace {
 struct ImpulseRig {
     test::Session session;
     SamplePtr impulse;
-    Engine engine { [this](const juce::String&, const SampleVariant&) { return impulse; } };
+    // An engine is too large for the stack of a function that makes dozens of them.
+    std::unique_ptr<Engine> owned = std::make_unique<Engine>([this](const juce::String&, const SampleVariant&) { return impulse; });
+    Engine& engine = *owned;
     Id channel, pattern;
 
     explicit ImpulseRig(double sampleRate) {
@@ -180,6 +182,42 @@ struct EngineTests : juce::UnitTest {
             rig.engine.seek(1440);
             rig.engine.play();
             expectOnsets(rig.onsets(960 * 25 * 3), { 480 * 25, 1440 * 25, 2400 * 25 }, "loop region");
+        }
+
+        beginTest("Counting in delays the song by whole beats");
+        {
+            ImpulseRig rig(48000.0);
+            rig.session.addNote(rig.pattern, rig.channel, 0);
+            rig.update();
+            rig.engine.play(4); // at 120 BPM: four times 24000 samples
+            juce::AudioBuffer<float> block(2, 700);
+            int position = 0, rolled = -1, clicks = 0;
+            while (position < 4 * 24000 + 700) {
+                if (const int from = rig.engine.rollingFrom(700); rolled < 0 && from < 700)
+                    rolled = position + from;
+                rig.engine.process(block.getArrayOfWritePointers(), 2, 700);
+                for (int i = 0; i < 700; ++i) {
+                    const bool quiet = std::abs(block.getSample(0, i)) < 1.0e-3f;
+                    if (position + i < 96000 && (position + i) % 24000 == 5)
+                        clicks += ! quiet;
+                }
+                position += 700;
+            }
+            expectEquals(clicks, 4);
+            expectEquals(rolled, 96000, "recording starts with the song");
+            expectWithinAbsoluteError(rig.engine.position(), (position - 96000) / 25.0, 1.0);
+            // Stopping during the count forgets it
+            rig.engine.stop();
+            rig.engine.process(block.getArrayOfWritePointers(), 2, 700);
+            rig.engine.seek(0);
+            rig.engine.play(4);
+            rig.engine.process(block.getArrayOfWritePointers(), 2, 700);
+            rig.engine.stop();
+            rig.engine.process(block.getArrayOfWritePointers(), 2, 700);
+            rig.engine.play();
+            expectEquals(rig.engine.rollingFrom(700), 0);
+            rig.engine.process(block.getArrayOfWritePointers(), 2, 700);
+            expectGreaterThan(rig.engine.position(), 20.0);
         }
 
         beginTest("Mute, solo and routing");

@@ -68,8 +68,11 @@ void AudioHost::audioDeviceStopped() {
 void AudioHost::audioDeviceIOCallbackWithContext(const float* const* input, int numInputs, float* const* output, int numOutputs,
                                                  int numSamples, const juce::AudioIODeviceCallbackContext&) {
     if (ready) {
-        if (engine.isPlaying()) // so that a take begins with the transport
-            recorder.write(input, numInputs, numSamples);
+        // A take begins exactly with the song, also after a count-in
+        if (const int from = engine.rollingFrom(numSamples); from < numSamples && numInputs > 0) {
+            const float* rest[2] = { input[0] + from, input[numInputs > 1 ? 1 : 0] + from };
+            recorder.write(rest, std::min(2, numInputs), numSamples - from);
+        }
         engine.process(output, numOutputs, numSamples);
     }
     if (! ready || silent)

@@ -179,6 +179,19 @@ struct CommandTests : juce::UnitTest {
             expect(! s.run("clip.split", makeArgs({ { "clip", id }, { "at", 960 } })).ok());
         }
 
+        beginTest("Markers stay in order and survive a file");
+        {
+            test::Session s;
+            const auto late = s.run("marker.add", makeArgs({ { "tick", 7680 }, { "name", "Chorus" } })).id();
+            const auto early = s.run("marker.add", makeArgs({ { "tick", 0 }, { "name", "Intro" } })).id();
+            expect(s.project().markers.front().id == early);
+            expect(s.run("marker.set", makeArgs({ { "marker", early }, { "tick", 15360 } })).ok() && s.project().markers.front().id == late);
+            auto copy = s.project();
+            expect(ProjectSerializer::fromVar(ProjectSerializer::toVar(s.project()), copy).wasOk() && copy == s.project());
+            expect(s.run("marker.remove", makeArgs({ { "marker", late } })).ok() && s.project().markers.size() == 1);
+            expect(! s.run("marker.set", makeArgs({ { "marker", late } })).ok());
+        }
+
         beginTest("Notes are transformed as a group");
         {
             test::Session s;

@@ -1,5 +1,7 @@
 #include "ui/layouts/TopBar.h"
 
+#include "ui/components/TapTempo.h"
+
 namespace sonarium {
 
 using juce::Rectangle;
@@ -133,11 +135,12 @@ TopBar::TopBar(Shell& s, juce::MenuBarModel& model) : Panel(s), menu(&model) {
     pattern.setTooltip("The pattern being edited. Click to choose, rename or remove");
     pattern.onClick = [this] { showPatternMenu(); };
 
-    tempo.setTooltip("Tempo: drag, or double click to type");
+    tempo.setTooltip("Tempo: drag, or double click to type. Right click to tap it");
     tempo.formatter = [](float v) { return juce::String(v, 1); };
     tempo.onChange = [this](float v, const juce::String& key) { session.run("project.set", makeArgs({ { "bpm", std::round(v * 100.0f) / 100.0f } }), key); };
     tempo.onMenu = [this](juce::PopupMenu& m) {
         m.addSeparator();
+        m.addItem("Tap tempo...", [this] { showTapTempo(tempo, [this](double bpm) { session.run("project.set", makeArgs({ { "bpm", bpm } }), "tapTempo"); }); });
         m.addItem("Create automation clip", [this] { shell.automate(0, "bpm"); });
     };
     master.setTooltip("Master volume");

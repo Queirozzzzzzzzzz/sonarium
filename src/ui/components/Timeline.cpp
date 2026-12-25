@@ -1,5 +1,7 @@
 #include "ui/components/Timeline.h"
 
+#include "ui/components/Controls.h"
+
 namespace sonarium {
 
 int TimeAxis::automaticGrid(int ticksPerBar) const {
@@ -70,7 +72,21 @@ void paintTimeGrid(juce::Graphics& g, juce::Rectangle<int> area, const TimeAxis&
 // ---- Ruler ----
 
 Ruler::Ruler(Session& s, TimeAxis& a, bool isSong) : session(s), axis(a), song(isSong) {
-    setTooltip(song ? "Click to move the playhead; drag with the right button to mark a loop" : "Click to move the playhead");
+    setTooltip(song ? "Click to move the playhead. Right button: drag to mark a loop, click to add a marker" : "Click to move the playhead");
+}
+
+juce::Rectangle<float> Ruler::boundsOf(const Marker& m) const {
+    const float width = juce::GlyphArrangement::getStringWidth(Theme::font(10.0f), m.name) + 12.0f;
+    return { axis.x(m.tick), 1.0f, width, (float) markerRow - 1.0f };
+}
+
+const Marker* Ruler::markerAt(juce::Point<float> p) const {
+    const Marker* found = nullptr;
+    if (song)
+        for (const auto& m : session.project().markers) // the later ones are drawn on top
+            if (boundsOf(m).contains(p))
+                found = &m;
+    return found;
 }
 
 void Ruler::paint(juce::Graphics& g) {
@@ -78,8 +94,9 @@ void Ruler::paint(juce::Graphics& g) {
     paint::toolbar(g, getLocalBounds(), t);
     const auto& p = session.project();
     const auto clip = g.getClipBounds();
+    const float top = hasMarkers() ? (float) markerRow : 0.0f, height = (float) getHeight() - top;
     if (song && p.loopEnd > p.loopStart) {
-        const auto r = juce::Rectangle<float>::leftTopRightBottom(axis.x(p.loopStart), 1.0f, axis.x(p.loopEnd), (float) getHeight() - 1.0f);
+        const auto r = juce::Rectangle<float>::leftTopRightBottom(axis.x(p.loopStart), top + 1.0f, axis.x(p.loopEnd), (float) getHeight() - 1.0f);
         g.setColour((p.loopEnabled ? t.leaf : t.textFaint).withAlpha(0.4f));
         g.fillRect(r);
         g.setColour(p.loopEnabled ? t.leaf : t.textFaint);
@@ -96,15 +113,26 @@ void Ruler::paint(juce::Graphics& g) {
         if (x > (float) clip.getRight())
             break;
         g.setColour(t.gridBar);
-        g.fillRect(x, (float) getHeight() * 0.45f, 1.0f, (float) getHeight());
+        g.fillRect(x, top + height * 0.45f, 1.0f, height);
         g.setColour(t.textMuted);
-        g.drawText(juce::String(i + 1), juce::Rectangle<float>(x + 3.0f, 0.0f, 40.0f, (float) getHeight()), juce::Justification::centredLeft);
+        g.drawText(juce::String(i + 1), juce::Rectangle<float>(x + 3.0f, top, 40.0f, height), juce::Justification::centredLeft);
         if (every == 1 && ticksPerBeat * axis.pixelsPerTick > 30.0) {
             g.setColour(t.textFaint);
             for (int beat = 1; beat < p.beatsPerBar; ++beat) {
                 const float bx = axis.x((double) (i * bar + beat * ticksPerBeat));
-                g.fillRect(bx, (float) getHeight() * 0.7f, 1.0f, (float) getHeight());
+                g.fillRect(bx, top + height * 0.7f, 1.0f, height);
             }
+        }
+    }
+    if (hasMarkers()) {
+        g.setFont(Theme::font(10.0f));
+        for (const auto& m : p.markers) {
+            const auto r = boundsOf(m);
+            g.setColour(t.accent);
+            g.fillRect(r.getX(), 0.0f, 1.2f, (float) getHeight());
+            paint::block(g, r, t.accent, t, false, 2.0f);
+            g.setColour(paint::textOn(t.accent));
+            g.drawText(m.name, r, juce::Justification::centred);
         }
     }
 }
@@ -115,12 +143,25 @@ void Ruler::mouseDown(const juce::MouseEvent& e) {
     markingLoop = song && (e.mods.isPopupMenu() || e.mods.isCtrlDown());
     loopAnchor = gridTick(e.position.x);
     gesture = session.newGesture();
-    if (! markingLoop)
-        mouseDrag(e);
+    dragged = 0;
+    if (markingLoop)
+        return;
+    if (const auto* marker = markerAt(e.position)) { // go exactly there; dragging moves it
+        dragged = marker->id;
+        if (onSeek)
+            onSeek(marker->tick);
+        return;
+    }
+    mouseDrag(e);
 }
 
 void Ruler::mouseDrag(const juce::MouseEvent& e) {
     const int tick = gridTick(e.position.x);
+    if (dragged != 0) {
+        if (e.mouseWasDraggedSinceMouseDown())
+            session.run("marker.set", makeArgs({ { "marker", dragged }, { "tick", tick } }), gesture);
+        return;
+    }
     if (! markingLoop) {
         if (onSeek)
             onSeek(tick);
@@ -128,6 +169,46 @@ void Ruler::mouseDrag(const juce::MouseEvent& e) {
     }
     if (tick != loopAnchor)
         session.run("project.set", makeArgs({ { "loopEnabled", true }, { "loopStart", juce::jmin(tick, loopAnchor) }, { "loopEnd", juce::jmax(tick, loopAnchor) } }), gesture);
+}
+
+void Ruler::mouseUp(const juce::MouseEvent& e) {
+    if (markingLoop && e.mods.isPopupMenu() && ! e.mouseWasDraggedSinceMouseDown())
+        showMenu(e);
+    markingLoop = false;
+    dragged = 0;
+}
+
+void Ruler::showMenu(const juce::MouseEvent& e) {
+    juce::PopupMenu menu;
+    const auto rename = [this](Id id, const juce::String& name) {
+        askForText(*this, "Marker name", name, [this, id](const juce::String& text) {
+            if (text.trim().isNotEmpty())
+                session.run("marker.set", makeArgs({ { "marker", id }, { "name", text.trim() } }));
+        });
+    };
+    if (const auto* m = markerAt(e.position)) {
+        menu.addSectionHeader(m->name);
+        menu.addItem("Rename marker...", [rename, id = m->id, name = m->name] { rename(id, name); });
+        menu.addItem("Delete marker", [this, id = m->id] { session.run("marker.remove", makeArgs({ { "marker", id } })); });
+    } else {
+        juce::PopupMenu names;
+        for (const auto* name : { "Intro", "Verse", "Chorus", "Bridge", "Drop", "Outro" })
+            names.addItem(name, [this, name, tick = gridTick(e.position.x)] { session.run("marker.add", makeArgs({ { "tick", tick }, { "name", name } })); });
+        names.addSeparator();
+        names.addItem("Other...", [this, tick = gridTick(e.position.x)] {
+            askForText(*this, "Marker name", {}, [this, tick](const juce::String& text) {
+                if (text.trim().isNotEmpty())
+                    session.run("marker.add", makeArgs({ { "tick", tick }, { "name", text.trim() } }));
+            });
+        });
+        menu.addSubMenu("Add marker", names);
+    }
+    const auto& p = session.project();
+    if (p.loopEnd > p.loopStart) {
+        menu.addSeparator();
+        menu.addItem("Loop region", true, p.loopEnabled, [this, on = p.loopEnabled] { session.run("project.set", makeArgs({ { "loopEnabled", ! on } })); });
+    }
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withMousePosition());
 }
 
 // ---- Playhead ----

@@ -150,7 +150,8 @@ void Session::togglePlay() {
     } else {
         if (armed)
             startRecording();
-        engine.play();
+        const bool counts = armed && prefs.values().getBoolValue("countIn", false);
+        engine.play(counts ? project().beatsPerBar : 0);
     }
     notifyTransport();
 }

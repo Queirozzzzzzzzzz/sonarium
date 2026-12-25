@@ -189,6 +189,8 @@ void repair(Project& p) {
     keepUnique(p.tracks);
     keepUnique(p.automations);
     keepUnique(p.clips.edit());
+    keepUnique(p.markers);
+    std::stable_sort(p.markers.begin(), p.markers.end(), [](const Marker& a, const Marker& b) { return a.tick < b.tick; });
     if (p.mixer.empty() || p.patterns.empty() || p.tracks.empty()) {
         p.nextId = std::max(p.nextId, highest + 1);
         if (p.mixer.empty())
@@ -306,7 +308,8 @@ var toVar(const Project& p) {
             return makeArgs({ { "id", t.id }, { "name", t.name }, { "colour", colourToText(t.colour) }, { "mute", t.mute }, { "solo", t.solo },
                               { "mixerTrack", t.mixerTrack } });
         }) },
-        { "automations", automations }, { "clips", listOf(*p.clips, clipToVar) } });
+        { "automations", automations }, { "clips", listOf(*p.clips, clipToVar) },
+        { "markers", listOf(p.markers, [](const Marker& m) { return makeArgs({ { "id", m.id }, { "tick", m.tick }, { "name", m.name } }); }) } });
 }
 
 juce::Result fromVar(const var& source, Project& result) {
@@ -374,6 +377,7 @@ juce::Result fromVar(const var& source, Project& result) {
     });
     readList(a["automations"], p.automations, automationFromVar);
     readList(a["clips"], p.clips.edit(), clipFromVar);
+    readList(a["markers"], p.markers, [](const Args& x) { return Marker { x.id("id"), std::max(0, x.integer("tick")), x.text("name") }; });
     repair(p);
     result = std::move(p);
     return juce::Result::ok();

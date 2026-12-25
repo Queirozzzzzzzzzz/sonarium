@@ -541,6 +541,9 @@ const std::vector<CommandSpec>& commandSpecs() {
         { app::panic, "Silence all sound", "Stop every note and effect tail", "Transport", Icon::mute, { K('h', ctrl, 0) } },
         { app::recordNotes, "Record notes", "Record MIDI and typing keyboard into the pattern", "Transport", Icon::count, {} },
         { app::recordAudio, "Record audio", "Record the microphone or line input into the playlist", "Transport", Icon::microphone, {} },
+        { app::countIn, "Count in before recording", "Click for one bar before a recording starts", "Transport", Icon::count, {} },
+        { app::nextMarker, "Next marker", "Move the playhead to the next marker", "Transport", Icon::count, { K(K::pageDownKey) } },
+        { app::previousMarker, "Previous marker", "Move the playhead to the marker before", "Transport", Icon::count, { K(K::pageUpKey) } },
         { app::addSampler, "Sample channel...", "Load an audio file as a channel", "Add", Icon::drum, {} },
         { app::addSynth, "Aqua Synth channel", "Add a synthesizer", "Add", Icon::synth, {} },
         { app::addPattern, "Pattern", "Add an empty pattern", "Add", Icon::pattern, { K(K::F4Key) } },
@@ -612,6 +615,9 @@ void MainComponent::getCommandInfo(juce::CommandID id, juce::ApplicationCommandI
         case app::loop: info.setTicked(p.loopEnabled); break;
         case app::toggleMode: info.setTicked(owner.songMode()); break;
         case app::followPlayback: info.setTicked(owner.preferences().values().getBoolValue("followPlayback", true)); break;
+        case app::countIn: info.setTicked(owner.preferences().values().getBoolValue("countIn", false)); break;
+        case app::nextMarker:
+        case app::previousMarker: info.setActive(! p.markers.empty()); break;
         case app::typingKeyboard: info.setTicked(owner.preferences().values().getBoolValue("typingKeyboard", false)); break;
         case app::recordNotes: info.setTicked(! owner.recordsAudio()); break;
         case app::recordAudio: info.setTicked(owner.recordsAudio()); break;
@@ -675,7 +681,7 @@ juce::PopupMenu MainComponent::getMenuForIndex(int index, const juce::String&) {
             break;
         }
         case 4:
-            add({ app::playPause, app::stop, app::rewind, app::record, app::recordNotes, app::recordAudio, 0, app::toggleMode, app::metronome, app::loop, app::followPlayback, app::typingKeyboard, app::panic, 0, app::sampleFolders, app::scanPlugins, app::settings });
+            add({ app::playPause, app::stop, app::rewind, app::record, app::recordNotes, app::recordAudio, app::countIn, 0, app::previousMarker, app::nextMarker, 0, app::toggleMode, app::metronome, app::loop, app::followPlayback, app::typingKeyboard, app::panic, 0, app::sampleFolders, app::scanPlugins, app::settings });
             break;
         default: add({ app::shortcuts, app::about }); break;
     }
@@ -740,6 +746,21 @@ bool MainComponent::perform(const InvocationInfo& info) {
         case app::recordNotes: owner.setRecordsAudio(false); break;
         case app::recordAudio: owner.setRecordsAudio(true); break;
         case app::toggleMode: owner.setSongMode(! owner.songMode()); break;
+        case app::countIn: prefs.values().setValue("countIn", ! prefs.values().getBoolValue("countIn", false)); break;
+        case app::nextMarker:
+        case app::previousMarker: {
+            const auto& markers = owner.project().markers;
+            const double now = owner.position();
+            const Marker* target = nullptr;
+            for (const auto& m : markers)
+                if (info.commandID == app::nextMarker ? target == nullptr && m.tick > now + 1.0 : m.tick < now - ticksPerBeat * (owner.isPlaying() ? 1.0 : 0.001))
+                    target = &m;
+            if (target != nullptr) {
+                owner.setSongMode(true);
+                owner.seek(target->tick);
+            }
+            break;
+        }
         case app::metronome: owner.setMetronome(! owner.metronome()); break;
         case app::rewind: owner.seek(0); break;
         case app::loop: {

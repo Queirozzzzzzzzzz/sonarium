@@ -72,6 +72,9 @@ bool takeScreenshot(const juce::StringArray& args) {
                     contents.editDevice(e.id);
         for (const auto& s : session.project().samples)
             session.samples().getNow(s.path);
+        if (show.contains("markers"))
+            for (const auto& [bar, name] : { std::pair<int, const char*> { 0, "Intro" }, { 8, "Verse" }, { 16, "Chorus" } })
+                session.run("marker.add", makeArgs({ { "tick", bar * session.project().ticksPerBar() }, { "name", name } }));
         if (show.contains("slicer")) {
             session.sliceFile("factory:Nature/Wind Chimes.wav");
             contents.editDevice(session.project().channels.back().instrument.id);

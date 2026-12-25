@@ -11,7 +11,7 @@
 namespace sonarium {
 namespace {
 
-constexpr int pickerWidth = 128, headerWidth = 104, rulerHeight = 20, titleStrip = 14;
+constexpr int pickerWidth = 128, headerWidth = 104, titleStrip = 14;
 
 struct Source { ClipKind kind = ClipKind::pattern; Id id = 0; bool operator==(const Source&) const = default; };
 
@@ -1161,6 +1161,8 @@ void List::projectChanged(const Project&, const Project& now) {
     if (nameOf(brush).isEmpty())
         brush = { ClipKind::pattern, session.currentPattern() };
     picker->refresh();
+    if (ruler.getHeight() != ruler.idealHeight())
+        resized();
     updateScrollBars();
     repaint();
 }
@@ -1241,7 +1243,7 @@ void List::resized() {
     const int size = getLookAndFeel().getDefaultScrollbarWidth();
     horizontal.setBounds(r.removeFromBottom(size).withTrimmedLeft(headerWidth).withTrimmedRight(size));
     vertical.setBounds(r.removeFromRight(size));
-    ruler.setBounds(r.removeFromTop(rulerHeight).withTrimmedLeft(headerWidth));
+    ruler.setBounds(r.removeFromTop(ruler.idealHeight()).withTrimmedLeft(headerWidth));
     headers->setBounds(r.removeFromLeft(headerWidth));
     grid->setBounds(r);
     addTrack.setSize(98, 23);

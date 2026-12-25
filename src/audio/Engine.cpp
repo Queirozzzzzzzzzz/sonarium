@@ -31,6 +31,7 @@ void Engine::prepare(double newRate) {
     for (auto& v : clipVoices) v.used = false;
     previewPosition = -1.0;
     clickSample = -1;
+    countLeft = 0;
     refresh();
 }
 
@@ -83,7 +84,12 @@ void Engine::updateTransport() noexcept {
         for (auto& v : clipVoices) v.used = false;
         timeline.locate(target);
     }
-    if (const bool shouldPlay = playRequested; shouldPlay != playing) {
+    if (const bool shouldPlay = playRequested; ! shouldPlay && countLeft > 0) {
+        countLeft = 0;
+    } else if (const int beats = shouldPlay && ! playing && countLeft == 0 ? countIn.exchange(0) : 0; beats > 0) {
+        countToClick = countedBeats = 0;
+        countLeft = beats * samplesPerBeat();
+    } else if (shouldPlay != playing && countLeft == 0) {
         playing = shouldPlay;
         if (! playing) {
             releaseActiveNotes();
@@ -94,6 +100,8 @@ void Engine::updateTransport() noexcept {
         }
     }
 }
+
+int Engine::samplesPerBeat() const noexcept { return std::max(1, (int) (rate * 60.0 / plan->base[RenderPlan::tempoSlot])); }
 
 void Engine::process(float* const* outputs, int numChannels, int numSamples) noexcept {
     const juce::ScopedNoDenormals noDenormals;
@@ -108,6 +116,16 @@ void Engine::process(float* const* outputs, int numChannels, int numSamples) noe
 
     for (int done = 0; done < numSamples;) {
         int count = std::min(maxBlockSize, numSamples - done);
+        const bool counting = countLeft > 0;
+        if (counting) {
+            if (countToClick == 0) {
+                clickSample = 0;
+                clickOffset = plan->latency;
+                clickAccent = countedBeats++ % plan->beatsPerBar == 0;
+                countToClick = samplesPerBeat();
+            }
+            count = std::min({ count, countToClick, countLeft });
+        }
         if (playing && looping) {
             const int start = plan->loopStart, end = plan->loopEnd;
             if (plan->songMode && timeline.nextTick() > end) {
@@ -133,6 +151,11 @@ void Engine::process(float* const* outputs, int numChannels, int numSamples) noe
         if (numChannels == 1) {
             juce::FloatVectorOperations::add(outputs[0] + done, mixed.getReadPointer(1), count);
             juce::FloatVectorOperations::multiply(outputs[0] + done, 0.5f, count);
+        }
+        if (counting) {
+            countToClick -= count;
+            countLeft -= count;
+            playing = countLeft == 0;
         }
         numEvents = 0;
         done += count;

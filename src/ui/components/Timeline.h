@@ -48,13 +48,23 @@ public:
     void paint(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
+
+    static constexpr int markerRow = 14;
+    /** Songs with markers get a second row for them. */
+    int idealHeight() const { return 20 + (hasMarkers() ? markerRow : 0); }
 
 private:
     int gridTick(float x) const;
+    bool hasMarkers() const { return song && ! session.project().markers.empty(); }
+    juce::Rectangle<float> boundsOf(const Marker&) const;
+    const Marker* markerAt(juce::Point<float>) const;
+    void showMenu(const juce::MouseEvent&);
     Session& session;
     TimeAxis& axis;
     bool song, markingLoop = false;
     int loopAnchor = 0;
+    Id dragged = 0;
     juce::String gesture;
 };
 

@@ -550,6 +550,37 @@ struct EngineTests : juce::UnitTest {
             }
         }
 
+        beginTest("Audio clips may start between two samples, and invalid sound does no lasting harm");
+        for (const bool faulty : { false, true }) {
+            ImpulseRig rig(44100.0);
+            auto constant = std::make_shared<SampleData>();
+            constant->audio.setSize(1, 44100);
+            for (int i = 0; i < 44100; ++i)
+                constant->audio.setSample(0, i, i % 100 < 50 ? 0.5f : -0.5f);
+            if (faulty)
+                constant->audio.setSample(0, 3, std::numeric_limits<float>::quiet_NaN());
+            constant->sampleRate = 44100.0;
+            rig.impulse = constant;
+            const auto sample = rig.session.run("sample.add", makeArgs({ { "path", "C:/tone.wav" } })).id();
+            const auto master = rig.session.project().master().id;
+            for (const auto& type : deviceTypes()) // everything with a memory would stay silent
+                if (type.kind == DeviceType::Kind::effect && type.id != "gate")
+                    rig.session.run("effect.add", makeArgs({ { "track", master }, { "type", type.id } }));
+            rig.session.run("project.set", makeArgs({ { "bpm", 102.0 } }));
+            for (int i = 1; i < 6; ++i)
+                rig.session.addClip("audio", sample, rig.session.track(), i * 1111, 1000);
+            rig.update(true);
+            rig.engine.play();
+            juce::AudioBuffer<float> b(2, 44100 * 5);
+            rig.engine.process(b.getArrayOfWritePointers(), 2, b.getNumSamples());
+            expect(isFinite(b, b.getNumSamples()));
+            expect((rig.engine.invalidBlocks() > 0) == faulty);
+            for (int i = 1; i < 6; ++i) {
+                const float level = b.getMagnitude(0, (int) ((i * 1111 + 500) * 44100.0 * 60 / 102 / 960), 2000);
+                expect(level > 0.05f, "clip " + juce::String(i) + " is heard at " + juce::String(level));
+            }
+        }
+
         beginTest("Audio clips fade, follow the tempo and keep their place when split");
         {
             test::Session s;

@@ -30,8 +30,8 @@ def notes(pattern, channel, items):
 do("project.set", title="Aqua Meadow", author="Sonarium", bpm=102, swing=0.16)
 
 # Mixer
-for alias, name, volume, pan in (("drums", "Drums", 0.85, 0), ("bass", "Bass", 0.72, 0), ("pads", "Pads", 0.62, 0),
-                                 ("bells", "Bells", 0.6, -0.15), ("lead", "Lead", 0.6, 0.12), ("air", "Atmosphere", 0.5, 0)):
+for alias, name, volume, pan in (("drums", "Drums", 0.55, 0), ("bass", "Bass", 1.0, 0), ("pads", "Pads", 0.9, 0),
+                                 ("bells", "Bells", 0.75, -0.15), ("lead", "Lead", 0.95, 0.12), ("air", "Atmosphere", 0.36, 0)):
     do("mixer.add", alias, name=name)
     do("mixer.set", track=f"${alias}", volume=volume, pan=pan)
 do("effect.add", track="$drums", type="compressor", params={"threshold": -16, "ratio": 3, "attack": 12, "release": 90, "makeup": 2})
@@ -44,22 +44,22 @@ do("effect.add", track="$bells", type="reverb", params={"size": 0.75, "damping":
 do("effect.add", track="$lead", type="delay", params={"division": "1/4", "feedback": 0.35, "mix": 0.22})
 do("effect.add", track="$lead", type="reverb", params={"size": 0.7, "mix": 0.24})
 do("effect.add", track="$master", type="eq", params={"lowCut": 28, "midFreq": 320, "midGain": -1.5, "midQ": 0.7, "highFreq": 9000, "highGain": 1.5})
-do("effect.add", track="$master", type="limiter", params={"gain": 2.5, "ceiling": -0.8, "release": 120})
+do("effect.add", track="$master", type="limiter", params={"gain": 4, "ceiling": -0.8, "release": 120})
 
 # Channels
 for alias, name, sample, volume, pan in (("kick", "Kick", "Drums/Kick Deep.wav", 0.95, 0), ("clap", "Clap", "Drums/Clap Bright.wav", 0.5, 0),
                                          ("hat", "Hat", "Drums/Hat Closed.wav", 0.32, 0.2), ("openhat", "Open hat", "Drums/Hat Open.wav", 0.24, 0.2),
                                          ("shaker", "Shaker", "Drums/Shaker.wav", 0.4, -0.35), ("tom", "Tom", "Drums/Tom High.wav", 0.55, -0.2)):
     do("channel.add", alias, instrument="sampler", name=name, sample=f"factory:{sample}", volume=volume, pan=pan, mixerTrack="$drums")
-do("channel.add", "sub", instrument="synth", name="Bass", volume=0.85, mixerTrack="$bass", params={
+do("channel.add", "sub", instrument="synth", name="Bass", volume=1.2, mixerTrack="$bass", params={
     "osc1Wave": "Triangle", "osc2Wave": "Saw", "osc2Octave": 0, "oscMix": 0.28, "osc2Detune": 4, "cutoff": 520, "resonance": 0.2,
     "envAmount": 1.6, "filterDecay": 260, "filterSustain": 0.2, "attack": 3, "decay": 500, "sustain": 0.75, "release": 90})
-do("channel.add", "pad", instrument="synth", name="Sky Pad", volume=0.75, mixerTrack="$pads", params={
+do("channel.add", "pad", instrument="synth", name="Sky Pad", volume=0.85, mixerTrack="$pads", params={
     "osc1Wave": "Saw", "osc2Wave": "Saw", "osc2Octave": 1, "oscMix": 0.3, "osc2Detune": 9, "unison": 5, "spread": 18, "cutoff": 1500,
     "resonance": 0.12, "attack": 700, "decay": 2000, "sustain": 0.85, "release": 1600, "lfoRate": 0.2, "lfoCutoff": 0.4})
 do("channel.add", "bell", instrument="sampler", name="Glass Bell", sample="factory:Melodic/Glass Bell C5.wav", volume=0.6, mixerTrack="$bells")
 do("channel.add", "marimba", instrument="sampler", name="Marimba", sample="factory:Melodic/Marimba C5.wav", volume=0.7, pan=0.2, mixerTrack="$bells")
-do("channel.add", "whistle", instrument="synth", name="Breeze Lead", volume=0.7, mixerTrack="$lead", params={
+do("channel.add", "whistle", instrument="synth", name="Breeze Lead", volume=1.0, mixerTrack="$lead", params={
     "osc1Wave": "Sine", "osc2Wave": "Triangle", "osc2Octave": 1, "oscMix": 0.22, "noise": 0.03, "cutoff": 5000, "attack": 25, "decay": 600,
     "sustain": 0.7, "release": 280, "lfoRate": 5.2, "lfoPitch": 9})
 

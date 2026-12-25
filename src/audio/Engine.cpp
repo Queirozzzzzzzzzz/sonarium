@@ -359,6 +359,8 @@ void Engine::renderChannels(int numSamples) noexcept {
         applyPluginParams(*c.state->instrument, c.pluginParams);
         scratch.clear();
         c.state->instrument->process(scratch, numSamples, { channelEvents.data(), count }, contextFor(c.params, c.sample.get()));
+        if (removeInvalid(scratch, numSamples))
+            c.state->instrument->stopNotes(true);
         if (c.delay != nullptr)
             c.delay->process(scratch, numSamples);
         const float volume = plan->live[(size_t) c.volumeSlot], pan = plan->live[(size_t) c.volumeSlot + 1];
@@ -405,9 +407,9 @@ void Engine::renderAudioClips(double tick, int numSamples) noexcept {
             const double in = fromFileStart ? 1.0 : (i - startSample) / fade, out = (endSample - i) / fade;
             float gain = clip.gain * (float) juce::jlimit(0.0, 1.0, std::min(in, out));
             // The user's fades keep the loudness even when two clips cross.
-            if (i - startSample < fadeIn)
+            if (fadeIn > 0.0 && i - startSample < fadeIn)
                 gain *= (float) std::sin(juce::MathConstants<double>::halfPi * std::max(0.0, i - startSample) / fadeIn);
-            if (endSample - i < fadeOut)
+            if (fadeOut > 0.0 && endSample - i < fadeOut)
                 gain *= (float) std::sin(juce::MathConstants<double>::halfPi * std::max(0.0, endSample - i) / fadeOut);
             for (int c = 0; c < 2; ++c)
                 target.addSample(c, i, gain * readInterpolated(clip.sample->audio.getReadPointer(stereo ? c : 0), clip.sample->length(), voice->position));
@@ -423,6 +425,7 @@ void Engine::renderMixer(int numSamples) noexcept {
     mixed.clear();
     for (auto& t : plan->tracks) {
         auto& state = *t.state;
+        removeInvalid(state.buffer, numSamples);
         for (auto& e : t.effects)
             if (e.enabled) {
                 applyPluginParams(*e.state->effect, e.pluginParams);
@@ -436,6 +439,8 @@ void Engine::renderMixer(int numSamples) noexcept {
                     context.sidechain = &sidechain;
                 }
                 e.state->effect->process(state.buffer, numSamples, context);
+                if (removeInvalid(state.buffer, numSamples))
+                    e.state->effect->reset();
                 if (e.state->tap.watched.load(std::memory_order_relaxed))
                     e.state->tap.add(state.buffer, numSamples);
             }
@@ -469,9 +474,14 @@ void Engine::renderMixer(int numSamples) noexcept {
         for (int c = 0; c < 2; ++c)
             target.addFrom(c, 0, *sent, c, 0, numSamples);
     }
-    // A faulty plugin must not send NaN or infinity to the speakers.
-    if (! isFinite(mixed, numSamples))
-        mixed.clear();
+}
+
+bool Engine::removeInvalid(juce::AudioBuffer<float>& audio, int numSamples) noexcept {
+    if (isFinite(audio, numSamples))
+        return false;
+    audio.clear();
+    faults.fetch_add(1, std::memory_order_relaxed);
+    return true;
 }
 
 void Engine::renderPreview(int numSamples) noexcept {
@@ -490,6 +500,7 @@ void Engine::renderPreview(int numSamples) noexcept {
         if (previewPosition >= sample.length())
             previewPosition = -1.0;
     }
+    removeInvalid(mixed, numSamples);
 }
 
 void Engine::renderClick(int numSamples) noexcept {

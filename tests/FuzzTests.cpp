@@ -186,6 +186,7 @@ struct FuzzTests : juce::UnitTest {
                     engine->process(block.getArrayOfWritePointers(), 2, 1 + g.below(700));
                     expect(isFinite(block, block.getNumSamples()), context + ": sound");
                 }
+                expect(engine->invalidBlocks() == 0, context + ": invalid sound inside the engine");
             }
         }
         expect(accepted > steps / 4, "most calls make sense: " + juce::String(accepted));

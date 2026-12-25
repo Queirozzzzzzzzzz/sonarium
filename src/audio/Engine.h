@@ -68,6 +68,8 @@ public:
     /** In ticks, for display. */
     double position() const { return reportedPosition; }
     double currentTempo() const { return reportedTempo; }
+    /** How often a block had to be silenced because it held NaN or infinity. */
+    int invalidBlocks() const { return faults; }
     /** Silences everything, including reverb tails. */
     void panic() { panicRequested = true; }
     /** For rendering: plays once and starts no notes at or after `tick`. */
@@ -119,6 +121,9 @@ private:
     void applyPluginParams(ExternalParameters&, const std::vector<RenderPlan::PluginParam>&) const noexcept;
     void renderAudioClips(double tick, int numSamples) noexcept;
     void renderMixer(int numSamples) noexcept;
+    /** Faulty plugins and files can produce NaN or infinity, which filters and echoes would keep for
+        good. Clears such a block and returns true. */
+    bool removeInvalid(juce::AudioBuffer<float>&, int numSamples) noexcept;
     void renderPreview(int numSamples) noexcept;
     void renderClick(int numSamples) noexcept;
     ProcessContext contextFor(RenderPlan::Params, const SampleData*) const noexcept;
@@ -141,6 +146,7 @@ private:
     std::atomic<bool> playRequested { false }, panicRequested { false }, looping { true };
     std::atomic<int> countIn { 0 }, seekRequested { -1 }, endTick { std::numeric_limits<int>::max() };
     std::atomic<double> reportedPosition { 0.0 }, reportedTempo { 120.0 };
+    std::atomic<int> faults { 0 };
 
     // Audio thread
     RenderPlan* plan = nullptr;

@@ -90,8 +90,10 @@ void MainComponent::resized() {
         splitter->setBounds(r.removeFromLeft(5));
     }
     workspace.setBounds(r);
-    if (! std::exchange(layoutReady, true))
-        restoreLayout();
+    if (! layoutReady) {
+        restoreLayout(); // saving is off until this is done
+        layoutReady = true;
+    }
 }
 
 void MainComponent::lookAndFeelChanged() {

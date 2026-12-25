@@ -34,6 +34,7 @@ struct TrackState {
     juce::AudioBuffer<float> buffer; // after a block: the track's output, behind its fader
     StereoGain gain;
     PeakMeter left, right;
+    float shownLeft = 0.0f, shownRight = 0.0f; // message thread: the latest reading, for a second meter
 };
 
 /** A project compiled for the audio thread.

@@ -204,8 +204,11 @@ void TopBar::frame() {
         display.text = text;
         display.repaint();
     }
-    if (auto* state = session.audioEngine().trackState(session.project().master().id))
-        meter.push(state->left.take(), state->right.take());
+    if (auto* state = session.audioEngine().trackState(session.project().master().id)) {
+        state->shownLeft = state->left.take();
+        state->shownRight = state->right.take();
+        meter.push(state->shownLeft, state->shownRight);
+    }
     if (++frameCount % 30 == 0) {
         auto& devices = session.audio().devices();
         const bool running = session.audio().isRunning();

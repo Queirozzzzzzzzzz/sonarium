@@ -27,7 +27,7 @@ On the development PC, 25 December 2026, Release build. All 11 categories pass:
 | Category | Checks | Category | Checks |
 |---|---|---|---|
 | Commands | 225 | Realtime | 4 |
-| Project | 37 | Session | 684 |
+| Project | 37 | Session | 933 |
 | Midi | 26 | Plugins | 43 |
 | Engine | 491 | Fuzz | 25,710 |
 | Devices | 335 | Ui | 418 |

@@ -1402,7 +1402,9 @@ struct RealtimeTests : juce::UnitTest {
                 engine.process(b.getArrayOfWritePointers(), 2, 512);
             const auto ms = juce::Time::getMillisecondCounterHiRes() - start;
             logMessage("10 s of a busy project rendered in " + juce::String(ms, 0) + " ms");
+#ifndef __SANITIZE_ADDRESS__ // which slows it down many times
             expect(ms < 5000.0);
+#endif
         }
     }
 };

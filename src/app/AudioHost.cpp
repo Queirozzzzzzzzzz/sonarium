@@ -15,8 +15,7 @@ juce::String AudioHost::open(const juce::XmlElement* savedState) {
     const auto error = manager.initialise(wantsInput ? 2 : 0, 2, savedState, true);
     manager.addMidiInputDeviceCallback({}, this);
     manager.addAudioCallback(this);
-    if (auto* type = manager.getCurrentDeviceTypeObject())
-        outputs = type->getDeviceNames(false);
+    lookAtOutputs();
     lastOutput = manager.getCurrentAudioDevice() != nullptr ? manager.getAudioDeviceSetup().outputDeviceName : juce::String();
     if (const auto wanted = savedState != nullptr ? savedState->getStringAttribute("audioOutputDeviceName") : juce::String();
         onNotice && wanted.isNotEmpty() && lastOutput.isNotEmpty() && wanted != lastOutput)
@@ -24,6 +23,17 @@ juce::String AudioHost::open(const juce::XmlElement* savedState) {
     changeListenerCallback(nullptr);
     manager.addChangeListener(this);
     return error;
+}
+
+bool AudioHost::lookAtOutputs() {
+    auto* type = manager.getCurrentDeviceTypeObject();
+    const auto name = type != nullptr ? type->getTypeName() : juce::String();
+    const auto now = type != nullptr ? type->getDeviceNames(false) : juce::StringArray();
+    // Another kind of driver lists other devices, but none of them was plugged in
+    const bool added = name == outputType && std::any_of(now.begin(), now.end(), [this](const auto& n) { return ! outputs.contains(n); });
+    outputType = name;
+    outputs = now;
+    return added;
 }
 
 /** Devices came, went or were chosen. JUCE itself changes to another output when the one in use disappears. */
@@ -36,17 +46,14 @@ void AudioHost::changeListenerCallback(juce::ChangeBroadcaster*) {
         prefs.values().setValue("midiInputsOff", off);
 
     const auto current = [this] { return manager.getCurrentAudioDevice() != nullptr ? manager.getAudioDeviceSetup().outputDeviceName : juce::String(); };
-    auto* type = manager.getCurrentDeviceTypeObject();
-    const auto now = type != nullptr ? type->getDeviceNames(false) : juce::StringArray();
-    const bool appeared = std::any_of(now.begin(), now.end(), [this](const auto& name) { return ! outputs.contains(name); });
-    outputs = now;
+    const bool appeared = lookAtOutputs();
     if (const auto wanted = manager.createStateXml(); appeared) {
         const auto name = wanted != nullptr ? wanted->getStringAttribute("audioOutputDeviceName") : juce::String();
-        if (manager.getCurrentAudioDevice() == nullptr || (name != current() && now.contains(name)))
+        if (manager.getCurrentAudioDevice() == nullptr || (name != current() && outputs.contains(name)))
             manager.initialise(wanted != nullptr && wanted->getStringAttribute("audioInputDeviceName").isNotEmpty() ? 2 : 0, 2, wanted.get(), true);
     }
     const auto previous = std::exchange(lastOutput, current());
-    if (onNotice && previous.isNotEmpty() && previous != lastOutput && ! now.contains(previous))
+    if (onNotice && previous.isNotEmpty() && previous != lastOutput && ! outputs.contains(previous))
         onNotice(lastOutput.isEmpty() ? previous + " was disconnected. There is no sound until an output is connected"
                                       : previous + " was disconnected. The sound now goes to " + lastOutput, true);
     else if (onNotice && previous != lastOutput && appeared && lastOutput.isNotEmpty())

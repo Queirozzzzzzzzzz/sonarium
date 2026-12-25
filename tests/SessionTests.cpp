@@ -25,7 +25,7 @@ struct SessionTests : juce::UnitTest {
     /** Audio devices that exist only in this test, so that they can be unplugged. */
     struct FakeDevices : juce::AudioIODeviceType {
         struct Device : juce::AudioIODevice {
-            Device(const juce::String& n, double r, bool hasInput) : AudioIODevice(n, "Fake"), rate(r), input(hasInput) {}
+            Device(const juce::String& n, const juce::String& kind, double r, bool hasInput) : AudioIODevice(n, kind), rate(r), input(hasInput) {}
             juce::StringArray getOutputChannelNames() override { return { "L", "R" }; }
             juce::StringArray getInputChannelNames() override { return input ? juce::StringArray { "L", "R" } : juce::StringArray(); }
             juce::Array<double> getAvailableSampleRates() override { return { rate }; }
@@ -55,7 +55,7 @@ struct SessionTests : juce::UnitTest {
             bool input, opened = false;
             juce::AudioIODeviceCallback* callback = nullptr;
         };
-        FakeDevices() : AudioIODeviceType("Fake") {}
+        explicit FakeDevices(const juce::String& name = "Fake") : AudioIODeviceType(name) {}
         void scanForDevices() override {}
         juce::StringArray getDeviceNames(bool) const override { return names; }
         int getDefaultDeviceIndex(bool) const override { return 0; }
@@ -63,7 +63,7 @@ struct SessionTests : juce::UnitTest {
         bool hasSeparateInputsAndOutputs() const override { return false; }
         juce::AudioIODevice* createDevice(const juce::String& out, const juce::String& in) override {
             const auto name = out.isNotEmpty() ? out : in;
-            return names.contains(name) ? new Device(name, name == "Interface" ? 44100.0 : 48000.0, in.isNotEmpty()) : nullptr;
+            return names.contains(name) && ! broken ? new Device(name, getTypeName(), name == "Interface" ? 44100.0 : 48000.0, in.isNotEmpty()) : nullptr;
         }
         void plug(const juce::StringArray& now) {
             names = now;
@@ -71,6 +71,7 @@ struct SessionTests : juce::UnitTest {
             test::runMessages(50);
         }
         juce::StringArray names;
+        bool broken = false;
     };
 
     void testDevicesComeAndGo() {
@@ -119,6 +120,22 @@ struct SessionTests : juce::UnitTest {
             expect(output().isEmpty() && ! s.audio().isRunning());
             fake->plug({ "Interface" });
             expectEquals(output(), juce::String("Interface"));
+
+            // Another kind of driver whose device does not open: stay there, so that another can be chosen
+            auto* other = new FakeDevices("Other");
+            other->names = { "Busy", "Works" };
+            other->broken = true;
+            devices.addAudioDeviceType(std::unique_ptr<juce::AudioIODeviceType>(other));
+            devices.setCurrentAudioDeviceType("Other", true);
+            test::runMessages(50);
+            expect(output().isEmpty());
+            expectEquals(devices.getCurrentAudioDeviceType(), juce::String("Other"));
+            other->broken = false;
+            setup = devices.getAudioDeviceSetup();
+            setup.outputDeviceName = setup.inputDeviceName = "Works";
+            expect(devices.setAudioDeviceSetup(setup, true).isEmpty());
+            test::runMessages(50);
+            expectEquals(output(), juce::String("Works"));
             s.audio().close();
         }
 

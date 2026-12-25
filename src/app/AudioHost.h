@@ -50,6 +50,8 @@ private:
     void audioDeviceAboutToStart(juce::AudioIODevice*) override;
     void audioDeviceStopped() override;
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
+    /** Remembers what outputs there are. True if one was added since the last look. */
+    bool lookAtOutputs();
     void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& m) override { receiveMidi(m); }
 
     Engine& engine;
@@ -58,7 +60,7 @@ private:
     juce::AudioDeviceManager manager;
     MidiInputs midiInputs;
     juce::StringArray outputs; // that were there at the last look
-    juce::String lastOutput;
+    juce::String outputType, lastOutput;
     juce::CriticalSection midiLock; // several MIDI devices may call at once; the engine queue takes one writer
     RealtimeQueue<Controller, 1024> controllers;
     std::bitset<128> pressed, sustained; // keys; sustained ones were released while the pedal was down

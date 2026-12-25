@@ -553,7 +553,7 @@ const std::vector<CommandSpec>& commandSpecs() {
         { app::panic, "Silence all sound", "Stop every note and effect tail", "Transport", Icon::mute, { K('h', ctrl, 0) } },
         { app::recordNotes, "Record notes", "Record MIDI and typing keyboard into the pattern", "Transport", Icon::count, {} },
         { app::recordAudio, "Record audio", "Record the microphone or line input into the playlist", "Transport", Icon::microphone, {} },
-        { app::recordControls, "Record knob movements", "Write what you do with knobs and faders during the song into automation clips", "Transport", Icon::count, {} },
+        { app::recordControls, "Record knob movements", "Write what you do with knobs, faders and the pitch wheel during the song into automation clips", "Transport", Icon::count, {} },
         { app::countIn, "Count in before recording", "Click for one bar before a recording starts", "Transport", Icon::count, {} },
         { app::nextMarker, "Next marker", "Move the playhead to the next marker", "Transport", Icon::count, { K(K::pageDownKey) } },
         { app::previousMarker, "Previous marker", "Move the playhead to the marker before", "Transport", Icon::count, { K(K::pageUpKey) } },

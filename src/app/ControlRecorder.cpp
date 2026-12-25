@@ -2,30 +2,35 @@
 
 namespace sonarium {
 
+bool ControlRecorder::move(Id target, const ParamSpec& spec, const juce::String& param, float from, float to, int tick) {
+    if (from == to || spec.scale == ParamSpec::Scale::choice)
+        return false;
+    const auto [found, isNew] = controls.try_emplace({ target, param });
+    auto& c = found->second;
+    if (isNew) {
+        c.original = from;
+        c.lastValue = spec.normalise(from);
+        c.start = tick / ticksPerStep * ticksPerStep;
+        c.points[c.start] = c.lastValue;
+    } else if (tick < c.last) { // the song has looped
+        const int start = tick / ticksPerStep * ticksPerStep;
+        if (start < c.start)
+            c.points.try_emplace(c.start = start, c.lastValue);
+    } else {
+        c.points.erase(c.points.upper_bound(c.last), c.points.lower_bound(tick));
+    }
+    if ((isNew || tick - c.last > ticksPerStep / 4) && tick - 1 > c.start) // it rested until now
+        c.points[tick - 1] = c.lastValue;
+    c.points[tick] = c.lastValue = spec.normalise(to);
+    c.last = tick;
+    return isNew;
+}
+
 std::vector<std::pair<Id, juce::String>> ControlRecorder::follow(const Project& before, const Project& now, int tick) {
     std::vector<std::pair<Id, juce::String>> fresh;
     const auto compare = [&](Id target, const ParamSpec& spec, const juce::String& param, float from, float to) {
-        if (from == to || spec.scale == ParamSpec::Scale::choice)
-            return;
-        const auto [found, isNew] = controls.try_emplace({ target, param });
-        auto& c = found->second;
-        if (isNew) {
-            c.original = from;
-            c.lastValue = spec.normalise(from);
-            c.start = tick / ticksPerStep * ticksPerStep;
-            c.points[c.start] = c.lastValue;
-            fresh.push_back(found->first);
-        } else if (tick < c.last) { // the song has looped
-            const int start = tick / ticksPerStep * ticksPerStep;
-            if (start < c.start)
-                c.points.try_emplace(c.start = start, c.lastValue);
-        } else {
-            c.points.erase(c.points.upper_bound(c.last), c.points.lower_bound(tick));
-        }
-        if ((isNew || tick - c.last > ticksPerStep / 4) && tick - 1 > c.start) // it rested until now
-            c.points[tick - 1] = c.lastValue;
-        c.points[tick] = c.lastValue = spec.normalise(to);
-        c.last = tick;
+        if (move(target, spec, param, from, to, tick))
+            fresh.push_back({ target, param });
     };
     const auto compareDevice = [&](const Device& a, const Device& b) {
         const auto* type = findDeviceType(b.type);

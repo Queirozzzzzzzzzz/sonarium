@@ -22,6 +22,65 @@ struct SessionTests : juce::UnitTest {
     }
 
     // On its own, as objects that hold an engine are too large to share the stack with those below.
+    void testPitchWheel() {
+        beginTest("Recording the pitch wheel");
+        {
+            Session s;
+            auto& engine = s.audioEngine();
+            engine.prepare(48000.0);
+            const auto first = s.project().channels.front().id, second = s.project().channels.back().id;
+            s.setControl(second, "pitch", 3.0f);
+            const auto pattern = s.currentPattern();
+            juce::Array<juce::var> clips { makeArgs({ { "kind", "pattern" }, { "source", pattern }, { "track", s.project().tracks[0].id }, { "start", 0 }, { "length", 3840 * 4 } }) };
+            s.run("clips.add", makeArgs({ { "clips", clips } }));
+            const auto wheel = [&](int value) {
+                s.audio().receiveMidi(juce::MidiMessage::pitchWheel(1, value));
+                test::runMessages(80);
+            };
+            wheel(16383);
+            s.selectChannel(second);
+            wheel(16383); // not recording yet
+            s.setRecordSource(Session::RecordSource::controls);
+            s.setRecordArmed(true);
+            s.togglePlay();
+            process(engine, 100);
+            test::runMessages(80); // notices the wheel that is already up
+            const int up = (int) s.position();
+            process(engine, 100);
+            wheel(8192);
+            const int down = (int) s.position();
+            process(engine, 100);
+            wheel(0);
+            const int low = (int) s.position();
+            process(engine, 100);
+            s.selectChannel(first); // the wheel now bends this one
+            test::runMessages(80);
+            const int changed = (int) s.position();
+            process(engine, 100);
+            s.stop(); // with the wheel still held
+            const auto& p = s.project();
+            expectEquals((int) p.automations.size(), 2);
+            expectEquals(p.findChannel(second)->pitch, 3.0f);
+            expectEquals(p.findChannel(first)->pitch, 0.0f);
+            for (const auto& a : p.automations) {
+                const auto clip = std::find_if(p.clips->begin(), p.clips->end(), [&](const Clip& c) { return c.source == a.id && c.kind == ClipKind::automation; });
+                expect(clip != p.clips->end() && a.param == "pitch");
+                const auto at = [&](int tick) { return pitchSpec().denormalise(a.valueAt(tick - clip->start)); };
+                if (a.target == second) {
+                    expectWithinAbsoluteError(at(up + 500), 5.0f, 0.05f);
+                    expectWithinAbsoluteError(at(down + 500), 3.0f, 0.05f);
+                    expectWithinAbsoluteError(at(low + 500), 1.0f, 0.05f);
+                    expectWithinAbsoluteError(at(changed + 500), 3.0f, 0.05f, "let go when the other channel was chosen");
+                } else {
+                    expectWithinAbsoluteError(at(changed + 500), -2.0f, 0.05f);
+                    expectWithinAbsoluteError(at(100000), 0.0f, 0.05f, "in tune after the take");
+                }
+            }
+            s.undo();
+            expect(s.project().automations.empty(), "one step");
+        }
+    }
+
     void testTemplates() {
         beginTest("The demo song and all templates play without gaps, clipping or faults");
         {
@@ -317,6 +376,8 @@ struct SessionTests : juce::UnitTest {
             s.stop();
             expectEquals((int) s.project().automations.size(), 4);
         }
+
+        testPitchWheel();
 
         beginTest("A knob of a MIDI device moves what it is linked to");
         {

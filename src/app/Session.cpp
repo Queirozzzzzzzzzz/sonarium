@@ -101,6 +101,26 @@ void Session::followControllers() {
         }
 }
 
+void Session::recordPitchWheel() {
+    const float bend = engine.midiBend;
+    const bool other = channel != wheelChannel;
+    if (recordingControls && isPlaying() && (bend != wheelBend || (other && bend != 0.0f))) {
+        bool isNew = false;
+        const auto move = [&](Id id, float from, float to) {
+            if (const auto* c = project().findChannel(id))
+                isNew |= controls.move(id, pitchSpec(), pitchSpec().id, c->pitch + from, c->pitch + to, (int) engine.position())
+                         && playback.manual.insert({ id, pitchSpec().id }).second;
+        };
+        if (other)
+            move(wheelChannel, wheelBend, 0.0f);
+        move(channel, other ? 0.0f : wheelBend, bend);
+        if (isNew)
+            engine.setPlayback(playback);
+    }
+    wheelBend = bend;
+    wheelChannel = channel;
+}
+
 void Session::storePluginStates(bool immediately) {
     if (store.inTransaction())
         return;
@@ -315,6 +335,8 @@ void Session::startRecording() {
     setSongMode(source == RecordSource::notes ? false : source == RecordSource::controls ? true : songMode()); // notes go into the current pattern
     if (source == RecordSource::controls) {
         recordingControls = true;
+        wheelChannel = channel;
+        wheelBend = 0.0f; // so that a wheel that is already held counts as a movement
         return;
     }
     recordStartTick = (int) engine.position();
@@ -333,6 +355,9 @@ void Session::startRecording() {
 
 void Session::finishControls() {
     recordingControls = false;
+    if (const auto* bent = wheelBend != 0.0f ? project().findChannel(wheelChannel) : nullptr) // do not leave the rest of the song out of tune
+        controls.move(wheelChannel, pitchSpec(), pitchSpec().id, bent->pitch + wheelBend, bent->pitch, (int) engine.position());
+    wheelBend = 0.0f;
     const auto takes = controls.finish();
     playback.manual.clear();
     applyPlayback();
@@ -429,6 +454,7 @@ void Session::timerCallback() {
     engine.collectGarbage();
     collectRecordedNotes();
     followControllers();
+    recordPitchWheel();
     if (juce::Time::getMillisecondCounter() - lastPluginCheck > 250) {
         lastPluginCheck = juce::Time::getMillisecondCounter();
         storePluginStates(false);

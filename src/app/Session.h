@@ -136,6 +136,7 @@ private:
     void finishRecording();
     void finishControls();
     void followControllers();
+    void recordPitchWheel();
     void collectRecordedNotes();
     void storeRecordedNote(RecordedNote started, double endTick);
     void notifySelection() { listeners.call([](Listener& l) { l.selectionChanged(); }); }
@@ -158,6 +159,8 @@ private:
     RecordSource source = RecordSource::notes;
     bool armed = false, recordingNotes = false, recordingControls = false;
     ControlRecorder controls;
+    Id wheelChannel = 0; // which channel the pitch wheel bent last, and how far
+    float wheelBend = 0.0f;
     int recordStartTick = 0;
     juce::String recordGesture, pendingPreview;
     std::map<std::pair<Id, int>, RecordedNote> heldNotes;

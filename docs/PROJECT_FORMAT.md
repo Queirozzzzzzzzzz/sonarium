@@ -17,7 +17,8 @@ UTF-8 JSON, written by `src/project/ProjectSerializer.cpp`. `SonariumCli inspect
                   "parts": [ { "channel": 10, "notes": [ { "id": 13, "start": 0, "length": 240, "key": 60, "velocity": 0.8 } ] } ] } ],
   "tracks":  [ { "id": 14, "name": "Track 1", "mixerTrack": 0 } ],
   "clips":   [ { "id": 15, "kind": "pattern", "track": 14, "source": 12, "start": 0, "length": 3840, "offset": 0 } ],
-  "automations": [ { "id": 16, "target": 11, "param": "cutoff", "points": [ { "tick": 0, "value": 0.2, "curve": 0 } ] } ]
+  "automations": [ { "id": 16, "target": 11, "param": "cutoff", "points": [ { "tick": 0, "value": 0.2, "curve": 0 } ] } ],
+  "markers": [ { "id": 17, "tick": 0, "name": "Intro" } ]
 }
 ```
 
@@ -28,6 +29,8 @@ UTF-8 JSON, written by `src/project/ProjectSerializer.cpp`. `SonariumCli inspect
   `speed`, `tempo` (the file's own BPM; the clip then follows the project), `pitch` (semitones), `keepPitch`, `reverse`,
   `fadeIn` and `fadeOut` (ticks).
 - Automation values run from 0 to 1 over the parameter's range. Target 0 is the project (`param` "bpm").
+- A compressor may have `sidechain`, the id of the mixer track it listens to; without it, its own.
+- Automation of a hosted plugin has `param` "plugin:" + the id the plugin gives the parameter.
 - Hosted plugins have `type` "plugin" with `pluginId`, `pluginName` and `pluginState` (text).
 - Sample paths: `factory:` + name, relative to the project file, or absolute.
 

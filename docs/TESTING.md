@@ -26,10 +26,10 @@ The plugin tests need two small VST3 plugins, which take a few minutes to build 
 
 ```
 SonariumTests.exe --screenshot out.png [--demo | file.sonarium] [--size 1536x820] [--dark] [--aero off]
-                  [--show browser,rack,piano,playlist,mixer,settings,shortcuts,export,about,plugins] [--edit reverb]
+                  [--show browser,rack,piano,playlist,mixer,settings,shortcuts,export,about,plugins,clip,slicer,sends,markers,playing] [--edit reverb]
 ```
 
-`!` after a panel name maximises it. `--edit` opens the editor of a channel (by name) or effect (by type).
+`!` after a panel name maximises it. `playing` lets the engine run for three seconds, so that meters move. `--edit` opens the editor of a channel (by name) or effect (by type).
 `--write-icon file.png` draws the application icon.
 
 ## The real program

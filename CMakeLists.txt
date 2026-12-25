@@ -55,12 +55,27 @@ target_sources(SonariumCli PRIVATE src/cli/Main.cpp)
 target_link_libraries(SonariumCli PRIVATE sonarium_core)
 
 enable_testing()
+
+# Two small VST3 plugins for the hosting tests. Off by default: they compile JUCE a second time.
+option(SONARIUM_TEST_PLUGINS "Build the VST3 plugins used by the plugin tests" OFF)
+if(SONARIUM_TEST_PLUGINS)
+    foreach(kind Synth Gain)
+        string(COMPARE EQUAL ${kind} Synth is_synth)
+        juce_add_plugin(Test${kind} PRODUCT_NAME "Sonarium Test ${kind}" COMPANY_NAME "Sonarium" BUNDLE_ID "app.sonarium.test${kind}"
+            PLUGIN_MANUFACTURER_CODE Snrm PLUGIN_CODE T${is_synth}st FORMATS VST3 IS_SYNTH ${is_synth} NEEDS_MIDI_INPUT ${is_synth}
+            VST3_AUTO_MANIFEST FALSE COPY_PLUGIN_AFTER_BUILD FALSE)
+        target_sources(Test${kind} PRIVATE tests/plugin/TestPlugin.cpp)
+        target_compile_definitions(Test${kind} PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+        target_link_libraries(Test${kind} PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+    endforeach()
+endif()
+
 file(GLOB SONARIUM_TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
 juce_add_console_app(SonariumTests PRODUCT_NAME "SonariumTests")
 target_sources(SonariumTests PRIVATE ${SONARIUM_TEST_SOURCES})
 target_link_libraries(SonariumTests PRIVATE sonarium_ui)
 # One entry per category, so that ctest can run them in parallel.
-foreach(category Commands Project Midi Engine Devices Render Realtime Session Ui)
+foreach(category Commands Project Midi Engine Devices Render Realtime Session Plugins Ui)
     add_test(NAME ${category} COMMAND SonariumTests ${category})
     set_tests_properties(${category} PROPERTIES ENVIRONMENT "SONARIUM_DATA=${CMAKE_BINARY_DIR}/test-data/${category}")
 endforeach()

@@ -140,6 +140,95 @@ struct FoldersPage : juce::Component, juce::ListBoxModel {
     std::unique_ptr<juce::FileChooser> chooser;
 };
 
+struct PluginsPage : juce::Component, juce::ListBoxModel, juce::ChangeListener {
+    explicit PluginsPage(Shell& s) : shell(s), host(s.session().plugins()) {
+        list.setModel(this);
+        list.setRowHeight(22);
+        list.setOutlineThickness(1);
+        folders = s.session().preferences().values().getValue("pluginFolders");
+        scan.onClick = [this] {
+            if (host.isScanning())
+                host.cancelScan();
+            else
+                host.scan(juce::StringArray::fromLines(folders), false);
+        };
+        scanAll.setTooltip("Also tries files again that did not load before");
+        scanAll.onClick = [this] { host.scan(juce::StringArray::fromLines(folders), true); };
+        add.setTooltip("Also look in another folder");
+        add.onClick = [this] {
+            chooser = std::make_unique<juce::FileChooser>("Choose a folder with VST3 plugins", juce::File::getSpecialLocation(juce::File::globalApplicationsDirectory));
+            chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [this](const juce::FileChooser& c) {
+                if (! c.getResult().isDirectory())
+                    return;
+                auto all = juce::StringArray::fromLines(folders);
+                all.addIfNotAlreadyThere(c.getResult().getFullPathName(), true);
+                all.removeEmptyStrings();
+                folders = all.joinIntoString("\n");
+                shell.session().preferences().values().setValue("pluginFolders", folders);
+                host.scan(all, false);
+            });
+        };
+        for (auto* c : std::initializer_list<juce::Component*> { &note, &list, &scan, &scanAll, &add, &status })
+            addAndMakeVisible(*c);
+        host.addChangeListener(this);
+        refresh();
+    }
+    ~PluginsPage() override { host.removeChangeListener(this); }
+    void changeListenerCallback(juce::ChangeBroadcaster*) override {
+        refresh();
+        shell.browserFoldersChanged();
+    }
+    void refresh() {
+        installed = host.installed();
+        failed = host.failedFiles();
+        const bool busy = host.isScanning();
+        scan.setButtonText(busy ? "Stop" : "Scan");
+        scanAll.setEnabled(! busy);
+        add.setEnabled(! busy);
+        status.setText(host.scanStatus(), juce::dontSendNotification);
+        list.updateContent();
+        list.repaint();
+    }
+    int getNumRows() override { return (int) installed.size() + failed.size(); }
+    void paintListBoxItem(int row, juce::Graphics& g, int w, int h, bool selected) override {
+        const auto& t = Theme::of(*this);
+        const auto r = juce::Rectangle<float>(0.0f, 0.0f, (float) w, (float) h);
+        if (selected)
+            paint::selection(g, r, t, false);
+        const bool works = row < (int) installed.size();
+        icons::draw(g, Icon::plugin, r.withWidth(22.0f).reduced(3.0f), t);
+        g.setFont(Theme::font(12.0f));
+        g.setColour(works ? t.text : t.danger);
+        const auto text = r.withTrimmedLeft(26.0f).withTrimmedRight(6.0f);
+        const auto name = works ? installed[(size_t) row].name + "   " + installed[(size_t) row].manufacturerName : juce::File(failed[row - (int) installed.size()]).getFileName();
+        g.drawText(name, text.withTrimmedRight(110.0f), juce::Justification::centredLeft);
+        g.setColour(works ? t.textMuted : t.danger);
+        g.drawText(! works ? "Did not load" : installed[(size_t) row].isInstrument ? "Instrument" : "Effect", text, juce::Justification::centredRight);
+    }
+    void resized() override {
+        auto r = getLocalBounds().reduced(12, 10);
+        note.setBounds(r.removeFromTop(38));
+        auto buttons = r.removeFromBottom(30).withTrimmedTop(6);
+        scan.setBounds(buttons.removeFromLeft(90));
+        buttons.removeFromLeft(6);
+        scanAll.setBounds(buttons.removeFromLeft(90));
+        buttons.removeFromLeft(6);
+        add.setBounds(buttons.removeFromLeft(110));
+        status.setBounds(r.removeFromBottom(24));
+        list.setBounds(r);
+    }
+    Shell& shell;
+    PluginHost& host;
+    std::vector<juce::PluginDescription> installed;
+    juce::StringArray failed;
+    juce::String folders;
+    Caption note { "VST3 instruments and effects appear in the browser and in the menus. Each file is tested in a separate process, so a faulty plugin cannot close Sonarium." };
+    Caption status { {} };
+    juce::ListBox list;
+    juce::TextButton scan { "Scan" }, scanAll { "Scan all" }, add { "Add folder..." };
+    std::unique_ptr<juce::FileChooser> chooser;
+};
+
 struct ShortcutsPage : juce::Component {
     explicit ShortcutsPage(Shell& s) : editor(*s.commands().getKeyMappings(), true) { addAndMakeVisible(editor); }
     void resized() override { editor.setBounds(getLocalBounds().reduced(8, 6)); }
@@ -156,6 +245,7 @@ public:
         tabs.addTab("Audio and MIDI", clear, new AudioPage(s), true);
         tabs.addTab("Sample folders", clear, new FoldersPage(s), true);
         tabs.addTab("Shortcuts", clear, new ShortcutsPage(s), true);
+        tabs.addTab("Plugins", clear, new PluginsPage(s), true);
         tabs.setCurrentTabIndex((int) page);
         addAndMakeVisible(tabs);
         setSize(560, 430);

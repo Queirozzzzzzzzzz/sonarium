@@ -104,8 +104,9 @@ private:
         shownProgress = 0.0;
         cancelled = false;
         done = false;
-        job = std::make_shared<AudioExport>(session.project(), options, target, session.samples(), session.plugins());
-        pool.addJob([this, current = job] {
+        session.storePluginStates();
+        job = std::make_unique<AudioExport>(session.project(), options, target, session.samples(), &session.plugins().offline());
+        pool.addJob([this, current = job.get()] { // `job` stays until `done`: plugins must be deleted on the message thread
             result = current->run([this](float p) { progress = p; return ! cancelled; });
             done = true;
         });
@@ -153,7 +154,7 @@ private:
     std::atomic<double> progress { 0.0 };
     std::atomic<bool> cancelled { false }, done { false };
     juce::Result result = juce::Result::ok();
-    std::shared_ptr<AudioExport> job;
+    std::unique_ptr<AudioExport> job;
     std::vector<juce::File> files;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::ThreadPool pool { juce::ThreadPoolOptions {}.withThreadName("Export").withNumberOfThreads(1) }; // last, so it ends first

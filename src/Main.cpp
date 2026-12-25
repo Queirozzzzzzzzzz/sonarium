@@ -30,6 +30,11 @@ public:
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise(const juce::String&) override {
+        if (const auto code = PluginHost::runScanProcess(getCommandLineParameterArray())) {
+            setApplicationReturnValue(*code);
+            quit();
+            return;
+        }
         const Options options(getCommandLineParameterArray());
         juce::LookAndFeel::setDefaultLookAndFeel(&look);
         FactoryContent::unpack();

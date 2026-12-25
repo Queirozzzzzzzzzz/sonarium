@@ -55,6 +55,8 @@ public:
     const PlaybackSettings& playback() const { return settings; }
     /** Compiles the project again, for example after a sample finished loading. */
     void refresh();
+    /** Starts all instruments and effects afresh with the next project. */
+    void forgetProcessors() { builder.prepare(rate); }
     /** Deletes plans that the audio thread no longer uses. Call regularly. */
     void collectGarbage();
 

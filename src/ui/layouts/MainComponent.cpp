@@ -227,17 +227,40 @@ void MainComponent::editDevice(Id device) {
         found->second->toFront(true);
         return;
     }
-    if (owner.project().findDevice(device) == nullptr)
+    const auto* found = owner.project().findDevice(device);
+    if (found == nullptr)
         return;
+    if (found->isPlugin()) {
+        showPluginWindow(*found);
+        return;
+    }
     auto editor = createDeviceEditor(*this, device);
     const auto size = editor->getLocalBounds();
-    auto& window = workspace.add(std::move(editor), owner.project().findDevice(device)->isPlugin() ? Icon::plugin : Icon::synth, false);
+    auto& window = workspace.add(std::move(editor), Icon::synth, false);
     window.setBounds(centred(size.getWidth(), size.getHeight()));
     window.onClose = [this, &window] { closeWindow(window); };
     devices[device] = &window;
     window.setVisible(true);
     window.toFront(true);
     workspace.repaint();
+}
+
+void MainComponent::showPluginWindow(const Device& device) {
+    if (const auto open = pluginWindows.find(device.id); open != pluginWindows.end()) {
+        open->second->toFront(true);
+        return;
+    }
+    auto plugin = owner.plugins().find(device.id);
+    if (plugin == nullptr) {
+        owner.post(device.pluginName + " is not installed or did not load. Scan for plugins in the settings", true);
+        return;
+    }
+    auto window = std::make_unique<PluginWindow>(device.pluginName, plugin, look.theme().skyUpper, *this);
+    window->onClose = [this, id = device.id] {
+        // Deleted once the click on its button is finished
+        juce::MessageManager::callAsync([safe = SafePointer(this), id] { if (safe) safe->pluginWindows.erase(id); });
+    };
+    pluginWindows[device.id] = std::move(window);
 }
 
 void MainComponent::showUtility(const juce::String& name, Icon icon, std::function<std::unique_ptr<Panel>()> create, bool resizable) {
@@ -260,6 +283,7 @@ void MainComponent::projectChanged(const Project&, const Project& now) {
     for (auto& [device, window] : std::map(devices))
         if (now.findDevice(device) == nullptr)
             closeWindow(*window);
+    std::erase_if(pluginWindows, [&](const auto& w) { return ! w.second->shows(owner.plugins().find(w.first)); });
     updateTitles();
     manager.commandStatusChanged();
 }
@@ -322,7 +346,13 @@ void MainComponent::onFrame() {
             window->panel().frame();
 }
 
-std::vector<Shell::PluginChoice> MainComponent::plugins(bool) { return {}; }
+std::vector<Shell::PluginChoice> MainComponent::plugins(bool instruments) {
+    std::vector<PluginChoice> result;
+    for (const auto& d : owner.plugins().installed())
+        if (d.isInstrument == instruments)
+            result.push_back({ d.createIdentifierString(), d.name });
+    return result;
+}
 
 void MainComponent::automate(Id target, const juce::String& param) {
     auto& store = owner.projectStore();
@@ -523,6 +553,7 @@ const std::vector<CommandSpec>& commandSpecs() {
         { app::fullScreen, "Full screen", "Use the whole display", "View", Icon::count, { K(K::F11Key) } },
         { app::settings, "Settings...", "Appearance, audio, MIDI, folders and shortcuts", "Options", Icon::settings, { K(K::F10Key) } },
         { app::sampleFolders, "Sample folders...", "Choose folders shown in the browser", "Options", Icon::folder, {} },
+        { app::scanPlugins, "VST3 plugins...", "Find installed instruments and effects", "Options", Icon::plugin, {} },
         { app::shortcuts, "Keyboard shortcuts...", "See and change the shortcuts", "Help", Icon::keyboard, { K(K::F1Key) } },
         { app::about, "About Sonarium", "Version and licences", "Help", Icon::bubble, {} },
     };
@@ -634,7 +665,7 @@ juce::PopupMenu MainComponent::getMenuForIndex(int index, const juce::String&) {
             break;
         }
         case 4:
-            add({ app::playPause, app::stop, app::rewind, app::record, app::recordNotes, app::recordAudio, 0, app::toggleMode, app::metronome, app::loop, app::followPlayback, app::typingKeyboard, app::panic, 0, app::sampleFolders, app::settings });
+            add({ app::playPause, app::stop, app::rewind, app::record, app::recordNotes, app::recordAudio, 0, app::toggleMode, app::metronome, app::loop, app::followPlayback, app::typingKeyboard, app::panic, 0, app::sampleFolders, app::scanPlugins, app::settings });
             break;
         default: add({ app::shortcuts, app::about }); break;
     }
@@ -761,6 +792,7 @@ bool MainComponent::perform(const InvocationInfo& info) {
             break;
         case app::settings: showUtility("Settings", Icon::settings, [this] { return createSettings(*this, SettingsPage::appearance); }); break;
         case app::sampleFolders: showUtility("Settings", Icon::settings, [this] { return createSettings(*this, SettingsPage::folders); }); break;
+        case app::scanPlugins: showUtility("Settings", Icon::settings, [this] { return createSettings(*this, SettingsPage::plugins); }); break;
         case app::shortcuts: showUtility("Settings", Icon::settings, [this] { return createSettings(*this, SettingsPage::shortcuts); }); break;
         case app::about: showUtility("About", Icon::bubble, [this] { return createAbout(*this); }); break;
         default: return false;

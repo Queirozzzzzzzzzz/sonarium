@@ -31,6 +31,26 @@ struct SessionTests : juce::UnitTest {
             expect(! s.run("channel.set", makeArgs({ { "channel", 999999 }, { "volume", 1 } })).ok());
         }
 
+        beginTest("Projects with the same ids do not share sound generators");
+        {
+            Session s;
+            s.audioEngine().prepare(48000.0);
+            s.newProject(true);
+            const auto first = s.run("channel.add", makeArgs({ { "instrument", "sampler" } })).id();
+            const auto device = s.project().findChannel(first)->instrument.id;
+            s.newProject(true);
+            const auto again = s.run("channel.add", makeArgs({ { "instrument", "synth" } })).id();
+            expectEquals(s.project().findChannel(again)->instrument.id, device);
+            s.playNote(again, 60, 0.8f, true);
+            juce::AudioBuffer<float> out(2, 512);
+            float peak = 0.0f;
+            for (int i = 0; i < 20; ++i) {
+                s.audioEngine().process(out.getArrayOfWritePointers(), 2, 512);
+                peak = juce::jmax(peak, out.getMagnitude(0, 512));
+            }
+            expectGreaterThan(peak, 0.01f);
+        }
+
         beginTest("Unsaved work is recovered after a crash");
         {
             juce::File leftover;

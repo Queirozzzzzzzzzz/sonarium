@@ -3,6 +3,7 @@
 #include "app/AudioHost.h"
 #include "app/Preferences.h"
 #include "app/Recovery.h"
+#include "audio/plugins/PluginHost.h"
 #include "commands/Commands.h"
 
 namespace sonarium {
@@ -24,7 +25,7 @@ public:
         virtual void messagePosted(const juce::String&, bool /*isError*/) {}
     };
 
-    explicit Session(PluginProvider* = nullptr);
+    Session();
     ~Session() override;
 
     const Project& project() const { return store.project(); }
@@ -33,7 +34,7 @@ public:
     Engine& audioEngine() { return engine; }
     AudioHost& audio() { return host; }
     ProjectStore& projectStore() { return store; }
-    PluginProvider* plugins() const { return pluginProvider; }
+    PluginHost& plugins() { return pluginHost; }
 
     void addListener(Listener* l) { listeners.add(l); }
     void removeListener(Listener* l) { listeners.remove(l); }
@@ -43,6 +44,8 @@ public:
     CommandResult run(const juce::String& name, const juce::var& args, const juce::String& mergeKey = {});
     /** A new merge key, for the duration of one mouse drag. */
     juce::String newGesture() { return "gesture" + juce::String(++gestureCounter); }
+    /** Takes over what was changed in plugin windows. Happens by itself a few times a second. */
+    void storePluginStates();
     void undo();
     void redo();
     void post(const juce::String& message, bool isError = false);
@@ -111,8 +114,8 @@ private:
     void notifySelection() { listeners.call([](Listener& l) { l.selectionChanged(); }); }
     void notifyTransport() { listeners.call([](Listener& l) { l.transportChanged(); }); }
 
-    PluginProvider* pluginProvider;
     Preferences prefs;
+    PluginHost pluginHost;
     ProjectStore store;
     CommandDispatcher dispatcher { store };
     SampleLibrary library;
@@ -131,7 +134,8 @@ private:
     std::map<std::pair<Id, int>, RecordedNote> heldNotes;
 
     juce::int64 autosavedRevision = 0;
-    juce::uint32 lastAutosave = 0;
+    juce::uint32 lastAutosave = 0, lastPluginCheck = 0, lastPluginChange = 0;
+    juce::String pluginGesture;
     juce::ListenerList<Listener> listeners;
 };
 

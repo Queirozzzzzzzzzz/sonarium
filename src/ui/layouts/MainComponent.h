@@ -1,6 +1,7 @@
 #pragma once
 
 #include "modules/browser/Browser.h"
+#include "modules/plugins/PluginWindow.h"
 #include "ui/layouts/TopBar.h"
 #include "ui/layouts/Workspace.h"
 
@@ -91,6 +92,7 @@ private:
     void saveProject(bool as, bool withSamples, std::function<void()> then = {});
     void writeProject(const juce::File&, bool withSamples, const std::function<void()>& then);
     void chooseFile(const juce::String& title, const juce::File& start, const juce::String& pattern, bool save, std::function<void(juce::File)>);
+    void showPluginWindow(const Device&);
     /** A window with a single dialog-like panel; brings an existing one of the same name forward. */
     void showUtility(const juce::String& name, Icon, std::function<std::unique_ptr<Panel>()>, bool resizable = false);
     void closeWindow(PanelWindow&);
@@ -107,6 +109,7 @@ private:
     std::map<PanelType, PanelWindow*> panels;
     std::map<Id, PanelWindow*> devices;
     std::map<juce::String, PanelWindow*> utilities;
+    std::map<Id, std::unique_ptr<PluginWindow>> pluginWindows;
     juce::TooltipWindow tooltips { nullptr, 900 };
     juce::VBlankAttachment vblank;
     std::unique_ptr<juce::FileChooser> chooser;

@@ -1,3 +1,4 @@
+#include "audio/plugins/PluginHost.h"
 #include "project/FactoryContent.h"
 
 #include <juce_events/juce_events.h>
@@ -18,6 +19,8 @@ bool writeIcon(const juce::String&);
 /** Runs all tests, or only the categories given as arguments. */
 int main(int argc, char** argv) {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    if (const auto code = sonarium::PluginHost::runScanProcess(juce::StringArray(argv + 1, argc - 1)))
+        return *code;
     struct Runner : juce::UnitTestRunner {
         void logMessage(const juce::String& message) override {
             if (! message.startsWith("Completed tests in") && ! message.startsWith("Starting tests in") && ! message.startsWith("Random seed")

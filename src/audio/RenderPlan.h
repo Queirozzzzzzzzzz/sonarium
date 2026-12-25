@@ -117,7 +117,7 @@ class PlanBuilder {
 public:
     using SampleSource = std::function<SamplePtr(const juce::String& path)>;
 
-    /** Drops all DSP state. Call only while no plan is in use by the audio thread. */
+    /** Drops all DSP state; plans in use keep theirs until they are deleted. */
     void prepare(double newSampleRate);
 
     std::unique_ptr<RenderPlan> build(const Project&, const PlaybackSettings&, const SampleSource&, PluginProvider*);

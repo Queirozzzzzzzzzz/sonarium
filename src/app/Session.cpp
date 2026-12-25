@@ -7,8 +7,8 @@
 
 namespace sonarium {
 
-Session::Session(PluginProvider* provider)
-    : pluginProvider(provider), engine([this](const juce::String& path) { return library.get(path); }, provider),
+Session::Session()
+    : engine([this](const juce::String& path) { return library.get(path); }, &pluginHost),
       host(engine, recorder), recovery(appDataFolder().getChildFile("Recovery")) {
     FactoryContent::unpack();
     store.addListener(this);
@@ -35,6 +35,18 @@ CommandResult Session::run(const juce::String& name, const juce::var& args, cons
     return result;
 }
 
+void Session::storePluginStates() {
+    if (store.inTransaction())
+        return;
+    const auto now = juce::Time::getMillisecondCounter();
+    for (const auto& [device, state] : pluginHost.takeChangedStates()) {
+        if (now - lastPluginChange > 1500)
+            pluginGesture = newGesture();
+        lastPluginChange = now;
+        run("device.set", makeArgs({ { "device", device }, { "pluginState", state } }), pluginGesture + "-" + juce::String(device));
+    }
+}
+
 void Session::undo() {
     const auto label = store.undoLabel();
     if (store.undo())
@@ -55,6 +67,7 @@ void Session::projectChanged(const Project& before, const Project& now) {
     const auto oldPattern = pattern, oldChannel = channel, oldTrack = mixerTrack;
     validateSelection();
     playback.pattern = pattern;
+    pluginHost.follow(now);
     engine.setProject(now);
     if (oldPattern != pattern)
         engine.setPlayback(playback);
@@ -284,6 +297,10 @@ void Session::storeRecordedNote(RecordedNote started, double endTick) {
 void Session::timerCallback() {
     engine.collectGarbage();
     collectRecordedNotes();
+    if (juce::Time::getMillisecondCounter() - lastPluginCheck > 250) {
+        lastPluginCheck = juce::Time::getMillisecondCounter();
+        storePluginStates();
+    }
     if (armed && isPlaying() && host.takeMidiActivity())
         lastAutosave = juce::Time::getMillisecondCounter(); // never write files in the middle of a take
     if (juce::Time::getMillisecondCounter() - lastAutosave > (juce::uint32) prefs.autosaveMinutes() * 60000u)
@@ -304,6 +321,8 @@ void Session::replaceProject(Project replacement, const juce::File& file) {
     pattern = channel = mixerTrack = 0;
     recovery.clear();
     library.refresh();
+    pluginHost.unloadAll();
+    engine.forgetProcessors(); // ids start again in every project
     store.reset(std::move(replacement));
     playback.songMode = ! project().clips->empty();
     applyPlayback();
@@ -321,6 +340,8 @@ juce::Result Session::open(const juce::File& file) {
     prefs.addRecentFile(file);
     if (const auto missing = ProjectFile::missingSamples(project()).size(); missing > 0)
         post(juce::String((int) missing) + (missing == 1 ? " sample is" : " samples are") + " missing. Right-click its channel to locate it", true);
+    if (const auto plugins = pluginHost.missing(project()); ! plugins.isEmpty())
+        post("Not installed: " + plugins.joinIntoString(", ") + ". Scan for plugins in the settings", true);
     return juce::Result::ok();
 }
 
@@ -338,6 +359,7 @@ juce::Result Session::openDemo() {
 }
 
 juce::Result Session::save(const juce::File& file, bool withSamples) {
+    storePluginStates();
     if (withSamples) {
         auto copy = project();
         if (const auto result = ProjectFile::saveWithSamples(copy, file); result.failed())

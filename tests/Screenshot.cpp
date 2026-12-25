@@ -57,7 +57,7 @@ bool takeScreenshot(const juce::StringArray& args) {
         for (const auto& [name, type] : names)
             if (show.contains(juce::String(name) + "!"))
                 contents.windowFor(type)->setSnap(PanelWindow::Snap::maximised);
-        const std::pair<const char*, int> dialogs[] = { { "settings", app::settings }, { "shortcuts", app::shortcuts }, { "export", app::exportAudio }, { "about", app::about } };
+        const std::pair<const char*, int> dialogs[] = { { "settings", app::settings }, { "shortcuts", app::shortcuts }, { "export", app::exportAudio }, { "about", app::about }, { "plugins", app::scanPlugins } };
         for (const auto& [name, command] : dialogs)
             if (show.contains(name))
                 contents.perform(command);

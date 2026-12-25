@@ -4,8 +4,9 @@
 
 namespace sonarium {
 
-static inline float sine(float phase) { return std::sin(juce::MathConstants<float>::twoPi * phase); }
-static inline void advance(float& phase, float step) { phase += step; phase -= std::floor(phase); }
+static inline float sine(float phase) { return sineOf(phase); }
+/** Steps are smaller than one cycle. */
+static inline void advance(float& phase, float step) { phase += step; if (phase >= 1.0f) phase -= 1.0f; }
 
 void FmSynth::prepare(double rate) {
     sampleRate = rate;

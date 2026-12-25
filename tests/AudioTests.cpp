@@ -2,6 +2,7 @@
 
 #include "audio/AudioExport.h"
 #include "audio/Slices.h"
+#include "audio/instruments/Voices.h"
 
 #include <cstdlib>
 #include <new>
@@ -770,6 +771,16 @@ struct DeviceTests : juce::UnitTest {
             expect(a4 > 0.05f, "wave " + juce::String(wave) + " level " + juce::String(a4));
             expect(levelAt(audio, 4000, 20000, 466.16, rate) < a4 * 0.02f, "a semitone up");
             expect(audio.getMagnitude(0, 24000) < 1.0f, "no clipping");
+        }
+
+        beginTest("The fast sine is exact enough");
+        {
+            double worst = 0.0;
+            for (int i = -400000; i <= 400000; ++i) {
+                const float x = (float) i / 100003.0f;
+                worst = std::max(worst, std::abs(sineOf(x) - std::sin(juce::MathConstants<double>::twoPi * (double) x)));
+            }
+            expect(worst < 6.0e-6, juce::String(worst * 1.0e6) + " millionths");
         }
 
         beginTest("The FM synthesizer plays in tune, adds overtones and does not alias");

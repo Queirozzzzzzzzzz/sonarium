@@ -19,7 +19,7 @@ static inline float blep(float phase, float step) {
 
 static inline float oscillator(int wave, float phase, float step) {
     switch (wave) {
-        case 0: return std::sin(juce::MathConstants<float>::twoPi * phase);
+        case 0: return sineOf(phase);
         case 1: return 4.0f * std::abs(phase - 0.5f) - 1.0f;
         case 2: return 2.0f * phase - 1.0f - blep(phase, step);
         default: {

@@ -197,7 +197,7 @@ def drumAndBass():
     t = Template(174)
     t.insert("drums", "Drums", 0.4, ("compressor", "Drum punch"), ("saturator", "Warmth"))
     t.insert("sub", "Sub", 0.75, ("compressor", {"threshold": -24, "ratio": 3, "attack": 1, "release": 90}, "duck"), ("stereo", "Mono"))
-    t.insert("growl", "Growl", 0.65, ("eq", "Low cut"), ("stereo", "Wider"))
+    t.insert("growl", "Growl", 0.65, ("eq", "Low cut"), ("stereo", {"width": 0.7, "monoBelow": 120}))
     t.insert("pads", "Strings", 0.65, ("eq", "Low cut"), ("reverb", "Hall"))
     t.insert("lead", "Keys", 0.75, ("delay", "Dotted eighth"), ("reverb", "Plate"))
     t.do("device.set", device="$duck", sidechain="$drums")

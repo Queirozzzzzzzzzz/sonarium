@@ -89,6 +89,19 @@ void FmSynth::renderVoices(juce::AudioBuffer<float>& output, int start, int coun
             }
         }
     }
+
+    // Where a modulator has the pitch of the note, the wave leans to one side: inaudible, but it takes room
+    // from everything else and thumps when a note ends.
+    const float follow = juce::MathConstants<float>::twoPi * 8.0f / rate;
+    for (int c = 0; c < 2; ++c) {
+        auto* const samples = c == 0 ? left : right;
+        float mean = std::isfinite(constant[c]) && std::abs(constant[c]) > 1.0e-6f ? constant[c] : 0.0f;
+        for (int i = 0; i < count; ++i) {
+            samples[i] -= mean;
+            mean += follow * samples[i];
+        }
+        constant[c] = mean;
+    }
 }
 
 } // namespace sonarium

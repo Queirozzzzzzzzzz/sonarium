@@ -11,7 +11,7 @@
 {"command": "mixer.add", "args": {"name": "Growl"}, "as": "growl"},
 {"command": "mixer.set", "args": {"track": "$growl", "volume": 0.65, "pan": 0}},
 {"command": "effect.add", "args": {"track": "$growl", "type": "eq", "params": {"lowCut": 90}}},
-{"command": "effect.add", "args": {"track": "$growl", "type": "stereo", "params": {"width": 1.5, "monoBelow": 120}}},
+{"command": "effect.add", "args": {"track": "$growl", "type": "stereo", "params": {"width": 0.7, "monoBelow": 120}}},
 {"command": "mixer.add", "args": {"name": "Strings"}, "as": "pads"},
 {"command": "mixer.set", "args": {"track": "$pads", "volume": 0.65, "pan": 0}},
 {"command": "effect.add", "args": {"track": "$pads", "type": "eq", "params": {"lowCut": 90}}},

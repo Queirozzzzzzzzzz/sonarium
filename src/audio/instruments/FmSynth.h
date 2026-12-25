@@ -40,6 +40,7 @@ private:
 
     double sampleRate = 44100.0;
     float lfoPhase = 0.0f, amountB = -1.0f, amountC = -1.0f; // smoothed
+    float constant[2] {};                                     // part of the sound on each side, which is taken away
 };
 
 } // namespace sonarium

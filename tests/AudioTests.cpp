@@ -799,6 +799,11 @@ struct DeviceTests : juce::UnitTest {
             expect(a4 > 0.15f && level(pure, 880.0) < a4 * 0.001f, "one sine without modulation");
             const auto coloured = play(69, { { fm::amountB, 0.4f }, { fm::ratioB, 1.0f } });
             expect(level(coloured, 880.0) > a4 * 0.1f && level(coloured, 660.0) < a4 * 0.01f, "whole ratios give a harmonic sound");
+            const auto drifting = play(69, { { fm::amountB, 0.4f }, { fm::ratioB, 1.0f }, { fm::spread, 2.0f } });
+            float mean = 0.0f;
+            for (int i = 24000 - 4800; i < 24000; ++i)
+                mean += drifting.getSample(0, i) / 4800.0f;
+            expect(std::abs(mean) < a4 * 0.02f, "centred on zero, " + juce::String(mean / a4));
             const auto bell = play(69, { { fm::amountB, 0.4f }, { fm::ratioB, 3.5f } });
             expect(level(bell, 440.0 * 4.5) > a4 * 0.1f && level(bell, 440.0 * 2.5) > a4 * 0.1f, "others do not");
             for (int routing = 0; routing < 3; ++routing) {

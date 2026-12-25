@@ -92,7 +92,11 @@ std::vector<DeviceType> createTypes() {
             logarithmic("release", "Release", 1, 10000, 20, "ms"),
             choice("oneShot", "One-shot", offOn, 1),
             choice("reverse", "Reverse", offOn, 0),
-            logarithmic("cutoff", "Low-pass", 20, 20000, 20000, "Hz") } },
+            logarithmic("cutoff", "Low-pass", 20, 20000, 20000, "Hz"),
+            percent("end", "End", 1),
+            choice("loop", "Loop", { "Off", "Forward", "Ping-pong" }, 0),
+            percent("loopStart", "Loop start", 0.5f),
+            percent("loopFade", "Loop fade", 0.3f) } },
         { "synth", "Aqua Synth", "Two-oscillator subtractive synthesizer.", Kind::instrument, {
             choice("osc1Wave", "Osc 1", waves, 2),
             integer("osc1Octave", "Octave 1", -3, 3, 0),

@@ -16,7 +16,7 @@ struct Group { const char* title; std::vector<const char*> params; };
 /** How parameters are arranged; devices not listed show one group. */
 const std::map<juce::String, std::vector<Group>>& layouts() {
     static const std::map<juce::String, std::vector<Group>> all {
-        { "sampler", { { "Sample", { "gain", "root", "tune", "start", "reverse", "oneShot" } }, { "Envelope", { "attack", "decay", "sustain", "release" } }, { "Tone", { "cutoff" } } } },
+        { "sampler", { { "Sample", { "gain", "root", "tune", "reverse", "oneShot" } }, { "Range", { "start", "end" } }, { "Tone", { "cutoff" } }, { "Loop", { "loop", "loopStart", "loopFade" } }, { "Envelope", { "attack", "decay", "sustain", "release" } } } },
         { "slicer", { { "Slices", { "mode", "sensitivity", "parts" } }, { "Sound", { "gain", "tune", "reverse" } }, { "Shape", { "attack", "release", "gate" } } } },
         { "synth", { { "Oscillator 1", { "osc1Wave", "osc1Octave" } }, { "Oscillator 2", { "osc2Wave", "osc2Octave", "osc2Detune" } }, { "Blend", { "oscMix", "noise" } },
                      { "Unison", { "unison", "spread" } }, { "Filter", { "cutoff", "resonance", "envAmount", "drive" } },
@@ -183,6 +183,9 @@ public:
             addAndMakeVisible(keys);
         if (usesSample() || type->id == "eq")
             addAndMakeVisible(display);
+        display.setComponentID("deviceDisplay");
+        if (type->id == "sampler")
+            display.setTooltip("Click to hear the sound. Drag the markers to set where it starts, ends and loops");
         if (type->id == "slicer") {
             toPattern.setTooltip("Adds notes that play the loop in the current pattern, in time with the project");
             toPattern.onClick = [this] { if (const auto* c = channel()) session.sliceToPattern(c->id); };
@@ -339,11 +342,23 @@ private:
             }
             const bool reversed = d.params[sampler::reverse] > 0.5f;
             drawWaveform(g, r, *data, reversed ? 1.0 : 0.0, reversed ? 0.0 : 1.0, t.lcdText.withAlpha(0.9f));
-            const float x = r.getX() + r.getWidth() * d.params[sampler::start];
+            const auto xOf = [&](int param) { return r.getX() + r.getWidth() * d.params[(size_t) param]; };
+            if (d.params[sampler::loop] > 0.5f && xOf(sampler::loopStart) < xOf(sampler::end)) {
+                g.setColour(t.accentBright.withAlpha(0.22f));
+                g.fillRect(r.withLeft(xOf(sampler::loopStart)).withRight(xOf(sampler::end)));
+            }
             g.setColour(juce::Colours::black.withAlpha(0.45f));
-            g.fillRect(r.withRight(x));
-            g.setColour(t.playhead);
-            g.fillRect(x, r.getY(), 1.5f, r.getHeight());
+            g.fillRect(r.withRight(xOf(sampler::start)));
+            g.fillRect(r.withLeft(juce::jmax(xOf(sampler::start), xOf(sampler::end))));
+            for (const int param : markers(d)) {
+                g.setColour(param == sampler::loopStart ? t.accentBright : t.playhead);
+                const float x = juce::jmin(xOf(param), r.getRight() - 1.5f);
+                g.fillRect(x, r.getY(), 1.5f, r.getHeight());
+                const float side = param == sampler::end ? -6.0f : 7.5f; // a flag at the foot, to take hold of
+                juce::Path flag;
+                flag.addTriangle(x + (side > 0 ? 0.0f : 1.5f), r.getBottom() - 9.0f, x + side, r.getBottom() - 4.5f, x + (side > 0 ? 0.0f : 1.5f), r.getBottom());
+                g.fillPath(flag);
+            }
             const auto label = sample->name + "   " + juce::String(data->seconds(), 2) + " s";
             const auto tag = juce::Rectangle<float>(r.getX(), r.getY(), (float) juce::GlyphArrangement::getStringWidthInt(Theme::font(11.0f), label) + 12.0f, 16.0f);
             g.setColour(t.lcdTop.withAlpha(0.75f));
@@ -368,7 +383,42 @@ private:
                     g.drawText(keyName(firstSliceKey + i), juce::Rectangle<float>(x + 3.0f, r.getY(), 30.0f, 11.0f), juce::Justification::centredLeft);
             }
         }
+        /** The markers over the waveform of a sampler, as indexes of its parameters. */
+        static std::vector<int> markers(const Device& d) {
+            if (d.params[sampler::loop] > 0.5f)
+                return { sampler::start, sampler::end, sampler::loopStart };
+            return { sampler::start, sampler::end };
+        }
+        int markerAt(float x) const {
+            const auto* d = editor.device();
+            if (d == nullptr || d->type != "sampler" || editor.channel() == nullptr || editor.channel()->sample == 0)
+                return -1;
+            int nearest = -1;
+            float best = 6.0f;
+            for (const int param : markers(*d)) {
+                const float distance = std::abs(5.0f + ((float) getWidth() - 10.0f) * d->params[(size_t) param] - x);
+                if (distance < best || (distance == best && x < (float) getWidth() * 0.5f && param == sampler::end)) {
+                    best = distance;
+                    nearest = param;
+                }
+            }
+            return nearest;
+        }
+        void mouseMove(const juce::MouseEvent& e) override { setMouseCursor(markerAt(e.position.x) >= 0 ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor); }
+        void mouseDrag(const juce::MouseEvent& e) override {
+            const auto* d = editor.device();
+            if (marker < 0 || d == nullptr)
+                return;
+            float value = juce::jlimit(0.0f, 1.0f, (e.position.x - 5.0f) / juce::jmax(1.0f, (float) getWidth() - 10.0f));
+            const float start = d->params[sampler::start], end = d->params[sampler::end];
+            if (marker == sampler::end)
+                value = juce::jmax(value, start + 0.001f);
+            else
+                value = juce::jmin(value, end - 0.001f);
+            editor.setParam(editor.type->params[(size_t) marker].id, value, gesture);
+        }
         void mouseUp(const juce::MouseEvent&) override {
+            marker = -1;
             if (held >= 0)
                 editor.session.playNote(playing, firstSliceKey + held, 0.0f, false);
             held = -1;
@@ -377,6 +427,10 @@ private:
         void mouseDown(const juce::MouseEvent& e) override {
             if (! editor.usesSample())
                 return;
+            if (! e.mods.isPopupMenu() && (marker = markerAt(e.position.x)) >= 0) {
+                gesture = editor.session.newGesture();
+                return;
+            }
             const auto* c = editor.channel();
             const auto* sample = c != nullptr ? editor.session.project().findSample(c->sample) : nullptr;
             const auto data = sample != nullptr ? editor.session.samples().get(sample->path) : nullptr;
@@ -398,7 +452,8 @@ private:
         }
         Editor& editor;
         Id playing = 0;
-        int held = -1;
+        int held = -1, marker = -1;
+        juce::String gesture;
     };
 
     struct Control { std::unique_ptr<juce::Component> component; juce::String label; juce::Rectangle<int> cell; std::function<void(float)> update; };
@@ -427,7 +482,7 @@ private:
         const auto& spec = type->params[(size_t) index];
         Control control;
         control.label = spec.name;
-        if (spec.scale == ParamSpec::Scale::choice && spec.choices[0] == "Off") {
+        if (spec.scale == ParamSpec::Scale::choice && spec.choices[0] == "Off" && spec.choices.size() == 2) {
             auto button = std::make_unique<juce::ToggleButton>();
             auto* raw = button.get();
             raw->setTitle(spec.name);

@@ -77,6 +77,13 @@ bool takeScreenshot(const juce::StringArray& args) {
         if (show.contains("markers"))
             for (const auto& [bar, name] : { std::pair<int, const char*> { 0, "Intro" }, { 8, "Verse" }, { 16, "Chorus" } })
                 session.run("marker.add", makeArgs({ { "tick", bar * session.project().ticksPerBar() }, { "name", name } }));
+        if (show.contains("looped")) {
+            const auto channel = session.run("channel.add", makeArgs({ { "instrument", "sampler" }, { "sample", "factory:Melodic/Choir Air C5.wav" } })).id();
+            const auto device = session.project().findChannel(channel)->instrument.id;
+            session.run("device.set", makeArgs({ { "device", device }, { "params", makeArgs({ { "loop", 1 }, { "start", 0.05 }, { "loopStart", 0.35 }, { "end", 0.8 } }) } }));
+            session.samples().getNow("factory:Melodic/Choir Air C5.wav");
+            contents.editDevice(device);
+        }
         if (show.contains("slicer")) {
             session.sliceFile("factory:Nature/Wind Chimes.wav");
             contents.editDevice(session.project().channels.back().instrument.id);

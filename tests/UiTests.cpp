@@ -190,6 +190,29 @@ struct UiTests : juce::UnitTest {
             app.main().runFrame(); // the window copes with its clip going away
         }
 
+        beginTest("Sampler: dragging the markers over the waveform");
+        {
+            App app;
+            app.main().perform(app::newEmptyProject);
+            const auto channel = app.session->run("channel.add", makeArgs({ { "instrument", "sampler" }, { "sample", "factory:Melodic/Choir Air C5.wav" } })).id();
+            const auto device = app.project().findChannel(channel)->instrument.id;
+            const auto value = [&](int param) { return app.project().findDevice(device)->params[(size_t) param]; };
+            app.session->samples().getNow("factory:Melodic/Choir Air C5.wav");
+            app.main().editDevice(device);
+            app.main().runFrame();
+            auto* display = findVisible(*app.window, "deviceDisplay");
+            const float width = (float) display->getWidth() - 10.0f;
+            drag(app, "deviceDisplay", { { 5.0f + width, 40.0f }, { 5.0f + width * 0.9f, 40.0f }, { 5.0f + width * 0.8f, 40.0f } });
+            expectWithinAbsoluteError(value(sampler::end), 0.8f, 0.01f);
+            drag(app, "deviceDisplay", { { 5.0f, 40.0f }, { 5.0f + width * 0.1f, 40.0f }, { 5.0f + width * 0.95f, 40.0f } });
+            expect(value(sampler::start) > 0.7f && value(sampler::start) < value(sampler::end), "the start stays before the end");
+            app.session->undo();
+            expect(value(sampler::start) == 0.0f && value(sampler::end) < 0.9f, "one drag is one step");
+            app.session->run("device.set", makeArgs({ { "device", device }, { "params", makeArgs({ { "loop", 1 } }) } }));
+            drag(app, "deviceDisplay", { { 5.0f + width * 0.5f, 40.0f }, { 5.0f + width * 0.3f, 40.0f } });
+            expectWithinAbsoluteError(value(sampler::loopStart), 0.3f, 0.01f);
+        }
+
         beginTest("Mixer");
         {
             App app;

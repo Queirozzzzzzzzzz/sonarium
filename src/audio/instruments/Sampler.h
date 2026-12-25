@@ -8,7 +8,7 @@ struct SamplerVoice {
     int tag = 0;
     juce::uint32 age = 0;
     Envelope envelope;
-    double position = 0.0;
+    double position = 0.0; // in playing order; a ping-pong loop counts its way back upwards too
     int key = 60;
     float gain = 0.0f;
     bool fresh = false; // the start position is set when rendering, where the sample is known
@@ -36,11 +36,11 @@ public:
 private:
     void beginBlock(const ProcessContext&) override;
     void renderVoices(juce::AudioBuffer<float>&, int start, int count, const ProcessContext&) override;
-    bool holdsNotes() const override { return ! oneShot; }
+    bool holdsNotes() const override { return ! oneShot || looped; } // a loop would never end by itself
 
     double sampleRate = 44100.0;
     const SampleData* lastSample = nullptr;
-    bool oneShot = true;
+    bool oneShot = true, looped = false;
 };
 
 } // namespace sonarium

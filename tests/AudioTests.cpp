@@ -775,6 +775,54 @@ struct DeviceTests : juce::UnitTest {
             expectWithinAbsoluteError(levelAt(audio, 1000, 9000, 880.0, rate), 1.0f, 0.02f);
         }
 
+        beginTest("The sampler loops without clicks, ends its notes and stops at the end marker");
+        {
+            auto sine = std::make_shared<SampleData>(); // a tone that does not fit the loop, so that a bare jump would click
+            sine->audio.setSize(1, 9601);
+            for (int i = 0; i < 9601; ++i)
+                sine->audio.setSample(0, i, (float) std::sin(juce::MathConstants<double>::twoPi * 333.3 * i / rate));
+            sine->sampleRate = rate;
+            const auto play = [&](std::vector<std::pair<int, float>> changes, int offBlock) {
+                auto player = createInstrument("sampler");
+                player->prepare(rate);
+                auto params = findDeviceType("sampler")->defaults();
+                for (const auto& [index, value] : changes)
+                    params[(size_t) index] = value;
+                juce::AudioBuffer<float> audio(2, maxBlockSize * 200), block(2, maxBlockSize);
+                for (int b = 0; b < 200; ++b) {
+                    block.clear();
+                    const NoteEvent event { 0, b == 0, 60, 1.0f, 1 };
+                    player->process(block, maxBlockSize, b == 0 || b == offBlock ? std::span(&event, 1) : std::span<const NoteEvent>(), { params, sine.get(), 120.0, 0.0, true });
+                    audio.copyFrom(0, b * maxBlockSize, block, 0, 0, maxBlockSize);
+                }
+                return audio;
+            };
+            const auto steepest = [](const juce::AudioBuffer<float>& a, int from, int to) {
+                float most = 0.0f;
+                for (int i = from + 1; i < to; ++i)
+                    most = std::max(most, std::abs(a.getSample(0, i) - a.getSample(0, i - 1)));
+                return most;
+            };
+            const float natural = (float) (juce::MathConstants<double>::twoPi * 333.3 / rate);
+            const int off = 150 * maxBlockSize, length = 200 * maxBlockSize;
+            for (const float mode : { 1.0f, 2.0f })
+                for (const float reverse : { 0.0f, 1.0f }) {
+                    const auto audio = play({ { sampler::loop, mode }, { sampler::end, 0.9f }, { sampler::reverse, reverse } }, 150);
+                    const auto name = juce::String(mode) + " " + juce::String(reverse);
+                    expect(audio.getMagnitude(0, off - 2000, 2000) > 0.6f, "still sounds long after the sample's length " + name);
+                    expect(steepest(audio, 10, off) < natural * 1.6f, "no click " + name + " " + juce::String(steepest(audio, 10, off) / natural));
+                    expect(audio.getMagnitude(0, length - 4000, 4000) == 0.0f, "ends with its note, although one-shot is on " + name);
+                }
+            const auto bare = play({ { sampler::loop, 1.0f }, { sampler::loopFade, 0.0f }, { sampler::end, 0.9f } }, 150);
+            expect(steepest(bare, 10, off) > natural * 1.6f, "the test can tell a click");
+            const auto cut = play({ { sampler::end, 0.5f } }, 150);
+            expect(cut.getMagnitude(0, 4000, 700) > 0.9f && cut.getMagnitude(0, 4801, length - 4801) == 0.0f, "stops at the end marker");
+            expect(steepest(cut, 10, length) < natural * 1.6f, "without a click");
+            for (const auto& extreme : { std::pair { 0.0f, 0.0f }, { 1.0f, 1.0f }, { 1.0f, 0.0f } }) // markers in the wrong order
+                for (const float mode : { 0.0f, 1.0f, 2.0f })
+                    expect(steepest(play({ { sampler::start, extreme.first }, { sampler::end, extreme.second }, { sampler::loopStart, 1.0f }, { sampler::loop, mode } }, 150), 0, length) < 2.0f);
+        }
+
         beginTest("The slicer finds hits and plays them one by one");
         {
             constexpr double rate = 48000.0;

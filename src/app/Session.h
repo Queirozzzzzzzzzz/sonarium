@@ -102,10 +102,18 @@ public:
     void sliceToPattern(Id channel);
     /** Adds a slicer with this file and a pattern that plays it. */
     void sliceFile(const juce::String& path);
+    /** Renders clips with their instruments and effects to a file, places it as one audio clip and mutes
+        the originals. Leaves out the master track, which the new clip goes through. Works in the background. */
+    void renderClips(const std::vector<Id>& clips);
+    bool isRenderingClips() const { return clipRender != nullptr; }
+    /** The first playlist track without clips in this range, and with this output if given; adds one if necessary. */
+    Id freeTrack(int start, int length, const juce::String& nameIfNew = {}, Id mixerTrack = 0);
     juce::Result importMidi(const juce::File&);
 
 private:
     void addSliceNotes(Id channel);
+    void finishClipRender();
+    void cancelClipRender();
     void projectChanged(const Project& before, const Project& now) override;
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void timerCallback() override;
@@ -137,6 +145,9 @@ private:
     int recordStartTick = 0;
     juce::String recordGesture, pendingPreview;
     std::map<std::pair<Id, int>, RecordedNote> heldNotes;
+
+    struct ClipRender;
+    std::unique_ptr<ClipRender> clipRender;
 
     juce::int64 autosavedRevision = 0;
     juce::uint32 lastAutosave = 0, lastPluginCheck = 0, lastPluginChange = 0;

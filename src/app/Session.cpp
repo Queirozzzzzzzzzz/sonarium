@@ -1,6 +1,7 @@
 #include "app/Session.h"
 
 #include "ai/CommandScript.h"
+#include "audio/AudioExport.h"
 #include "audio/Slices.h"
 #include "project/FactoryContent.h"
 #include "project/MidiFiles.h"
@@ -20,6 +21,7 @@ Session::Session()
 
 Session::~Session() {
     stopTimer();
+    cancelClipRender();
     host.close();
     recorder.stop();
     library.removeChangeListener(this);
@@ -265,17 +267,7 @@ void Session::finishRecording() {
     // The player heard the song late by the device and by slow plugins.
     const double latency = (host.roundTripLatency() + engine.latencyOf(p.master().id)) / engine.sampleRate();
     const int length = std::max(ticksPerStep, (int) ((recorded / engine.sampleRate() - latency) * p.bpm / 60.0 * ticksPerBeat));
-    const auto isFree = [&](Id track) {
-        return std::none_of(p.clips->begin(), p.clips->end(), [&](const Clip& c) {
-            return c.track == track && c.start < recordStartTick + length && c.end() > recordStartTick;
-        });
-    };
-    Id track = 0;
-    for (const auto& t : p.tracks)
-        if (track == 0 && isFree(t.id))
-            track = t.id;
-    if (track == 0)
-        track = run("track.add", makeArgs({ { "name", "Recordings" } })).id();
+    const auto track = freeTrack(recordStartTick, length, "Recordings");
     run("clips.add", makeArgs({ { "clips", juce::Array<juce::var> { makeArgs({ { "kind", "audio" }, { "source", sample }, { "track", track },
         { "start", recordStartTick }, { "length", length }, { "audioOffset", latency } }) } } }));
     store.commitTransaction();
@@ -309,6 +301,7 @@ void Session::storeRecordedNote(RecordedNote started, double endTick) {
 }
 
 void Session::timerCallback() {
+    finishClipRender();
     engine.collectGarbage();
     collectRecordedNotes();
     if (juce::Time::getMillisecondCounter() - lastPluginCheck > 250) {
@@ -325,6 +318,109 @@ void Session::timerCallback() {
         autosave();
 }
 
+// ---- Clips to audio -------------------------------------------------------------------------
+
+struct Session::ClipRender {
+    ClipRender(const Project& p, const ExportOptions& o, const juce::File& target, SampleLibrary& library, PluginProvider& provider, std::vector<Id> list)
+        : work(p, o, target, library, &provider), clips(std::move(list)), options(o) {
+        thread.addJob([this] {
+            result = work.run([this](float) { return ! cancelled; });
+            done = true;
+        });
+    }
+    AudioExport work;
+    std::vector<Id> clips;
+    ExportOptions options;
+    juce::Result result = juce::Result::ok();
+    std::atomic<bool> cancelled { false }, done { false };
+    juce::ThreadPool thread { juce::ThreadPoolOptions {}.withThreadName("Render clips").withNumberOfThreads(1) }; // last, so it ends first
+};
+
+Id Session::freeTrack(int start, int length, const juce::String& nameIfNew, Id output) {
+    for (const auto& t : project().tracks)
+        if ((output == 0 || t.mixerTrack == output) && std::none_of(project().clips->begin(), project().clips->end(), [&](const Clip& c) { return c.track == t.id && c.start < start + length && c.end() > start; }))
+            return t.id;
+    return run("track.add", nameIfNew.isNotEmpty() ? makeArgs({ { "name", nameIfNew } }) : makeArgs({})).id();
+}
+
+void Session::renderClips(const std::vector<Id>& ids) {
+    if (clipRender != nullptr) {
+        post("Clips are being rendered already", true);
+        return;
+    }
+    storePluginStates();
+    auto copy = project();
+    const auto master = copy.master().id;
+    ExportOptions options;
+    options.format = ExportOptions::Format::wav32;
+    options.render.sampleRate = engine.sampleRate();
+    options.render.startTick = std::numeric_limits<int>::max();
+    std::vector<Id> chosen;
+    juce::String name;
+    std::erase_if(copy.clips.edit(), [&](const Clip& c) {
+        if (c.kind == ClipKind::automation)
+            return copy.findAutomation(c.source)->target == master; // like the master's effects, applied when the result plays
+        if (c.mute || std::find(ids.begin(), ids.end(), c.id) == ids.end())
+            return true;
+        if (chosen.empty())
+            name = c.kind == ClipKind::pattern ? copy.findPattern(c.source)->name : copy.findSample(c.source)->name;
+        chosen.push_back(c.id);
+        options.render.startTick = std::min(options.render.startTick, c.start);
+        options.render.endTick = std::max(options.render.endTick, c.end());
+        return false;
+    });
+    if (chosen.empty()) {
+        post("Select pattern or audio clips that are not muted", true);
+        return;
+    }
+    copy.mixer.front().effects.clear();
+    copy.mixer.front().volume = 1.0f;
+    copy.mixer.front().pan = 0.0f;
+    copy.mixer.front().mute = false;
+    const auto file = recordingFolder().getChildFile(juce::File::createLegalFileName(name) + " " + juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M-%S") + ".wav").getNonexistentSibling();
+    clipRender = std::make_unique<ClipRender>(copy, options, file, library, pluginHost.offline(), chosen);
+    post("Rendering " + name + "...");
+}
+
+void Session::cancelClipRender() {
+    if (clipRender != nullptr)
+        clipRender->cancelled = true;
+    clipRender.reset(); // waits for the thread
+}
+
+void Session::finishClipRender() {
+    if (clipRender == nullptr || ! clipRender->done)
+        return;
+    const auto finished = std::move(clipRender);
+    if (finished->result.failed()) {
+        post(finished->result.getErrorMessage(), true);
+        return;
+    }
+    const auto file = finished->work.files().front();
+    const auto audio = library.getNow(file.getFullPathName());
+    if (audio == nullptr || audio->audio.getMagnitude(0, audio->length()) < 1.0e-5f) {
+        file.deleteFile();
+        post("These clips make no sound, so there is nothing to keep", true);
+        return;
+    }
+    const int start = finished->options.render.startTick;
+    const int length = std::max(finished->options.render.endTick - start, (int) std::ceil(audio->seconds() * project().bpm / 60.0 * ticksPerBeat)); // with the tail
+    store.beginTransaction("Render to audio clip");
+    juce::Array<juce::var> muted;
+    for (const auto id : finished->clips)
+        if (project().findClip(id) != nullptr) // it may have been deleted meanwhile
+            muted.add(makeArgs({ { "id", id }, { "mute", true } }));
+    const auto sample = run("sample.add", makeArgs({ { "path", file.getFullPathName() } })).id();
+    const auto track = freeTrack(start, length, {}, project().master().id); // the sound went through its mixer tracks already
+    const bool placed = run("clips.add", makeArgs({ { "clips", juce::Array<juce::var> { makeArgs({ { "kind", "audio" }, { "source", sample }, { "track", track }, { "start", start }, { "length", length } }) } } })).ok();
+    if (! placed || (! muted.isEmpty() && ! run("clips.set", makeArgs({ { "clips", muted } })).ok())) {
+        store.rollbackTransaction();
+        return;
+    }
+    store.commitTransaction();
+    post("Rendered to " + file.getFileName() + ". The original clips are muted");
+}
+
 // ---- Files ----------------------------------------------------------------------------------
 
 juce::String Session::displayName() const {
@@ -332,6 +428,7 @@ juce::String Session::displayName() const {
 }
 
 void Session::replaceProject(Project replacement, const juce::File& file) {
+    cancelClipRender();
     engine.stop();
     finishRecording();
     engine.seek(0);

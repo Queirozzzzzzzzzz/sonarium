@@ -34,6 +34,7 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 | VST3 instruments and effects | Done | Separate scan process, own window, state in undo and project, latency compensation |
 | Audio recording | Partial | Tested with synthetic input; not yet with a real microphone |
 | MIDI recording from a keyboard | Partial | Tested with simulated notes; no MIDI device was available |
+| Rendering clips to an audio clip | Done | With their instruments and effects, in the background; the originals are muted |
 | Swing | Done | Global |
 
 ## Files

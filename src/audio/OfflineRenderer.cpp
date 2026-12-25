@@ -23,8 +23,9 @@ OfflineRenderer::OfflineRenderer(const Project& p, const RenderOptions& o, Sampl
 
 juce::Result OfflineRenderer::run(const Sink& master, const std::vector<TrackSink>& tracks, const std::function<bool(float)>& progress) {
     const auto* pattern = project.findPattern(options.pattern);
-    const int end = options.songMode ? project.songLength() : pattern != nullptr ? pattern->lengthInTicks(project.beatsPerBar) : 0;
-    if (end <= 0)
+    const int start = options.songMode ? options.startTick : 0;
+    const int end = options.songMode ? (options.endTick > 0 ? options.endTick : project.songLength()) : pattern != nullptr ? pattern->lengthInTicks(project.beatsPerBar) : 0;
+    if (end <= start)
         return juce::Result::fail(options.songMode ? "The playlist is empty" : "There is no pattern to render");
 
     juce::AudioBuffer<float> block(2, maxBlockSize), rest(2, maxBlockSize);
@@ -55,12 +56,12 @@ juce::Result OfflineRenderer::run(const Sink& master, const std::vector<TrackSin
     const auto writeError = juce::Result::fail("Could not write the audio file. Is the disk full?");
 
     engine->playOnceUntil(end);
-    engine->seek(0);
+    engine->seek(start);
     engine->play();
     while (engine->position() < end) {
         if (! renderBlock())
             return writeError;
-        if (progress != nullptr && ! progress((float) std::min(1.0, engine->position() / end)))
+        if (progress != nullptr && ! progress((float) std::clamp((engine->position() - start) / (end - start), 0.0, 1.0)))
             return juce::Result::fail("Cancelled");
     }
     engine->stop();

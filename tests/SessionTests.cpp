@@ -1,6 +1,7 @@
 #include "TestSupport.h"
 
 #include "app/Session.h"
+#include "audio/OfflineRenderer.h"
 #include "modules/piano_roll/Scales.h"
 #include "project/FactoryContent.h"
 #include "project/Presets.h"
@@ -205,6 +206,58 @@ struct SessionTests : juce::UnitTest {
             auto restored = s.project();
             restored.nextId = before.nextId; // ids are never used twice
             expect(restored == before);
+        }
+
+        beginTest("Clips are rendered to an audio clip that sounds the same");
+        {
+            test::TemporaryFolder temp;
+            Session s;
+            s.audioEngine().prepare(48000.0);
+            s.newProject(true);
+            const auto insert = s.run("mixer.add", {}).id();
+            s.run("effect.add", makeArgs({ { "track", insert }, { "type", "saturator" } }));
+            s.run("effect.add", makeArgs({ { "track", s.project().master().id }, { "type", "limiter" }, { "params", makeArgs({ { "gain", 6 } }) } }));
+            const auto channel = s.addSampleChannel("factory:Drums/Kick Deep.wav");
+            s.run("channel.set", makeArgs({ { "channel", channel }, { "mixerTrack", insert } }));
+            s.run("step.set", makeArgs({ { "pattern", s.currentPattern() }, { "channel", channel }, { "step", 0 }, { "on", true } }));
+            s.run("step.set", makeArgs({ { "pattern", s.currentPattern() }, { "channel", channel }, { "step", 6 }, { "on", true } }));
+            const auto trackIds = [&](int i) { return s.project().tracks[(size_t) i].id; };
+            const auto clips = s.run("clips.add", makeArgs({ { "clips", juce::Array<juce::var> {
+                makeArgs({ { "kind", "pattern" }, { "source", s.currentPattern() }, { "track", trackIds(0) }, { "start", 3840 }, { "length", 3840 } }),
+                makeArgs({ { "kind", "pattern" }, { "source", s.currentPattern() }, { "track", trackIds(1) }, { "start", 0 }, { "length", 960 } }) } } }));
+            expect(clips.ok(), clips.error());
+            const auto first = (int) clips.output["ids"][0], other = (int) clips.output["ids"][1];
+            expect(s.save(temp.file("song.sonarium")).wasOk());
+            s.setSongMode(true);
+            const auto listen = [&] {
+                RenderOptions options;
+                options.sampleRate = 48000.0;
+                return OfflineRenderer(s.project(), options, s.samples()).renderToBuffer();
+            };
+            const auto before = listen();
+            const auto undoable = s.projectStore().undoLabel();
+            s.renderClips({ first });
+            expect(s.isRenderingClips());
+            for (int i = 0; i < 200 && s.isRenderingClips(); ++i)
+                test::runMessages(20);
+            expect(! s.isRenderingClips());
+            const auto* made = s.project().clips->size() == 3 ? &*std::find_if(s.project().clips->begin(), s.project().clips->end(), [](const Clip& c) { return c.kind == ClipKind::audio; }) : nullptr;
+            expect(made != nullptr && made->start == 3840 && made->length >= 3840 && made->track != trackIds(0));
+            expect(s.project().findClip(first)->mute && ! s.project().findClip(other)->mute);
+            expect(juce::File(s.project().samples.back().path).isAChildOf(temp.folder), "the file belongs to the project");
+            const auto after = listen();
+            float difference = 0.0f;
+            for (int i = 0; i < std::min(before.getNumSamples(), after.getNumSamples()); ++i)
+                difference = std::max(difference, std::abs(before.getSample(0, i) - after.getSample(0, i)));
+            expect(before.getMagnitude(0, before.getNumSamples()) > 0.1f && difference < 0.002f, "difference " + juce::String(difference));
+            s.undo();
+            expect(s.project().clips->size() == 2 && ! s.project().findClip(first)->mute, "one undo step");
+            expectEquals(s.projectStore().undoLabel(), undoable);
+            s.renderClips({});
+            expect(! s.isRenderingClips(), "nothing to render");
+            s.renderClips({ first });
+            s.newProject(true); // while it works
+            expect(! s.isRenderingClips() && s.project().clips->empty());
         }
 
         beginTest("Presets");

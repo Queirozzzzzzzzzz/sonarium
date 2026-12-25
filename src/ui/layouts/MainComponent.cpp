@@ -372,17 +372,8 @@ void MainComponent::automate(Id target, const juce::String& param) {
         store.rollbackTransaction();
         return;
     }
-    // The first track that is free where the clip goes
-    const auto& p = owner.project();
-    const int length = juce::jmax(p.songLength(), p.ticksPerBar() * 4);
-    Id track = 0;
-    for (const auto& t : p.tracks)
-        if (std::none_of(p.clips->begin(), p.clips->end(), [&](const Clip& c) { return c.track == t.id && c.start < length; })) {
-            track = t.id;
-            break;
-        }
-    if (track == 0)
-        track = owner.run("track.add", makeArgs({})).id();
+    const int length = juce::jmax(owner.project().songLength(), owner.project().ticksPerBar() * 4);
+    const auto track = owner.freeTrack(0, length);
     juce::Array<juce::var> clips { makeArgs({ { "kind", "automation" }, { "source", created.id() }, { "track", track }, { "start", 0 }, { "length", length } }) };
     owner.run("clips.add", makeArgs({ { "clips", clips } }));
     store.commitTransaction();

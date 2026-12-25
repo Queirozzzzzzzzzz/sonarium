@@ -8,6 +8,7 @@ struct RenderOptions {
     double sampleRate = 44100.0;
     bool songMode = true;
     Id pattern = 0;              // when not in song mode
+    int startTick = 0, endTick = 0; // song mode: the part to render; without an end, the whole song
     double maxTailSeconds = 8.0; // time for reverb and releases to fade out
 };
 

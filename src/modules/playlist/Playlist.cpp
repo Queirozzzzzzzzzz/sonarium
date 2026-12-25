@@ -1060,6 +1060,14 @@ void List::showClipMenu(const Clip& c, juce::Component& at) {
         if (! copies.empty())
             addClips(copies, {});
     });
+    if (c.kind != ClipKind::automation) {
+        std::vector<Id> ids { c.id };
+        if (selection.count(c.id) > 0)
+            for (const auto& s : selectedClips())
+                if (s.id != c.id)
+                    ids.push_back(s.id);
+        item(ids.size() > 1 ? "Render selection to an audio clip" : "Render to an audio clip", Icon::audioFile, [this, ids] { session.renderClips(ids); });
+    }
     menu.addSeparator();
     item("Delete", Icon::close, [this, c] { removeClips({ c.id }); });
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(at).withMousePosition());

@@ -131,6 +131,12 @@ void removeAutomationsOf(Project& p, const std::vector<Id>& targets) {
 }
 
 void removeAutomationsIf(Project& p, const std::function<bool(const Automation&)>& condition) {
+    std::erase_if(p.controllers, [&](const ControllerLink& link) {
+        Automation same;
+        same.target = link.target;
+        same.param = link.param;
+        return condition(same);
+    });
     std::vector<Id> removed;
     std::erase_if(p.automations, [&](const Automation& a) {
         if (! condition(a))

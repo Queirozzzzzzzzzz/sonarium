@@ -80,12 +80,33 @@ void AudioHost::audioDeviceIOCallbackWithContext(const float* const* input, int 
             juce::FloatVectorOperations::clear(output[c], numSamples);
 }
 
-void AudioHost::handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& message) {
-    if (! message.isNoteOnOrOff())
-        return;
+void AudioHost::receiveMidi(const juce::MidiMessage& message) {
     const juce::ScopedLock lock(midiLock);
-    engine.playMidiNote({ 0, message.getNoteNumber(), message.getFloatVelocity(), message.isNoteOn() });
-    midiActivity = true;
+    const auto play = [this](int key, float velocity, bool on) { engine.playMidiNote({ 0, key, velocity, on }); };
+    if (message.isNoteOnOrOff()) {
+        const int key = message.getNoteNumber();
+        const auto index = (size_t) key;
+        pressed[index] = message.isNoteOn();
+        midiActivity = true;
+        if (message.isNoteOff() && pedal) {
+            sustained[index] = true;
+            return;
+        }
+        if (sustained[index]) { // played again under the pedal
+            sustained[index] = false;
+            play(key, 0.0f, false);
+        }
+        play(key, message.getFloatVelocity(), message.isNoteOn());
+    } else if (message.isSustainPedalOn() || message.isSustainPedalOff()) {
+        pedal = message.isSustainPedalOn();
+        for (int key = 0; key < 128 && ! pedal; ++key)
+            if (sustained[(size_t) key] && ! pressed[(size_t) key])
+                play(key, 0.0f, false);
+        if (! pedal)
+            sustained.reset();
+    } else if (message.isController() && message.getControllerNumber() < 120) { // the rest are commands, not knobs
+        controllers.push({ message.getChannel(), message.getControllerNumber(), message.getControllerValue() });
+    }
 }
 
 } // namespace sonarium

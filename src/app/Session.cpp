@@ -56,6 +56,51 @@ CommandResult Session::setControl(Id target, const juce::String& param, float va
     return run("device.set", makeArgs({ { "device", target }, { "params", with(param, value) } }), mergeKey);
 }
 
+void Session::learnController(Id target, const juce::String& param) {
+    const std::pair wanted { target, param };
+    if (learning == wanted) {
+        learning.reset();
+        post("No MIDI controller was linked");
+        return;
+    }
+    AudioHost::Controller stale;
+    while (host.nextController(stale)) {}
+    learning = wanted;
+    post("Now move a knob or fader on your MIDI device to link it to " + project().describeTarget(target, param));
+}
+
+void Session::followControllers() {
+    std::map<std::pair<int, int>, int> moved; // only the last position counts
+    AudioHost::Controller event;
+    while (host.nextController(event))
+        moved[{ event.channel, event.number }] = event.value;
+    if (moved.empty())
+        return;
+    if (learning) {
+        const auto [target, param] = *std::exchange(learning, std::nullopt);
+        const auto [channel_, number] = moved.begin()->first;
+        if (run("controller.link", makeArgs({ { "channel", channel_ }, { "controller", number }, { "target", target }, { "param", param } })).ok())
+            post("Linked controller " + juce::String(number) + " to " + project().describeTarget(target, param));
+        return;
+    }
+    const auto now = juce::Time::getMillisecondCounter();
+    if (now - lastController > 1000)
+        controllerGesture = newGesture(); // a pause ends the undo step
+    lastController = now;
+    const auto links = project().controllers; // a copy, as each command replaces the project
+    for (const auto& link : links)
+        if (const auto found = moved.find({ link.channel, link.controller }); found != moved.end()) {
+            const float position = (float) found->second / 127.0f;
+            if (link.param.startsWith(pluginParamPrefix)) {
+                if (const auto plugin = pluginHost.find(link.target))
+                    if (const int index = plugin->parameterIndex(link.param.substring(pluginParamPrefix.length())); index >= 0)
+                        plugin->processor().getParameters()[index]->setValueNotifyingHost(position);
+            } else if (const auto* spec = project().findParam(link.target, link.param)) {
+                setControl(link.target, link.param, spec->denormalise(position), controllerGesture);
+            }
+        }
+}
+
 void Session::storePluginStates(bool immediately) {
     if (store.inTransaction())
         return;
@@ -378,6 +423,7 @@ void Session::timerCallback() {
     finishClipRender();
     engine.collectGarbage();
     collectRecordedNotes();
+    followControllers();
     if (juce::Time::getMillisecondCounter() - lastPluginCheck > 250) {
         lastPluginCheck = juce::Time::getMillisecondCounter();
         storePluginStates(false);
@@ -513,6 +559,7 @@ void Session::replaceProject(Project replacement, const juce::File& file) {
     pluginHost.unloadAll();
     engine.forgetProcessors(); // ids start again in every project
     store.reset(std::move(replacement));
+    learning.reset();
     playback.songMode = ! project().clips->empty();
     applyPlayback();
     notifySelection();

@@ -4,8 +4,8 @@
 
 namespace sonarium {
 
-/** A menu with the parameters of a hosted plugin; choosing one creates an automation clip.
-    The parameter that was moved last comes first. Empty when the plugin is not loaded. */
-juce::PopupMenu pluginParameterMenu(Shell&, Id device);
+/** Adds submenus to automate the parameters of a hosted plugin and to link them to a MIDI device. The
+    parameter that was moved last comes first. Adds nothing when the plugin is not loaded. */
+void addPluginParameterItems(juce::PopupMenu&, Shell&, const Device&);
 
 } // namespace sonarium

@@ -320,7 +320,7 @@ void MainComponent::timerCallback() {
             if (auto* client = dynamic_cast<juce::TooltipClient*>(c))
                 text = client->getTooltip();
     if (text.isEmpty())
-        text = owner.isRecording() ? "Recording..." : owner.isRecordArmed() ? "Ready to record: press Play" : owner.songMode() ? "Song mode" : "Pattern mode";
+        text = owner.isLearningController() ? "Move a knob on your MIDI device" : owner.isRecording() ? "Recording..." : owner.isRecordArmed() ? "Ready to record: press Play" : owner.songMode() ? "Song mode" : "Pattern mode";
     topBar.setHint(text);
 }
 

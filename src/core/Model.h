@@ -148,6 +148,14 @@ struct Automation {
     bool operator==(const Automation&) const = default;
 };
 
+/** A knob or fader of a MIDI device that moves a control of the project. */
+struct ControllerLink {
+    int channel = 1, controller = 0; // MIDI channel 1 to 16, controller number 0 to 127
+    Id target = 0;                   // as in automation
+    juce::String param;
+    bool operator==(const ControllerLink&) const = default;
+};
+
 struct Project {
     juce::String title, author;
     double bpm = 120.0;
@@ -164,6 +172,7 @@ struct Project {
     std::vector<Automation> automations;
     Cow<std::vector<Clip>> clips; // sorted by start
     std::vector<Marker> markers;  // sorted by tick
+    std::vector<ControllerLink> controllers;
 
     Id nextId = 1;
     Id newId() { return nextId++; }
@@ -189,6 +198,7 @@ struct Project {
     /** The parameter that automation of `target` and `param` controls, or nullptr. */
     const ParamSpec* findParam(Id target, const juce::String& param) const;
     float paramValue(Id target, const juce::String& param) const;
+    const ControllerLink* findController(Id target, const juce::String& param) const;
     juce::String describeTarget(Id target, const juce::String& param) const;
 
     bool operator==(const Project&) const = default;

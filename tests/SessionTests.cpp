@@ -1,6 +1,7 @@
 #include "TestSupport.h"
 
 #include "app/Session.h"
+#include "project/ProjectSerializer.h"
 #include "audio/OfflineRenderer.h"
 #include "audio/Slices.h"
 #include "modules/piano_roll/Scales.h"
@@ -253,6 +254,66 @@ struct SessionTests : juce::UnitTest {
             expect(engine.channelState(channel)->meter.take() == 0.0f, "silent although the curve says 0.9, " + juce::String(peak));
             s.stop();
             expectEquals((int) s.project().automations.size(), 4);
+        }
+
+        beginTest("A knob of a MIDI device moves what it is linked to");
+        {
+            Session s;
+            const auto channel = s.project().channels.front().id;
+            const auto device = s.project().channels.back().instrument.id; // the synth
+            const auto turn = [&](int number, int value) {
+                s.audio().receiveMidi(juce::MidiMessage::controllerEvent(3, number, value));
+                test::runMessages(100);
+            };
+            turn(21, 100);
+            expect(s.project().controllers.empty(), "nothing is linked by itself");
+            s.learnController(channel, "volume");
+            turn(21, 5);
+            expect(! s.isLearningController() && s.project().controllers.size() == 1);
+            s.learnController(device, "cutoff");
+            turn(21, 5);
+            const float before = s.project().findChannel(channel)->volume;
+            for (int value : { 10, 60, 127 })
+                turn(21, value);
+            expectWithinAbsoluteError(s.project().findChannel(channel)->volume, volumeSpec().max, 0.001f);
+            expectWithinAbsoluteError(s.project().findDevice(device)->params[synth::cutoff], 20000.0f, 1.0f);
+            turn(22, 0);
+            expectWithinAbsoluteError(s.project().findChannel(channel)->volume, volumeSpec().max, 0.001f);
+            s.undo();
+            expectEquals(s.project().findChannel(channel)->volume, before, "one movement is one step");
+            const auto json = ProjectSerializer::toJson(s.project());
+            Project read;
+            expect(ProjectSerializer::fromJson(json, read).wasOk() && read == s.project() && read.controllers.size() == 2);
+            s.run("controller.unlink", makeArgs({ { "target", channel }, { "param", "volume" } }));
+            s.run("channel.remove", makeArgs({ { "channel", s.project().channels.back().id } }));
+            expect(s.project().controllers.empty(), "links go with what they control");
+            s.learnController(channel, "pan");
+            s.learnController(channel, "pan");
+            expect(! s.isLearningController(), "asking twice gives up");
+        }
+
+        beginTest("The sustain pedal holds notes");
+        {
+            Session s;
+            auto& engine = s.audioEngine();
+            engine.prepare(48000.0);
+            s.selectChannel(s.project().channels.back().id);
+            const auto level = [&] {
+                process(engine, 100); // longer than the release
+                s.audioEngine().channelState(s.currentChannel())->meter.take();
+                process(engine, 4);
+                return s.audioEngine().channelState(s.currentChannel())->meter.take();
+            };
+            const auto send = [&](const juce::MidiMessage& m) { s.audio().receiveMidi(m); };
+            send(juce::MidiMessage::noteOn(1, 60, 0.8f));
+            send(juce::MidiMessage::controllerEvent(1, 64, 127));
+            send(juce::MidiMessage::noteOff(1, 60));
+            expect(level() > 0.01f, "held by the pedal");
+            send(juce::MidiMessage::noteOn(1, 64, 0.8f));
+            send(juce::MidiMessage::controllerEvent(1, 64, 0));
+            expect(level() > 0.01f, "the key is still down");
+            send(juce::MidiMessage::noteOff(1, 64));
+            expect(level() == 0.0f, "silent");
         }
 
         beginTest("Preferences survive a restart");

@@ -290,6 +290,12 @@ void repair(Project& p) {
         if (p.findMixerTrack(t.mixerTrack) == nullptr)
             t.mixerTrack = master;
     std::erase_if(p.automations, [&](const Automation& a) { return a.points->empty() || p.findParam(a.target, a.param) == nullptr; });
+    std::vector<ControllerLink> links;
+    for (auto& link : p.controllers)
+        if (p.findParam(link.target, link.param) != nullptr
+            && std::none_of(links.begin(), links.end(), [&](const ControllerLink& x) { return x.target == link.target && x.param == link.param; }))
+            links.push_back(std::move(link));
+    p.controllers = std::move(links);
     std::erase_if(p.clips.edit(), [&](const Clip& c) {
         return p.findTrack(c.track) == nullptr
             || (c.kind == ClipKind::pattern && p.findPattern(c.source) == nullptr)
@@ -318,7 +324,7 @@ var toVar(const Project& p) {
                               return makeArgs({ { "tick", x.tick }, { "value", x.value }, { "curve", x.curve } });
                           }) } });
     });
-    return makeArgs({
+    const auto document = makeArgs({
         { "format", "sonarium-project" }, { "version", currentVersion }, { "app", SONARIUM_VERSION },
         { "title", p.title }, { "author", p.author }, { "bpm", p.bpm }, { "beatsPerBar", p.beatsPerBar }, { "ticksPerBeat", ticksPerBeat },
         { "swing", p.swing }, { "loop", makeArgs({ { "enabled", p.loopEnabled }, { "start", p.loopStart }, { "end", p.loopEnd } }) },
@@ -331,6 +337,11 @@ var toVar(const Project& p) {
         }) },
         { "automations", automations }, { "clips", listOf(*p.clips, clipToVar) },
         { "markers", listOf(p.markers, [](const Marker& m) { return makeArgs({ { "id", m.id }, { "tick", m.tick }, { "name", m.name } }); }) } });
+    if (! p.controllers.empty())
+        document.getDynamicObject()->setProperty("controllers", listOf(p.controllers, [](const ControllerLink& c) {
+            return makeArgs({ { "channel", c.channel }, { "controller", c.controller }, { "target", c.target }, { "param", c.param } });
+        }));
+    return document;
 }
 
 juce::Result fromVar(const var& source, Project& result) {
@@ -397,6 +408,9 @@ juce::Result fromVar(const var& source, Project& result) {
     readList(a["automations"], p.automations, automationFromVar);
     readList(a["clips"], p.clips.edit(), clipFromVar);
     readList(a["markers"], p.markers, [](const Args& x) { return Marker { x.id("id"), tickFrom(x, "tick"), x.text("name") }; });
+    readList(a["controllers"], p.controllers, [](const Args& x) {
+        return ControllerLink { juce::jlimit(1, 16, x.integer("channel", 1)), juce::jlimit(0, 127, x.integer("controller")), x.id("target"), x.text("param") };
+    });
     repair(p);
     result = std::move(p);
     return juce::Result::ok();

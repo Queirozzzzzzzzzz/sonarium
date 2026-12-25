@@ -111,6 +111,13 @@ float Project::paramValue(Id target, const juce::String& param) const {
     return 0.0f;
 }
 
+const ControllerLink* Project::findController(Id target, const juce::String& param) const {
+    for (const auto& c : controllers)
+        if (c.target == target && c.param == param)
+            return &c;
+    return nullptr;
+}
+
 juce::String Project::describeTarget(Id target, const juce::String& param) const {
     const auto* spec = findParam(target, param);
     const auto name = spec != nullptr ? spec->name : param;

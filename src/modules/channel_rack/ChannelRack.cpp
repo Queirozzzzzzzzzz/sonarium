@@ -411,8 +411,8 @@ ChannelRow::ChannelRow(Rack& r, Id channelId) : id(channelId), steps(r, channelI
         const auto& mixer = rack.current().project().mixer;
         set("mixerTrack", mixer[(size_t) juce::jlimit(0, (int) mixer.size() - 1, juce::roundToInt(v))].id, key);
     };
-    pan.onMenu = [this](juce::PopupMenu& m) { m.addSeparator(); m.addItem("Create automation clip", [this] { rack.mainShell().automate(id, "pan"); }); };
-    volume.onMenu = [this](juce::PopupMenu& m) { m.addSeparator(); m.addItem("Create automation clip", [this] { rack.mainShell().automate(id, "volume"); }); };
+    pan.onMenu = [this](juce::PopupMenu& m) { rack.mainShell().addControlItems(m, id, "pan"); };
+    volume.onMenu = [this](juce::PopupMenu& m) { rack.mainShell().addControlItems(m, id, "volume"); };
     for (auto* c : std::initializer_list<juce::Component*> { &light, &pan, &volume, &route, &name, &meter, &steps })
         addAndMakeVisible(*c);
 }
@@ -514,9 +514,7 @@ void ChannelRow::showMenu() {
     };
     item("Open " + c->instrument.displayName(), Icon::synth, [this, device = c->instrument.id] { rack.mainShell().editDevice(device); });
     item("Piano roll", Icon::pianoRoll, [this] { rack.mainShell().showPanel(PanelType::pianoRoll); });
-    if (c->instrument.isPlugin())
-        if (auto parameters = pluginParameterMenu(rack.mainShell(), c->instrument.id); parameters.getNumItems() > 0)
-            menu.addSubMenu("Automate", parameters);
+    addPluginParameterItems(menu, rack.mainShell(), c->instrument);
     menu.addSeparator();
     item("Rename...", Icon::pencil, [this, current = c->name] { askForText(name, "Channel name", current, [this](const juce::String& n) { if (n.trim().isNotEmpty()) set("name", n.trim()); }); });
     menu.addSubMenu("Colour", colourMenu(c->colour, [this](juce::uint32 colour) { set("colour", colourToText(colour)); }));

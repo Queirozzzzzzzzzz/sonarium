@@ -26,6 +26,8 @@ public:
     virtual void setHint(const juce::String&) = 0;
     /** Creates an automation clip for a parameter and shows it. */
     virtual void automate(Id target, const juce::String& param) = 0;
+    /** Adds what every control that can be automated offers: automation and linking to a MIDI device. */
+    void addControlItems(juce::PopupMenu&, Id target, const juce::String& param);
     /** Opens a project after offering to save the current one. An empty file opens the demo song. */
     virtual void openProjectFile(const juce::File&) = 0;
     /** Lists the hosted plugins of one kind, to add to a menu. Empty when none were scanned. */

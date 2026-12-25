@@ -33,6 +33,8 @@ UTF-8 JSON, written by `src/project/ProjectSerializer.cpp`. `SonariumCli inspect
 - Automation of a hosted plugin has `param` "plugin:" + the id the plugin gives the parameter.
 - Automation of a send has the mixer track as target and `param` "send:" + the id of the track it goes to.
 - Hosted plugins have `type` "plugin" with `pluginId`, `pluginName` and `pluginState` (text).
+- `controllers` (only when there are any): `{ "channel": 1, "controller": 21, "target": 11, "param": "cutoff" }`, a knob of a MIDI
+  device that moves a parameter, named as in automation.
 - Sample paths: `factory:` + name, relative to the project file, or absolute.
 
 Readers fill in missing values, clamp numbers and drop dangling references, so a slightly wrong file still

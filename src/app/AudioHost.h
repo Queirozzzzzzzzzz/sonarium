@@ -5,6 +5,8 @@
 
 #include <juce_audio_devices/juce_audio_devices.h>
 
+#include <bitset>
+
 namespace sonarium {
 
 /** Connects the engine to audio and MIDI devices. */
@@ -29,17 +31,25 @@ public:
 
     /** Any MIDI note arrived since the last call. */
     bool takeMidiActivity() { return midiActivity.exchange(false); }
+    /** A knob, fader or pedal that moved. The sustain pedal is not among them: it holds the notes. */
+    struct Controller { int channel = 1, number = 0, value = 0; };
+    bool nextController(Controller& c) { return controllers.pop(c); }
+    /** As if a MIDI device had sent it. */
+    void receiveMidi(const juce::MidiMessage&);
 
 private:
     void audioDeviceIOCallbackWithContext(const float* const*, int, float* const*, int, int, const juce::AudioIODeviceCallbackContext&) override;
     void audioDeviceAboutToStart(juce::AudioIODevice*) override;
     void audioDeviceStopped() override;
-    void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage&) override;
+    void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& m) override { receiveMidi(m); }
 
     Engine& engine;
     Recorder& recorder;
     juce::AudioDeviceManager manager;
     juce::CriticalSection midiLock; // several MIDI devices may call at once; the engine queue takes one writer
+    RealtimeQueue<Controller, 1024> controllers;
+    std::bitset<128> pressed, sustained; // keys; sustained ones were released while the pedal was down
+    bool pedal = false;
     std::atomic<bool> ready { false }, running { false }, silent { false }, midiActivity { false };
     std::atomic<int> inputs { 0 };
     JUCE_DECLARE_WEAK_REFERENCEABLE(AudioHost)

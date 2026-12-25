@@ -503,10 +503,7 @@ private:
             auto knob = std::make_unique<ValueControl>(ValueControl::Style::knob, spec);
             auto* raw = knob.get();
             raw->onChange = [this, name = spec.id](float v, const juce::String& key) { setParam(name, v, key); };
-            raw->onMenu = [this, name = spec.id](juce::PopupMenu& m) {
-                m.addSeparator();
-                m.addItem("Create automation clip", [this, name] { shell.automate(id, name); });
-            };
+            raw->onMenu = [this, name = spec.id](juce::PopupMenu& m) { shell.addControlItems(m, id, name); };
             control.update = [raw](float v) { raw->setValue(v); };
             control.component = std::move(knob);
         }

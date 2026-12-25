@@ -159,6 +159,25 @@ void registerProjectCommands(CommandRegistry& r) {
             std::erase_if(p.clips.edit(), [&](const Clip& c) { return c.kind == ClipKind::automation && c.source == id; });
             return juce::Result::ok();
         } });
+
+    r.add({ "controller.link", "Link MIDI controller", "Lets a knob or fader of a MIDI device move a parameter. One controller may move several; a parameter follows one controller.", {
+        integerParam("channel", "MIDI channel.", 1, 16).asRequired(), integerParam("controller", "Controller number.", 0, 127).asRequired(),
+        idParam("target", "Channel, mixer track or device id; 0 for the project.").asRequired(), stringParam("param", "As for automation.add.").asRequired() },
+        [](Project& p, const Args& a, juce::var&) {
+            const ControllerLink link { a.integer("channel"), a.integer("controller"), a.id("target"), a.text("param") };
+            if (p.findParam(link.target, link.param) == nullptr)
+                return juce::Result::fail("Id " + juce::String(link.target) + " has no parameter '" + link.param + "'");
+            std::erase_if(p.controllers, [&](const ControllerLink& x) { return x.target == link.target && x.param == link.param; });
+            p.controllers.push_back(link);
+            return juce::Result::ok();
+        } });
+
+    r.add({ "controller.unlink", "Unlink MIDI controller", "Frees a parameter from its MIDI controller.", {
+        idParam("target", "Channel, mixer track or device id; 0 for the project.").asRequired(), stringParam("param", "As for automation.add.").asRequired() },
+        [](Project& p, const Args& a, juce::var&) {
+            return std::erase_if(p.controllers, [&](const ControllerLink& x) { return x.target == a.id("target") && x.param == a.text("param"); }) > 0
+                ? juce::Result::ok() : juce::Result::fail("No MIDI controller is linked to this parameter");
+        } });
 }
 
 } // namespace sonarium

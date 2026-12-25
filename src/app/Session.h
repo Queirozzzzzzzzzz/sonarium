@@ -47,6 +47,9 @@ public:
     juce::String newGesture() { return "gesture" + juce::String(++gestureCounter); }
     /** Sets anything that can be automated, by the names that automation uses. Plugin parameters are not included. */
     CommandResult setControl(Id target, const juce::String& param, float value, const juce::String& mergeKey = {});
+    /** Links the next knob that moves on a MIDI device to a control. Asking again for the same one gives up. */
+    void learnController(Id target, const juce::String& param);
+    bool isLearningController() const { return learning.has_value(); }
     /** Takes over what was changed in plugin windows. Happens by itself a few times a second. */
     void storePluginStates(bool immediately = true);
     void undo(int steps = 1);
@@ -127,6 +130,7 @@ private:
     void startRecording();
     void finishRecording();
     void finishControls();
+    void followControllers();
     void collectRecordedNotes();
     void storeRecordedNote(RecordedNote started, double endTick);
     void notifySelection() { listeners.call([](Listener& l) { l.selectionChanged(); }); }
@@ -158,7 +162,9 @@ private:
 
     juce::int64 autosavedRevision = 0;
     juce::uint32 lastAutosave = 0, lastPluginCheck = 0, lastPluginChange = 0;
-    juce::String pluginGesture;
+    juce::String pluginGesture, controllerGesture;
+    std::optional<std::pair<Id, juce::String>> learning;
+    juce::uint32 lastController = 0;
     int pluginLatency = 0;
     juce::ListenerList<Listener> listeners;
 };

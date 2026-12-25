@@ -71,7 +71,7 @@ Id addSample(Project&, const juce::String& path); // returns the existing sample
 Device makeDevice(Project&, const juce::String& type);
 juce::Result applyParams(Device&, const juce::var& params);
 Device* findDevice(Project&, Id);
-void removeAutomationsOf(Project&, const std::vector<Id>& targets); // with their clips
+void removeAutomationsOf(Project&, const std::vector<Id>& targets); // with their clips and MIDI controllers
 void removeAutomationsIf(Project&, const std::function<bool(const Automation&)>&);
 /** Whether sound from `output` would come back to it if `track` fed it, through outputs or sends. */
 bool createsFeedback(const Project&, Id track, Id output);

@@ -223,8 +223,8 @@ Strip::Strip(Desk& d, Id trackId) : id(trackId), desk(d) {
     fader.setTooltip("Volume");
     pan.onChange = [this](float v, const juce::String& key) { set("pan", v, key); };
     fader.onChange = [this](float v, const juce::String& key) { set("volume", v, key); };
-    pan.onMenu = [this](juce::PopupMenu& m) { m.addSeparator(); m.addItem("Create automation clip", [this] { desk.mainShell().automate(id, "pan"); }); };
-    fader.onMenu = [this](juce::PopupMenu& m) { m.addSeparator(); m.addItem("Create automation clip", [this] { desk.mainShell().automate(id, "volume"); }); };
+    pan.onMenu = [this](juce::PopupMenu& m) { desk.mainShell().addControlItems(m, id, "pan"); };
+    fader.onMenu = [this](juce::PopupMenu& m) { desk.mainShell().addControlItems(m, id, "volume"); };
     for (auto* c : std::initializer_list<juce::Component*> { &light, &pan, &meter, &fader })
         addAndMakeVisible(*c);
 }
@@ -390,8 +390,7 @@ void EffectRack::refresh() {
             amount->setTooltip("How much of this track goes there. Right click to remove");
             amount->onChange = [this, source, target = s.target](float v, const juce::String& key) { desk.current().run("mixer.send", makeArgs({ { "track", source }, { "target", target }, { "amount", v } }), key); };
             amount->onMenu = [this, source, target = s.target](juce::PopupMenu& m) {
-                m.addSeparator();
-                m.addItem("Create automation clip", [this, source, target] { desk.mainShell().automate(source, sendParam(target)); });
+                desk.mainShell().addControlItems(m, source, sendParam(target));
                 m.addItem("Remove send", [this, source, target] { desk.current().run("mixer.send", makeArgs({ { "track", source }, { "target", target }, { "remove", true } })); });
             };
             addAndMakeVisible(*amount);
@@ -509,9 +508,7 @@ void EffectRack::mouseDown(const juce::MouseEvent& e) {
     menu.addSectionHeader(effect.displayName());
     menu.addItem("Edit", [this, effect] { desk.mainShell().editDevice(effect.id); });
     menu.addItem(effect.enabled ? "Bypass" : "Turn on", toggle);
-    if (effect.isPlugin())
-        if (auto parameters = pluginParameterMenu(desk.mainShell(), effect.id); parameters.getNumItems() > 0)
-            menu.addSubMenu("Automate", parameters);
+    addPluginParameterItems(menu, desk.mainShell(), effect);
     menu.addSubMenu("Insert before", desk.effectMenu(m->id, i), (int) m->effects.size() < maxEffects);
     menu.addItem("Move up", i > 0, false, [&s, effect, i] { s.run("effect.move", makeArgs({ { "device", effect.id }, { "index", i - 1 } })); });
     menu.addItem("Move down", i + 1 < (int) m->effects.size(), false, [&s, effect, i] { s.run("effect.move", makeArgs({ { "device", effect.id }, { "index", i + 1 } })); });

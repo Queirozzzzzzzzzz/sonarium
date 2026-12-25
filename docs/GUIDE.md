@@ -35,6 +35,11 @@
 - **Audio** goes into the playlist. Choose the input in Options > Settings > Audio and MIDI first.
 - **Knob movements** while the song plays become automation clips.
 
+## MIDI devices
+
+- Notes play the selected channel. The sustain pedal holds them.
+- Right click a knob, choose "Link to a MIDI controller" and move a knob on your device. From then on it moves the one on the screen.
+
 ## Sounds and plugins
 
 - **Slicer:** right click a sampler channel that holds a drum loop and choose "Slice this loop".

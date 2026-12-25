@@ -161,8 +161,9 @@ TopBar::TopBar(Shell& s, juce::MenuBarModel& model) : Panel(s), menu(&model) {
     tempo.onMenu = [this](juce::PopupMenu& m) {
         m.addSeparator();
         m.addItem("Tap tempo...", [this] { showTapTempo(tempo, [this](double bpm) { session.run("project.set", makeArgs({ { "bpm", bpm } }), "tapTempo"); }); });
-        m.addItem("Create automation clip", [this] { shell.automate(0, "bpm"); });
+        shell.addControlItems(m, 0, "bpm");
     };
+    master.onMenu = [this](juce::PopupMenu& m) { shell.addControlItems(m, session.project().master().id, "volume"); };
     master.setTooltip("Master volume");
     master.onChange = [this](float v, const juce::String& key) { session.run("mixer.set", makeArgs({ { "track", session.project().master().id }, { "volume", v } }), key); };
     load.setFont(Theme::font(10.0f));

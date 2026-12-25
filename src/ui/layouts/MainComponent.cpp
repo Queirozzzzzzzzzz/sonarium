@@ -861,7 +861,23 @@ bool MainComponent::perform(const InvocationInfo& info) {
 
 // ---- Typing keyboard ----
 
+/** Commands that go on while their key is held. */
+static bool repeats(int command) {
+    switch (command) {
+        case app::undo:
+        case app::redo:
+        case app::nextPattern:
+        case app::previousPattern:
+        case app::nextMarker:
+        case app::previousMarker: return true;
+        default: return false;
+    }
+}
+
 bool MainComponent::keyPressed(const juce::KeyPress& key, juce::Component*) {
+    const bool held = key == std::exchange(heldKey, key);
+    if (const int command = held ? manager.getKeyMappings()->findCommandForKeyPress(key) : 0; command != 0 && ! repeats(command))
+        return true;
     if (! owner.preferences().values().getBoolValue("typingKeyboard", false) || key.getModifiers().isAnyModifierKeyDown())
         return false;
     // Two rows as on a tracker or FL Studio: Z = C5, Q = C6
@@ -879,7 +895,9 @@ bool MainComponent::keyPressed(const juce::KeyPress& key, juce::Component*) {
     return true;
 }
 
-bool MainComponent::keyStateChanged(bool, juce::Component*) {
+bool MainComponent::keyStateChanged(bool isKeyDown, juce::Component* source) {
+    if (! isKeyDown && (source != nullptr || ! juce::KeyPress::isKeyCurrentlyDown(heldKey.getKeyCode())))
+        heldKey = {};
     for (auto it = typedKeys.begin(); it != typedKeys.end();) {
         if (! juce::KeyPress::isKeyCurrentlyDown(it->first) || ! juce::Process::isForegroundProcess()) {
             owner.playNote(it->second.channel, it->second.note, 0.0f, false);

@@ -396,6 +396,31 @@ struct UiTests : juce::UnitTest {
             }
         }
 
+        beginTest("A held shortcut acts once, except where repeating helps");
+        {
+            App app;
+            auto& keys = app.main().keys();
+            auto& shortcuts = *app.main().commands().getKeyMappings();
+            const auto press = [&](const juce::KeyPress& key) { return keys.keyPressed(key, &app.main()) || shortcuts.keyPressed(key, &app.main()); }; // in the order of the window
+            const auto release = [&] { keys.keyStateChanged(false, &app.main()); };
+            const auto isOpen = [&] { return app.main().windowFor(PanelType::mixer)->isVisible(); };
+            app.main().setPanelVisible(PanelType::mixer, false);
+            const juce::KeyPress f9(juce::KeyPress::F9Key), control_z('z', juce::ModifierKeys::ctrlModifier, 0);
+            for (int i = 0; i < 6; ++i)
+                expect(press(f9));
+            expect(isOpen());
+            release();
+            press(f9);
+            expect(! isOpen(), "pressed again");
+            release();
+            const auto channel = app.project().channels.front().id;
+            for (float volume : { 0.1f, 0.2f, 0.3f })
+                app.session->setControl(channel, "volume", volume, app.session->newGesture());
+            for (int i = 0; i < 2; ++i)
+                press(control_z);
+            expectEquals(app.project().findChannel(channel)->volume, 0.1f, "undo goes on while held");
+        }
+
         beginTest("Every theme and panel draws at the smallest window size");
         for (int variant = 0; variant < 4; ++variant) {
             App app;

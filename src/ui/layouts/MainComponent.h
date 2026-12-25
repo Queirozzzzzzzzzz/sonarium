@@ -37,6 +37,9 @@ public:
     void setPanelVisible(PanelType, bool);
     void perform(int commandId) { manager.invokeDirectly(commandId, false); }
 
+    /** What sees keys before the shortcuts do. */
+    juce::KeyListener& keys() { return *this; }
+
     /** Animates once, for tests and screenshots without a display. */
     void runFrame() { lastFrame = 0; onFrame(); }
 
@@ -121,6 +124,7 @@ private:
     bool browserVisible = true, layoutReady = false;
     struct TypedKey { Id channel; int note; };
     std::map<int, TypedKey> typedKeys; // by key code
+    juce::KeyPress heldKey; // Windows repeats a key that is held; most commands should happen once
 };
 
 } // namespace sonarium

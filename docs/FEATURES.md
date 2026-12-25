@@ -35,6 +35,7 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 | Audio recording | Partial | Tested with synthetic input; not yet with a real microphone |
 | MIDI recording from a keyboard | Partial | Tested with simulated notes; no MIDI device was available |
 | Rendering clips to an audio clip | Done | With their instruments and effects, in the background; the originals are muted |
+| Factory sounds | Done | 44, all synthesized for Sonarium by `scripts/make_factory_samples.py` |
 | Swing | Done | Global |
 
 ## Files

@@ -189,6 +189,158 @@ def pluck():
     return out
 
 
+def conga(hz):
+    phase, rng, f, out = 0.0, random.Random(13), Filter(1800, 1.0), []
+    for t in seconds(0.5):
+        phase += hz * (1 + 0.12 * decay(t, 0.012)) / RATE
+        out.append(math.sin(TAU * phase) * decay(t, 0.1) + 0.4 * math.sin(TAU * phase * 1.59) * decay(t, 0.035) + 0.5 * f(noise(rng)).band * decay(t, 0.006))
+    return out
+
+
+def clave():
+    return [(math.sin(TAU * 2480 * t) + 0.25 * math.sin(TAU * 4960 * t)) * decay(t, 0.022) for t in seconds(0.18)]
+
+
+def snap():
+    rng, f, out = random.Random(14), Filter(2300, 3.0), []
+    for t in seconds(0.25):
+        burst = decay(t, 0.003) + (1.2 * decay(t - 0.012, 0.02) if t >= 0.012 else 0.0)
+        out.append(f(noise(rng)).band * burst)
+    return out
+
+
+def tambourine():
+    rng, f, out = random.Random(15), Filter(8200, 2.0), []
+    jingles = [rng.uniform(5200, 11000) for _ in range(9)]
+    for t in seconds(0.45):
+        ring = sum(math.sin(TAU * hz * t + n) for n, hz in enumerate(jingles)) / 9
+        shake = min(1.0, t / 0.004) * (decay(t, 0.03) + 0.35 * decay(t, 0.11))
+        out.append((ring + 0.9 * f(noise(rng)).band) * shake)
+    return out
+
+
+def zap():
+    phase, out = 0.0, []
+    for t in seconds(0.35):
+        phase += (90 + 3400 * decay(t, 0.028)) / RATE
+        out.append(math.sin(TAU * phase) * decay(t, 0.07))
+    return out
+
+
+def rain():
+    rng, body, hiss, out = random.Random(16), Filter(900, 0.6), Filter(5200, 0.7), []
+    length, drops = 6.0, [0.0] * int(6.0 * RATE)
+    for _ in range(520):
+        at, hz, gain = rng.randrange(len(drops) - 900), rng.uniform(1800, 6500), rng.uniform(0.05, 0.5) ** 2
+        for i in range(900):
+            drops[at + i] += gain * math.sin(TAU * hz * i / RATE) * decay(i / RATE, 0.0035)
+    for i, t in enumerate(seconds(length)):
+        edge = min(1.0, t / 0.8, (length - t) / 0.8)
+        x = noise(rng)
+        out.append(edge * (0.10 * body(x).low + 0.05 * hiss(x).band + drops[i]))
+    return out
+
+
+def birds():
+    rng = random.Random(17)
+    out = [0.0] * int(4.0 * RATE)
+    at = 0.1
+    while at < 3.4:
+        base, up, notes = rng.uniform(2600, 4600), rng.uniform(-0.25, 0.45), rng.randint(2, 6)
+        gain = rng.uniform(0.3, 1.0)
+        for _ in range(notes):
+            length, phase = rng.uniform(0.04, 0.09), 0.0
+            for i in range(int(length * RATE)):
+                part = i / (length * RATE)
+                phase += base * (1 + up * part + 0.04 * math.sin(TAU * 38 * i / RATE)) / RATE
+                n = int(at * RATE) + i
+                if n < len(out):
+                    out[n] += gain * math.sin(TAU * phase) * math.sin(math.pi * part) ** 2
+            at += length + rng.uniform(0.02, 0.06)
+        at += rng.uniform(0.15, 0.5)
+    return out
+
+
+def sweep(length, start_hz, end_hz, rising, tone):
+    """Filtered noise that rises towards its end, or falls away from its start."""
+    rng, f, phase, out = random.Random(18), Filter(start_hz, 2.2), 0.0, []
+    for i, t in enumerate(seconds(length)):
+        part = t / length
+        hz = start_hz * (end_hz / start_hz) ** part
+        if i % 32 == 0:
+            f.tune(hz, 2.2)
+        phase += hz * 0.25 / RATE
+        level = part ** 2 if rising else (1 - part) ** 2
+        out.append(level * (f(noise(rng)).band + tone * math.sin(TAU * phase)))
+    return out
+
+
+def whoosh():
+    rng, f, out = random.Random(19), Filter(400, 1.6), []
+    for i, t in enumerate(seconds(1.1)):
+        swell = math.sin(math.pi * min(1.0, t / 1.1)) ** 3
+        if i % 32 == 0:
+            f.tune(300 + 4200 * swell, 1.6)
+        out.append(f(noise(rng)).band * swell)
+    return out
+
+
+def impact():
+    rng, f, phase, out = random.Random(20), Filter(2600, 0.7), 0.0, []
+    for i, t in enumerate(seconds(3.0)):
+        phase += (34 + 90 * decay(t, 0.05)) / RATE
+        if i % 32 == 0:
+            f.tune(120 + 5000 * decay(t, 0.25), 0.7)
+        out.append(math.tanh(2.0 * math.sin(TAU * phase) * decay(t, 0.55) + 1.1 * f(noise(rng)).low * decay(t, 0.45)))
+    return out
+
+
+def flute():
+    rng, f, phase, out = random.Random(21), Filter(MIDDLE_C * 2, 3.0), 0.0, []
+    for t in seconds(2.6):
+        vibrato = 0.004 * math.sin(TAU * 5.1 * t) * min(1.0, max(0.0, t - 0.35) / 0.5)
+        phase += MIDDLE_C * (1 + vibrato) / RATE
+        level = min(1.0, t / 0.09) * min(1.0, (2.6 - t) / 0.35)
+        breath = f(noise(rng)).band * (0.16 + 0.5 * decay(t, 0.05))
+        out.append(level * (math.sin(TAU * phase) + 0.28 * math.sin(2 * TAU * phase) + 0.09 * math.sin(3 * TAU * phase) + breath))
+    return out
+
+
+def choir():
+    """A voice-like pad: harmonics weighted by the resonances of an open "ah"."""
+    rng = random.Random(22)
+    formants = ((730, 90, 1.0), (1090, 110, 0.6), (2440, 160, 0.25), (3400, 220, 0.12))
+    voices = [(rng.uniform(-0.004, 0.004), rng.uniform(4.6, 5.8), rng.random()) for _ in range(4)]
+    length, out = 3.6, [0.0] * int(3.6 * RATE)
+    for detune, wobble, start in voices:
+        for h in range(1, 15):
+            hz = MIDDLE_C * h * (1 + detune)
+            weight = sum(level / (1 + ((hz - centre) / width) ** 2) for centre, width, level in formants) + 0.05 / h
+            phase = start * h
+            for i in range(len(out)):
+                phase += hz * (1 + 0.0035 * math.sin(TAU * (wobble * i / RATE + start))) / RATE
+                out[i] += weight * math.sin(TAU * phase)
+    return [x * min(1.0, i / RATE / 0.35) * min(1.0, (length - i / RATE) / 0.9) for i, x in enumerate(out)]
+
+
+def beat(bpm, bars, rows, swing=0.0):
+    """A loop from the drum sounds above. rows: (sound, level, steps as text)."""
+    step = 60 / bpm / 4
+    out = [0.0] * round(bars * 16 * step * RATE)
+    for name, level, steps in rows:
+        generate, arguments = SOUNDS[name]
+        hit = generate(*arguments)
+        scale = level / max(abs(x) for x in hit)
+        for n, mark in enumerate((steps * (bars * 16 // len(steps)))[:bars * 16]):
+            if mark == ".":
+                continue
+            at = round((n + (swing if n % 2 else 0.0)) * step * RATE)
+            gain = scale * (0.45 if mark == "o" else 1.0)
+            for i, x in enumerate(hit):
+                out[(at + i) % len(out)] += gain * x  # tails run over into the start, so that it loops
+    return [math.tanh(x) for x in out]
+
+
 SOUNDS = {
     "Drums/Kick Deep": (kick, (150, 45, 0.045, 0.9, 0.25)),
     "Drums/Kick Punch": (kick, (260, 55, 0.022, 0.45, 0.45)),
@@ -204,6 +356,22 @@ SOUNDS = {
     "Drums/Tom High": (tom, (150,)),
     "Drums/Crash": (metal, (290, 0.65, 2.6, 4200, 0.9, 11)),
     "Drums/Ride": (metal, (410, 0.5, 1.8, 5200, 0.15, 12)),
+    "Drums/Kick Long": (kick, (170, 47, 0.06, 1.7, 0.08)),
+    "Drums/Kick Soft": (kick, (120, 52, 0.03, 0.4, 0.05)),
+    "Drums/Snare Electro": (snare, (225, 1.1, 0.8, 0.4, 2600)),
+    "Drums/Snap": (snap, ()),
+    "Drums/Hat Tight": (metal, (420, 0.014, 0.09, 8200)),
+    "Drums/Tambourine": (tambourine, ()),
+    "Drums/Clave": (clave, ()),
+    "Drums/Conga Low": (conga, (178,)),
+    "Drums/Conga High": (conga, (262,)),
+    "Drums/Zap": (zap, ()),
+    "Effects/Riser": (sweep, (4.0, 300, 7500, True, 0.25)),
+    "Effects/Fall": (sweep, (3.0, 6500, 180, False, 0.2)),
+    "Effects/Whoosh": (whoosh, ()),
+    "Effects/Impact": (impact, ()),
+    "Nature/Rain": (rain, ()),
+    "Nature/Birds": (birds, ()),
     "Nature/Water Drop": (water_drop, (620, 0.9)),
     "Nature/Bubbles": (bubbles, ()),
     "Nature/Wind Chimes": (chimes, ()),
@@ -212,13 +380,22 @@ SOUNDS = {
     "Melodic/Marimba C5": (partials, (1.2, ((1, 1, 0.28), (3.93, 0.35, 0.07), (9.2, 0.15, 0.03)))),
     "Melodic/Soft Pluck C5": (pluck, ()),
     "Melodic/Warm Pad C5": (pad, ()),
+    "Melodic/Kalimba C5": (partials, (1.8, ((1, 1, 0.5), (2.02, 0.12, 0.25), (5.9, 0.3, 0.06), (11.2, 0.12, 0.02)))),
+    "Melodic/Music Box C5": (partials, (2.6, ((2, 1, 0.7), (4.0, 0.3, 0.4), (10.8, 0.25, 0.08), (17.5, 0.1, 0.03)))),
+    "Melodic/Flute Breeze C5": (flute, ()),
+    "Melodic/Choir Air C5": (choir, ()),
+    "Loops/Meadow Beat 100 BPM": (beat, (100, 2, (("Drums/Kick Punch", 0.9, "x..o..x...x....."), ("Drums/Snare Crisp", 0.7, "....x..o....x..."),
+                                                    ("Drums/Hat Closed", 0.35, "x.oxx.oxx.oxx.ox"), ("Drums/Shaker", 0.25, "oxoxoxoxoxoxoxox")), 0.16)),
+    "Loops/Shore Groove 120 BPM": (beat, (120, 2, (("Drums/Kick Deep", 0.9, "x...x...x...x..."), ("Drums/Clap Bright", 0.55, "....x.......x..."),
+                                                   ("Drums/Hat Open", 0.3, "..x...x...x...x."), ("Drums/Conga High", 0.45, "...o..x....x..o.x..o..x....x.oo."),
+                                                   ("Drums/Conga Low", 0.45, "..o....x..o..x....o....x..o..x.x")))),
 }
 
 
 def write(name):
     generate, arguments = SOUNDS[name]
     samples = generate(*arguments)
-    fade = min(len(samples), int(0.01 * RATE))
+    fade = 0 if name.startswith("Loops/") else min(len(samples), int(0.01 * RATE))
     for i in range(fade):  # never end with a click
         samples[-1 - i] *= i / fade
     scale = 0.89 / max(abs(x) for x in samples)

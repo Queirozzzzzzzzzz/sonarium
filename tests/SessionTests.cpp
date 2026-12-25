@@ -2,6 +2,7 @@
 
 #include "app/Session.h"
 #include "audio/OfflineRenderer.h"
+#include "audio/Slices.h"
 #include "modules/piano_roll/Scales.h"
 #include "project/FactoryContent.h"
 #include "project/Presets.h"
@@ -202,6 +203,30 @@ struct SessionTests : juce::UnitTest {
             expectEquals(s.preferences().sampleFolders().size(), 2);
             s.preferences().setAero(true);
             s.preferences().setSampleFolders({});
+        }
+
+        beginTest("Every factory sound is there, audible and ends quietly");
+        {
+            Session s;
+            const auto files = FactoryContent::folder().findChildFiles(juce::File::findFiles, true, "*.wav");
+            expect(files.size() >= 40, juce::String(files.size()));
+            for (const auto& file : files) {
+                const auto data = s.samples().getNow(FactoryContent::pathFor(file));
+                expect(data != nullptr && data->length() > 1000, file.getFileName());
+                if (data == nullptr)
+                    continue;
+                const float peak = data->audio.getMagnitude(0, data->length());
+                expect(peak > 0.8f && peak < 0.95f, file.getFileName() + " " + juce::String(peak));
+                if (! file.getFileName().contains("BPM"))
+                    expect(std::abs(data->audio.getSample(0, data->length() - 1)) < 0.01f, file.getFileName());
+            }
+            // The loops tell their tempo by name and length, and the slicer finds their hits
+            for (const auto& [path, bpm] : { std::pair<const char*, double> { "factory:Loops/Meadow Beat 100 BPM.wav", 100.0 }, { "factory:Loops/Shore Groove 120 BPM.wav", 120.0 } }) {
+                const auto data = s.samples().getNow(path);
+                expectWithinAbsoluteError(data->seconds(), 8.0 * 60.0 / bpm, 0.001);
+                const auto slices = slicesFor(*data, findDeviceType("slicer")->defaults());
+                expect(slices.count >= 10 && slices.count <= 40, juce::String(slices.count) + " slices");
+            }
         }
 
         beginTest("Slicing a file is one step and fits the tempo");

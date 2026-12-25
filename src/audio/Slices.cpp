@@ -6,19 +6,18 @@
 
 namespace sonarium {
 
-std::vector<SampleData::Onset> findOnsets(const juce::AudioBuffer<float>& audio, double sampleRate) {
-    // The level in dB of short frames; a hit is a sudden rise above the frames before it.
-    constexpr int frame = 256;
+/** How many dB each short frame is louder than the frames before it, after weakening the bass. */
+static std::vector<float> risesOf(const juce::AudioBuffer<float>& audio, int frame, float emphasis) {
     const int frames = audio.getNumSamples() / frame, channels = audio.getNumChannels();
-    std::vector<float> level((size_t) frames);
+    std::vector<float> level((size_t) frames), rise((size_t) frames, 0.0f);
     float loudest = -200.0f;
     for (int i = 0; i < frames; ++i) {
-        float sum = 1.0e-10f, last = 0.0f;
+        float sum = 1.0e-10f;
         for (int c = 0; c < channels; ++c) {
             const float* data = audio.getReadPointer(c, i * frame);
-            last = data[0];
-            for (int n = 0; n < frame; ++n) { // half of the difference raises the treble, where hits stand out
-                const float value = data[n] - 0.5f * last;
+            float last = i > 0 ? data[-1] : data[0];
+            for (int n = 0; n < frame; ++n) {
+                const float value = data[n] - emphasis * last;
                 last = data[n];
                 sum += value * value;
             }
@@ -26,7 +25,6 @@ std::vector<SampleData::Onset> findOnsets(const juce::AudioBuffer<float>& audio,
         level[(size_t) i] = 10.0f * std::log10(sum / (float) (frame * channels));
         loudest = std::max(loudest, level[(size_t) i]);
     }
-    std::vector<float> rise((size_t) frames, 0.0f);
     for (int i = 0; i < frames; ++i) {
         if (level[(size_t) i] < loudest - 45.0f)
             continue;
@@ -36,6 +34,17 @@ std::vector<SampleData::Onset> findOnsets(const juce::AudioBuffer<float>& audio,
             before += level[(size_t) k] / (float) (i - first);
         rise[(size_t) i] = level[(size_t) i] - std::max(before, loudest - 60.0f);
     }
+    return rise;
+}
+
+std::vector<SampleData::Onset> findOnsets(const juce::AudioBuffer<float>& audio, double sampleRate) {
+    // A hit is a sudden rise of the whole sound, or of its treble alone, as a long bass note hides hats.
+    constexpr int frame = 256;
+    const int frames = audio.getNumSamples() / frame, channels = audio.getNumChannels();
+    auto rise = risesOf(audio, frame, 0.5f);
+    const auto treble = risesOf(audio, frame, 0.97f);
+    for (size_t i = 0; i < rise.size(); ++i)
+        rise[i] = std::max(rise[i], treble[i]);
     std::vector<SampleData::Onset> onsets;
     const int apart = std::max(1, (int) (0.045 * sampleRate / frame));
     for (int i = 0; i < frames; ++i) {

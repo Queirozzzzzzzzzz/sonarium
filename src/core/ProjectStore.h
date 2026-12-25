@@ -40,6 +40,10 @@ public:
     juce::String undoLabel() const { return undoStack.empty() ? juce::String() : undoStack.back().label; }
     juce::String redoLabel() const { return redoStack.empty() ? juce::String() : redoStack.back().label; }
 
+    /** The latest steps that can be undone or redone, the next one first. */
+    juce::StringArray undoLabels(int most) const { return labelsOf(undoStack, most); }
+    juce::StringArray redoLabels(int most) const { return labelsOf(redoStack, most); }
+
     /** Replaces the project and clears the history (new, open). */
     void reset(Project replacement);
 
@@ -55,6 +59,12 @@ public:
 private:
     struct Step { juce::String label; Project project; juce::int64 revision; };
 
+    static juce::StringArray labelsOf(const std::vector<Step>& stack, int most) {
+        juce::StringArray result;
+        for (auto step = stack.rbegin(); step != stack.rend() && result.size() < most; ++step)
+            result.add(step->label);
+        return result;
+    }
     void replace(Project next, juce::int64 nextRevision);
     void pushUndo(Step step);
 

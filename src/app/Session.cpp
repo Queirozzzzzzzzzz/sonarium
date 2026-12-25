@@ -50,18 +50,24 @@ void Session::storePluginStates(bool immediately) {
     }
 }
 
-void Session::undo() {
+void Session::undo(int steps) {
     storePluginStates();
     const auto label = store.undoLabel();
-    if (store.undo())
-        post("Undid: " + label);
+    int done = 0;
+    while (done < steps && store.undo())
+        ++done;
+    if (done > 0)
+        post(done == 1 ? "Undid: " + label : "Undid " + juce::String(done) + " steps");
 }
 
-void Session::redo() {
+void Session::redo(int steps) {
     storePluginStates();
     const auto label = store.redoLabel();
-    if (store.redo())
-        post("Redid: " + label);
+    int done = 0;
+    while (done < steps && store.redo())
+        ++done;
+    if (done > 0)
+        post(done == 1 ? "Redid: " + label : "Redid " + juce::String(done) + " steps");
 }
 
 void Session::post(const juce::String& message, bool isError) {

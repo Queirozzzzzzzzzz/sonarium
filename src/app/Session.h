@@ -46,8 +46,8 @@ public:
     juce::String newGesture() { return "gesture" + juce::String(++gestureCounter); }
     /** Takes over what was changed in plugin windows. Happens by itself a few times a second. */
     void storePluginStates(bool immediately = true);
-    void undo();
-    void redo();
+    void undo(int steps = 1);
+    void redo(int steps = 1);
     void post(const juce::String& message, bool isError = false);
 
     // ---- Selection ----

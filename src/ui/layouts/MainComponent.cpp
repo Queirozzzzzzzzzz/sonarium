@@ -650,7 +650,9 @@ juce::PopupMenu MainComponent::getMenuForIndex(int index, const juce::String&) {
             break;
         }
         case 1:
-            add({ app::undo, app::redo, 0, app::cut, app::copy, app::paste, app::duplicate, app::remove, app::selectAll, 0, app::quantize });
+            add({ app::undo, app::redo });
+            menu.addSubMenu("History", historyMenu(owner), owner.projectStore().undoLabel().isNotEmpty() || owner.projectStore().redoLabel().isNotEmpty());
+            add({ 0, app::cut, app::copy, app::paste, app::duplicate, app::remove, app::selectAll, 0, app::quantize });
             break;
         case 2: {
             add({ app::addSampler, app::addSynth });

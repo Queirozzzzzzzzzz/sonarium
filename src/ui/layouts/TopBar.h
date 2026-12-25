@@ -18,6 +18,9 @@ private:
     juce::Colour tint;
 };
 
+/** What can be undone and redone, to go several steps at once. */
+juce::PopupMenu historyMenu(Session&);
+
 /** Menus, hints, transport, tempo, position, pattern choice, panel buttons and the master level. */
 class TopBar : public Panel {
 public:

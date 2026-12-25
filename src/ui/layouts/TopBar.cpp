@@ -106,6 +106,18 @@ void TopBar::Display::paint(juce::Graphics& g) {
     g.drawText(showTime ? "MIN : SEC : CS" : "BAR : BEAT : TICK", r.removeFromBottom(15), juce::Justification::centred);
 }
 
+juce::PopupMenu historyMenu(Session& session) {
+    constexpr int most = 20;
+    juce::PopupMenu menu;
+    const auto redo = session.projectStore().redoLabels(most), undo = session.projectStore().undoLabels(most);
+    for (int i = redo.size(); --i >= 0;)
+        menu.addItem("Redo: " + redo[i], [&session, i] { session.redo(i + 1); });
+    menu.addItem("Now", false, true, nullptr);
+    for (int i = 0; i < undo.size(); ++i)
+        menu.addItem("Undo: " + undo[i], [&session, i] { session.undo(i + 1); });
+    return menu;
+}
+
 TopBar::TopBar(Shell& s, juce::MenuBarModel& model) : Panel(s), menu(&model) {
     setName("Transport");
     const auto add = [this](juce::Component& c) { addAndMakeVisible(c); };
@@ -127,8 +139,13 @@ TopBar::TopBar(Shell& s, juce::MenuBarModel& model) : Panel(s), menu(&model) {
     runs(previousPattern, app::previousPattern);
     runs(nextPattern, app::nextPattern);
     runs(addPattern, app::addPattern);
-    runs(undo, app::undo);
-    runs(redo, app::redo);
+    for (const auto& [button, id] : { std::pair<ToolButton*, int> { &undo, app::undo }, { &redo, app::redo } })
+        button->onClick = [this, b = button, id = id] {
+            if (juce::ModifierKeys::getCurrentModifiers().isPopupMenu())
+                historyMenu(session).showMenuAsync(juce::PopupMenu::Options().withTargetComponent(b));
+            else
+                shell.commands().invokeDirectly(id, true);
+        };
     runs(save, app::save);
 
     pattern.setWantsKeyboardFocus(false);
@@ -188,8 +205,8 @@ void TopBar::refresh() {
         pattern.setButtonText(current->name);
     undo.setEnabled(session.projectStore().undoLabel().isNotEmpty());
     redo.setEnabled(session.projectStore().redoLabel().isNotEmpty());
-    undo.setTooltip(undo.isEnabled() ? "Undo: " + session.projectStore().undoLabel() + " (Ctrl+Z)" : "Nothing to undo");
-    redo.setTooltip(redo.isEnabled() ? "Redo: " + session.projectStore().redoLabel() + " (Ctrl+Y)" : "Nothing to redo");
+    undo.setTooltip(undo.isEnabled() ? "Undo: " + session.projectStore().undoLabel() + " (Ctrl+Z). Right click for all steps" : "Nothing to undo");
+    redo.setTooltip(redo.isEnabled() ? "Redo: " + session.projectStore().redoLabel() + " (Ctrl+Y). Right click for all steps" : "Nothing to redo");
     mode.repaint();
 }
 

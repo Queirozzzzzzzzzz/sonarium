@@ -32,6 +32,24 @@ struct SessionTests : juce::UnitTest {
             expect(! s.run("channel.set", makeArgs({ { "channel", 999999 }, { "volume", 1 } })).ok());
         }
 
+        beginTest("Several steps are undone at once");
+        {
+            Session s;
+            s.newProject(true);
+            const auto start = s.project();
+            for (const char* name : { "One", "Two", "Three" })
+                s.run("pattern.add", makeArgs({ { "name", name } }));
+            s.run("mixer.add", {});
+            expect(s.projectStore().undoLabels(2) == juce::StringArray { "Add mixer track", "Add pattern" });
+            s.undo(3);
+            expectEquals((int) s.project().patterns.size(), 2);
+            expectEquals(s.projectStore().redoLabels(9).size(), 3);
+            s.redo(2);
+            expectEquals((int) s.project().patterns.size(), 4);
+            s.undo(50);
+            expect(s.project().patterns == start.patterns && ! s.hasUnsavedChanges());
+        }
+
         beginTest("Projects with the same ids do not share sound generators");
         {
             Session s;

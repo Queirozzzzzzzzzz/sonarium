@@ -85,6 +85,7 @@ class Rack : public Panel, public juce::DragAndDropTarget {
 public:
     explicit Rack(Shell& s) : Panel(s) {
         setName("Channel rack");
+        setOpaque(true);
         length.setTitle("Pattern length");
         length.setTooltip("Length of the pattern in steps");
         length.formatter = [](float v) { return juce::String(juce::roundToInt(v)); };

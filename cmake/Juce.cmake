@@ -32,6 +32,17 @@ elseif(NOT wasapi_source MATCHES "// Sonarium")
     message(WARNING "The WASAPI patch no longer applies to this JUCE version")
 endif()
 
+# With this option Direct2D hands the outline of every shape to the Windows thread pool. For the small
+# redraws of meters and playheads, waking a dozen threads cost 1.6 processor cores and saved nothing.
+set(directx "${SONARIUM_JUCE_DIR}/modules/juce_graphics/native/juce_DirectX_windows.cpp")
+file(READ "${directx}" directx_source)
+string(REPLACE "D2D1_DEVICE_CONTEXT_OPTIONS_ENABLE_MULTITHREADED_OPTIMIZATIONS" "D2D1_DEVICE_CONTEXT_OPTIONS_NONE /* Sonarium */" directx_patched "${directx_source}")
+if(NOT directx_patched STREQUAL directx_source)
+    file(WRITE "${directx}" "${directx_patched}")
+elseif(NOT directx_source MATCHES "/\\* Sonarium \\*/")
+    message(WARNING "The Direct2D patch no longer applies to this JUCE version")
+endif()
+
 add_subdirectory("${SONARIUM_JUCE_DIR}" "${CMAKE_BINARY_DIR}/juce" EXCLUDE_FROM_ALL)
 
 add_library(sonarium_juce STATIC)

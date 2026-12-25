@@ -15,6 +15,7 @@
 | Plugins scanned in a second process | A faulty plugin cannot take the program down | Loaded plugins still run inside the program |
 | MP3 through Windows Media Foundation | No extra library | Constant 320 kbit/s |
 | Patch to JUCE's WASAPI device query (`cmake/Juce.cmake`) | It asked the driver about 64 channels at every rate, which took 7 s here | Checked at configure time; warns if JUCE changes |
+| Patch to JUCE's Direct2D: no multithreaded optimization | It woke a dozen threads for every small shape. The program used 2.4 processor cores while playing the demo song, now 0.55 | Same check. Drawing a full window at once uses one core only |
 | Knob recording compares project versions instead of watching controls | One mechanism for mouse, MIDI devices and scripts | Plugin windows are not recorded |
 | MIDI controllers are linked in the project, not in the settings | A link names a device in the song; undo applies | Links are made again for each song, or kept in a template |
 | Demo and templates are command scripts | They test the same interface that agents use | Changes to commands must keep them valid; a test plays each one |

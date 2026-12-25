@@ -171,6 +171,7 @@ private:
 class Editor : public Panel, public juce::DragAndDropTarget {
 public:
     Editor(Shell& s, Id deviceId) : Panel(s), id(deviceId), type(findDeviceType(device()->type)), keys(session, [this] { const auto* c = channel(); return c != nullptr ? c->id : 0; }) {
+        setOpaque(true);
         jassert(type != nullptr);
         presets.setTooltip("Load or save a preset");
         presets.setComponentID("presets");

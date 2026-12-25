@@ -214,7 +214,7 @@ void Ruler::showMenu(const juce::MouseEvent& e) {
 // ---- Playhead ----
 
 void Playhead::place(float x, int height) {
-    if (std::abs(x - exact) >= 0.25f || height != getHeight()) {
+    if (std::abs(x - exact) >= 0.5f || height != getHeight()) {
         exact = x;
         const auto target = juce::Rectangle<int>((int) std::floor(x) - 2, 0, 5, height);
         if (target != getBounds())

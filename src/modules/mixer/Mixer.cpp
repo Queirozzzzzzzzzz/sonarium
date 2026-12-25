@@ -90,6 +90,7 @@ private:
 class Desk : public Panel {
 public:
     explicit Desk(Shell& s) : Panel(s), rack(*this) {
+        setOpaque(true);
         setName("Mixer");
         view.setViewedComponent(&list, false);
         view.setScrollBarsShown(false, true);
@@ -353,6 +354,7 @@ void Strip::itemDropped(const SourceDetails& d) {
 // ---- Effect rack ----
 
 EffectRack::EffectRack(Desk& d) : desk(d) {
+    setOpaque(true);
     setComponentID("effectRack"); // for automated tests
     output.setTooltip("Where this track sends its sound");
     output.setWantsKeyboardFocus(false);

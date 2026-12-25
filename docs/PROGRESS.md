@@ -17,7 +17,7 @@ recording, mono and glide.
 | Engine, sampler, slicer, two synths, 12 effects, export | done, tested |
 | VST3 hosting | done, tested with two plugins built from JUCE's examples, none of them commercial |
 | Interface | done, tested with simulated input, screenshots and key presses sent to the real program |
-| Real audio device, output muted | 240 s of the demo song: no dropouts, 8 % CPU at 10 ms |
+| Real audio device, output muted | 240 s of the demo song: no dropouts, 8 % CPU at 10 ms. The whole program, drawing included, uses about half a processor core while playing |
 | Recording | tested with synthetic input only |
 
 ### Test results

@@ -104,6 +104,7 @@ private:
 
 struct List::Picker : juce::Component {
     explicit Picker(List& l) : owner(l) {
+        setOpaque(true);
         rows.owner = this;
         view.setViewedComponent(&rows, false);
         view.setScrollBarsShown(true, false);
@@ -251,7 +252,7 @@ struct List::Picker : juce::Component {
 // ---- Track headers ----
 
 struct List::Headers : juce::Component, juce::SettableTooltipClient {
-    explicit Headers(List& l) : owner(l) { setTooltip("Light: click to mute, right click to solo. Name: drag to reorder, double click to rename, right click for more"); }
+    explicit Headers(List& l) : owner(l) { setOpaque(true); setTooltip("Light: click to mute, right click to solo. Name: drag to reorder, double click to rename, right click for more"); }
     void paint(juce::Graphics& g) override {
         const auto& t = Theme::of(*this);
         g.fillAll(t.surfaceSunken);
@@ -317,7 +318,7 @@ struct List::Headers : juce::Component, juce::SettableTooltipClient {
 // ---- Clips ----
 
 struct List::Grid : juce::Component {
-    explicit Grid(List& l) : owner(l) { addAndMakeVisible(playhead); }
+    explicit Grid(List& l) : owner(l) { setOpaque(true); addAndMakeVisible(playhead); }
 
     juce::Rectangle<float> boundsOf(const Clip& c) const {
         const int track = owner.indexOfTrack(c.track);
@@ -865,6 +866,7 @@ struct List::Grid : juce::Component {
 
 List::List(Shell& s) : Panel(s), snap(session, "playlistSnap"), ruler(session, axis, true) {
     setName("Playlist");
+    setOpaque(true); // what is behind is not drawn again for every step of the playhead
     setWantsKeyboardFocus(true);
     brush = { ClipKind::pattern, session.currentPattern() };
     picker = std::make_unique<Picker>(*this);

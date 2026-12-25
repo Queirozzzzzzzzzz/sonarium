@@ -93,7 +93,7 @@ private:
 // ---- Keyboard ----
 
 struct Roll::Keys : juce::Component {
-    explicit Keys(Roll& r) : roll(r) { setTitle("Keyboard"); }
+    explicit Keys(Roll& r) : roll(r) { setTitle("Keyboard"); setOpaque(true); }
     void paint(juce::Graphics& g) override {
         const auto& t = Theme::of(*this);
         const float w = (float) getWidth(), h = (float) roll.keyHeight;
@@ -149,6 +149,7 @@ struct Roll::Keys : juce::Component {
 
 struct Roll::Grid : juce::Component {
     explicit Grid(Roll& r) : roll(r) {
+        setOpaque(true);
         addAndMakeVisible(playhead);
         setTitle("Notes");
     }
@@ -398,7 +399,7 @@ struct Roll::Grid : juce::Component {
 // ---- Velocities ----
 
 struct Roll::Lane : juce::Component, juce::SettableTooltipClient {
-    explicit Lane(Roll& r) : roll(r) { setTooltip("Velocity: drag up or down; draw across to shape several notes"); }
+    explicit Lane(Roll& r) : roll(r) { setOpaque(true); setTooltip("Velocity: drag up or down; draw across to shape several notes"); }
     float yOf(float velocity) const { return (float) getHeight() - 3.0f - velocity * (float) (getHeight() - 10); }
     void paint(juce::Graphics& g) override {
         const auto& t = Theme::of(*this);
@@ -453,6 +454,7 @@ struct Roll::Lane : juce::Component, juce::SettableTooltipClient {
 
 Roll::Roll(Shell& s) : Panel(s), snap(session, "pianoRollSnap"), ruler(session, axis, false) {
     setName("Piano roll");
+    setOpaque(true); // what is behind is not drawn again for every step of the playhead
     setWantsKeyboardFocus(true);
     keys = std::make_unique<Keys>(*this);
     grid = std::make_unique<Grid>(*this);

@@ -11,7 +11,7 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 option(SONARIUM_ASAN "Build with AddressSanitizer" OFF)
 if(SONARIUM_ASAN)
     add_compile_options(/fsanitize=address /Zi)
-    add_link_options(/INCREMENTAL:NO /DEBUG)
+    add_link_options(/INCREMENTAL:NO /DEBUG /STACK:16777216) # variables do not share stack space here
 endif()
 add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/utf-8;/Zc:__cplusplus;/MP>")
 

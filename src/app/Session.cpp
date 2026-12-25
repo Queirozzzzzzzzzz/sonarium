@@ -245,9 +245,12 @@ void Session::finishRecording() {
         recorder.file().deleteFile();
         return;
     }
+    store.beginTransaction("Record audio");
     const auto sample = run("sample.add", makeArgs({ { "path", recorder.file().getFullPathName() } })).id();
-    if (sample == 0)
+    if (sample == 0) {
+        store.rollbackTransaction();
         return;
+    }
     // Place the take on the first track that is free there.
     const auto& p = project();
     const double latency = host.roundTripLatency() / engine.sampleRate();
@@ -265,6 +268,7 @@ void Session::finishRecording() {
         track = run("track.add", makeArgs({ { "name", "Recordings" } })).id();
     run("clips.add", makeArgs({ { "clips", juce::Array<juce::var> { makeArgs({ { "kind", "audio" }, { "source", sample }, { "track", track },
         { "start", recordStartTick }, { "length", length }, { "audioOffset", latency } }) } } }));
+    store.commitTransaction();
     post("Recorded " + recorder.file().getFileName());
 }
 

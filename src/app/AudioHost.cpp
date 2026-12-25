@@ -6,8 +6,9 @@ AudioHost::AudioHost(Engine& e, Recorder& r) : engine(e), recorder(r) {}
 AudioHost::~AudioHost() { close(); }
 
 juce::String AudioHost::open(const juce::XmlElement* savedState) {
-    // Outputs only: the microphone is not touched until the user records.
-    const auto error = manager.initialise(savedState != nullptr ? 2 : 0, 2, savedState, true);
+    // Outputs only, unless the user chose an input: the microphone is not touched until they record.
+    const bool wantsInput = savedState != nullptr && savedState->getStringAttribute("audioInputDeviceName").isNotEmpty();
+    const auto error = manager.initialise(wantsInput ? 2 : 0, 2, savedState, true);
     manager.addMidiInputDeviceCallback({}, this);
     for (const auto& device : juce::MidiInput::getAvailableDevices())
         if (savedState == nullptr)
@@ -67,7 +68,8 @@ void AudioHost::audioDeviceStopped() {
 void AudioHost::audioDeviceIOCallbackWithContext(const float* const* input, int numInputs, float* const* output, int numOutputs,
                                                  int numSamples, const juce::AudioIODeviceCallbackContext&) {
     if (ready) {
-        recorder.write(input, numInputs, numSamples);
+        if (engine.isPlaying()) // so that a take begins with the transport
+            recorder.write(input, numInputs, numSamples);
         engine.process(output, numOutputs, numSamples);
     }
     if (! ready || silent)

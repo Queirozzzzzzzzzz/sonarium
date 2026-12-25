@@ -180,6 +180,8 @@ struct Project {
     const Automation* findAutomation(Id) const;
     const Clip* findClip(Id) const;
     const Device* findDevice(Id) const; // instruments and effects
+    /** The send of a mixer track that is automated as `param` (see sendParam), or nullptr. */
+    const Send* findSend(Id track, const juce::String& param) const;
 
     /** How fast an audio clip plays its file; follows the project tempo, but not tempo automation. */
     double speedOf(const Clip&) const;

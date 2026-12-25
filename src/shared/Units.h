@@ -14,6 +14,8 @@ using Id = int;
 constexpr int ticksPerBeat = 960;
 constexpr int stepsPerBeat = 4;
 constexpr int ticksPerStep = ticksPerBeat / stepsPerBeat;
+constexpr int maxTick = 1 << 28; // the end of the longest song
+constexpr int maxPatternSteps = 1024, maxPatternTicks = maxPatternSteps * ticksPerStep;
 
 constexpr float silenceDb = -100.0f;
 

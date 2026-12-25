@@ -16,7 +16,6 @@ static juce::Result readPoints(const Args& a, Automation& automation) {
 }
 
 void registerProjectCommands(CommandRegistry& r) {
-    constexpr int maxTick = 1 << 28;
     const auto pointsParam = listParam("points", "Curve points in ticks from the clip start.", {
         integerParam("tick", "Position in ticks.", 0, maxTick).asRequired(),
         numberParam("value", "Proportion of the parameter's range.", 0, 1).asRequired(),
@@ -117,7 +116,7 @@ void registerProjectCommands(CommandRegistry& r) {
 
     r.add({ "automation.add", "Add automation", "Creates an automation curve for a parameter. Place it with clips.add.", {
         idParam("target", "Channel, mixer track or device id; 0 for the project.").asRequired(),
-        stringParam("param", "volume, pan, bpm (project) or a device parameter id.").asRequired(),
+        stringParam("param", "volume, pan, bpm (project), send:<track id> (level of a mixer track's send) or a device parameter id.").asRequired(),
         stringParam("name", "Name; defaults to the parameter."), colourParam(), pointsParam },
         [](Project& p, const Args& a, juce::var& out) {
             Automation automation;

@@ -359,6 +359,7 @@ void EffectRack::refresh() {
             amount->onChange = [this, source, target = s.target](float v, const juce::String& key) { desk.current().run("mixer.send", makeArgs({ { "track", source }, { "target", target }, { "amount", v } }), key); };
             amount->onMenu = [this, source, target = s.target](juce::PopupMenu& m) {
                 m.addSeparator();
+                m.addItem("Create automation clip", [this, source, target] { desk.mainShell().automate(source, sendParam(target)); });
                 m.addItem("Remove send", [this, source, target] { desk.current().run("mixer.send", makeArgs({ { "track", source }, { "target", target }, { "remove", true } })); });
             };
             addAndMakeVisible(*amount);

@@ -20,10 +20,13 @@ static void readClip(const Args& a, Clip& c) {
     a.update("track", c.track);
     a.update("start", c.start);
     a.update("length", c.length);
-    a.update("offset", c.offset);
+    a.update("mute", c.mute);
+    if (c.kind != ClipKind::audio) { // what does not apply to this kind is ignored, so that mixed selections can be copied
+        a.update("offset", c.offset);
+        return;
+    }
     a.update("audioOffset", c.audioOffset);
     a.update("gain", c.gain);
-    a.update("mute", c.mute);
     a.update("speed", c.speed);
     a.update("tempo", c.tempo);
     a.update("pitch", c.pitch);
@@ -36,7 +39,6 @@ static void readClip(const Args& a, Clip& c) {
 }
 
 void registerPlaylistCommands(CommandRegistry& r) {
-    constexpr int maxTick = 1 << 28;
     const auto track = idParam("track", "Playlist track id.");
     const auto start = integerParam("start", "Start in ticks.", 0, maxTick);
     const auto length = integerParam("length", "Length in ticks. Patterns repeat to fill it.", 1, maxTick);
@@ -127,7 +129,7 @@ void registerPlaylistCommands(CommandRegistry& r) {
             return juce::Result::ok();
         } });
 
-    r.add({ "clips.set", "Edit clips", "Moves, resizes or mutes clips and changes how audio clips sound; omitted fields stay as they are.", {
+    r.add({ "clips.set", "Edit clips", "Moves, resizes or mutes clips and changes how audio clips sound; omitted fields stay as they are and fields for other kinds of clip are ignored.", {
         listParam("clips", "Clips by id.", withAudio({ idParam("id", "Clip id.").asRequired(), track, start, length, offset, mute })).asRequired() },
         [](Project& p, const Args& a, juce::var&) {
             for (const auto& item : a.list("clips")) {
@@ -169,7 +171,7 @@ void registerPlaylistCommands(CommandRegistry& r) {
             if (c->kind == ClipKind::audio)
                 right.audioOffset += cut * 60.0 / (p.bpm * ticksPerBeat) * p.speedOf(*c);
             else
-                right.offset += cut;
+                right.offset = std::min(maxTick, right.offset + cut);
             c->length = cut;
             c->fadeIn = std::min(c->fadeIn, cut); // each half keeps the fade at its outer end
             c->fadeOut = right.fadeIn = 0;

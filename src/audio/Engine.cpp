@@ -440,9 +440,10 @@ void Engine::renderMixer(int numSamples) noexcept {
         state.right.add(state.buffer.getMagnitude(1, 0, numSamples));
 
         for (auto& s : t.sends) {
+            const float amount = plan->live[(size_t) s.amountSlot];
             for (int c = 0; c < 2; ++c)
-                scratch.copyFromWithRamp(c, 0, state.buffer.getReadPointer(c), numSamples, *s.lastAmount, s.amount);
-            *s.lastAmount = s.amount;
+                scratch.copyFromWithRamp(c, 0, state.buffer.getReadPointer(c), numSamples, *s.lastAmount, amount);
+            *s.lastAmount = amount;
             if (s.delay != nullptr)
                 s.delay->process(scratch, numSamples);
             for (int c = 0; c < 2; ++c)

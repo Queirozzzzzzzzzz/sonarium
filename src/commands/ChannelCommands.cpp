@@ -31,6 +31,8 @@ static juce::Result applyChannelArgs(Project& p, Channel& c, const Args& a) {
 }
 
 static void applyPluginArgs(Device& d, const Args& a) {
+    if (! d.isPlugin())
+        return;
     a.update("pluginId", d.pluginId);
     a.update("pluginName", d.pluginName);
     a.update("pluginState", d.pluginState);
@@ -151,7 +153,7 @@ void registerChannelCommands(CommandRegistry& r) {
             if (d == nullptr)
                 return edit::missing("device", a.id("device"));
             a.update("enabled", d->enabled);
-            a.update("pluginState", d->pluginState);
+            applyPluginArgs(*d, a);
             if (a.has("sidechain")) {
                 const auto source = a.id("sidechain");
                 d->sidechain = 0;

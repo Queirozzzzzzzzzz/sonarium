@@ -72,11 +72,19 @@ const Device* Project::findDevice(Id id) const {
     return nullptr;
 }
 
+const Send* Project::findSend(Id track, const juce::String& param) const {
+    if (const auto* t = findMixerTrack(track))
+        for (const auto& s : t->sends)
+            if (sendParam(s.target) == param)
+                return &s;
+    return nullptr;
+}
+
 const ParamSpec* Project::findParam(Id target, const juce::String& param) const {
     if (target == 0)
         return param == tempoSpec().id ? &tempoSpec() : nullptr;
     if (findChannel(target) != nullptr || findMixerTrack(target) != nullptr)
-        return param == volumeSpec().id ? &volumeSpec() : param == panSpec().id ? &panSpec() : nullptr;
+        return param == volumeSpec().id ? &volumeSpec() : param == panSpec().id ? &panSpec() : findSend(target, param) != nullptr ? &volumeSpec() : nullptr;
     if (const auto* device = findDevice(target)) {
         if (device->isPlugin())
             return param.startsWith(pluginParamPrefix) ? &pluginParamSpec() : nullptr;
@@ -92,6 +100,8 @@ float Project::paramValue(Id target, const juce::String& param) const {
         return (float) bpm;
     if (const auto* channel = findChannel(target))
         return param == volumeSpec().id ? channel->volume : channel->pan;
+    if (const auto* send = findSend(target, param))
+        return send->amount;
     if (const auto* track = findMixerTrack(target))
         return param == volumeSpec().id ? track->volume : track->pan;
     if (const auto* device = findDevice(target))
@@ -108,8 +118,10 @@ juce::String Project::describeTarget(Id target, const juce::String& param) const
         return name;
     if (const auto* channel = findChannel(target))
         return channel->name + " - " + name;
-    if (const auto* track = findMixerTrack(target))
-        return track->name + " - " + name;
+    if (const auto* track = findMixerTrack(target)) {
+        const auto* send = findSend(target, param);
+        return track->name + " - " + (send != nullptr ? "Send to " + findMixerTrack(send->target)->name : name);
+    }
     for (const auto& channel : channels)
         if (channel.instrument.id == target)
             return channel.name + " - " + name;

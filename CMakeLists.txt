@@ -75,7 +75,7 @@ juce_add_console_app(SonariumTests PRODUCT_NAME "SonariumTests")
 target_sources(SonariumTests PRIVATE ${SONARIUM_TEST_SOURCES})
 target_link_libraries(SonariumTests PRIVATE sonarium_ui)
 # One entry per category, so that ctest can run them in parallel.
-foreach(category Commands Project Midi Engine Devices Render Realtime Session Plugins Ui)
+foreach(category Commands Project Midi Engine Devices Render Realtime Session Plugins Fuzz Ui)
     add_test(NAME ${category} COMMAND SonariumTests ${category})
     set_tests_properties(${category} PROPERTIES ENVIRONMENT "SONARIUM_DATA=${CMAKE_BINARY_DIR}/test-data/${category}")
 endforeach()

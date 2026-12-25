@@ -28,6 +28,8 @@ void readList(const var& source, std::vector<T>& target, Fn&& convert) {
             target.push_back(convert(Args(item)));
 }
 
+int tickFrom(const Args& a, const char* name, int fallback = 0) { return juce::jlimit(0, maxTick, a.integer(name, fallback)); }
+
 var deviceToVar(const Device& d) {
     auto v = makeArgs({ { "id", d.id }, { "type", d.type }, { "enabled", d.enabled } });
     auto* object = v.getDynamicObject();
@@ -53,9 +55,11 @@ Device deviceFromVar(const Args& a) {
     d.type = a.text("type");
     d.enabled = a.flag("enabled", true);
     d.sidechain = a.id("sidechain");
-    d.pluginId = a.text("pluginId");
-    d.pluginName = a.text("pluginName");
-    d.pluginState = a.text("pluginState");
+    if (d.isPlugin()) {
+        d.pluginId = a.text("pluginId");
+        d.pluginName = a.text("pluginName");
+        d.pluginState = a.text("pluginState");
+    }
     if (const auto* type = findDeviceType(d.type)) {
         d.params = type->defaults(); // parameters added since the file was written keep their default
         for (size_t i = 0; i < type->params.size(); ++i)
@@ -72,7 +76,7 @@ var notesToVar(const NoteList& notes) {
 }
 
 Note noteFromVar(const Args& a) {
-    return { a.id("id"), std::max(0, a.integer("start")), std::max(1, a.integer("length", ticksPerStep)),
+    return { a.id("id"), a.integer("start"), a.integer("length", ticksPerStep),
              juce::jlimit(0, 127, a.integer("key", 60)), juce::jlimit(0.0f, 1.0f, a.number("velocity", 0.8f)) };
 }
 
@@ -87,8 +91,8 @@ Pattern patternFromVar(const Args& a) {
     Pattern p;
     p.id = a.id("id");
     p.name = a.text("name");
-    a.updateColour(p.colour);
-    p.steps = juce::jlimit(1, 1024, a.integer("steps", 16));
+    p.colour = colourFromText(a.text("colour"), 0xff4a90c0);
+    p.steps = juce::jlimit(1, maxPatternSteps, a.integer("steps", 16));
     for (const auto& item : a.list("parts")) {
         const Args part(item);
         NoteList notes;
@@ -128,12 +132,15 @@ Clip clipFromVar(const Args& a) {
     c.kind = kind == clipKinds[1] ? ClipKind::audio : kind == clipKinds[2] ? ClipKind::automation : ClipKind::pattern;
     c.track = a.id("track");
     c.source = a.id("source");
-    c.start = std::max(0, a.integer("start"));
-    c.length = std::max(1, a.integer("length", ticksPerBeat));
-    c.offset = std::max(0, a.integer("offset"));
+    c.start = tickFrom(a, "start");
+    c.length = std::max(1, tickFrom(a, "length", ticksPerBeat));
+    a.update("mute", c.mute);
+    if (c.kind != ClipKind::audio) {
+        c.offset = tickFrom(a, "offset");
+        return c;
+    }
     a.update("audioOffset", c.audioOffset);
     a.update("gain", c.gain);
-    a.update("mute", c.mute);
     a.update("speed", c.speed);
     a.update("tempo", c.tempo);
     a.update("pitch", c.pitch);
@@ -153,12 +160,12 @@ Automation automationFromVar(const Args& a) {
     Automation x;
     x.id = a.id("id");
     x.name = a.text("name");
-    a.updateColour(x.colour);
+    x.colour = colourFromText(a.text("colour"), 0xff4a90c0);
     x.target = a.id("target");
     x.param = a.text("param");
     std::vector<AutomationPoint> points;
     readList(a["points"], points, [](const Args& p) {
-        return AutomationPoint { std::max(0, p.integer("tick")), juce::jlimit(0.0f, 1.0f, p.number("value")), juce::jlimit(-1.0f, 1.0f, p.number("curve")) };
+        return AutomationPoint { tickFrom(p, "tick"), juce::jlimit(0.0f, 1.0f, p.number("value")), juce::jlimit(-1.0f, 1.0f, p.number("curve")) };
     });
     std::stable_sort(points.begin(), points.end(), [](const auto& l, const auto& r) { return l.tick < r.tick; });
     x.points = std::move(points);
@@ -176,11 +183,30 @@ juce::Result migrate(var& document, int version) {
 void repair(Project& p) {
     std::set<Id> seen;
     int highest = 0;
-    const auto claim = [&](Id id) {
-        highest = std::max(highest, id);
-        return id > 0 && seen.insert(id).second;
-    };
+    constexpr Id maxId = 1 << 30; // far from overflowing
+    const auto notice = [&](Id id) { if (id < maxId) highest = std::max(highest, id); };
+    const auto noticeAll = [&](const auto& items) { for (const auto& item : items) notice(item.id); };
+    const auto claim = [&](Id id) { return id > 0 && id < maxId && seen.insert(id).second; };
     const auto keepUnique = [&](auto& items) { std::erase_if(items, [&](const auto& item) { return ! claim(item.id); }); };
+
+    std::erase_if(p.channels, [](const Channel& c) { return findDeviceType(c.instrument.type) == nullptr && ! c.instrument.isPlugin(); });
+    // Every id counts before the first new one is given out
+    noticeAll(p.mixer);
+    noticeAll(p.samples);
+    noticeAll(p.channels);
+    noticeAll(p.patterns);
+    noticeAll(p.tracks);
+    noticeAll(p.automations);
+    noticeAll(*p.clips);
+    noticeAll(p.markers);
+    for (const auto& c : p.channels)
+        notice(c.instrument.id);
+    for (const auto& t : p.mixer)
+        noticeAll(t.effects);
+    for (const auto& pattern : p.patterns)
+        for (const auto& [channel, notes] : pattern.notes)
+            noticeAll(*notes);
+    p.nextId = std::clamp(p.nextId, highest + 1, maxId);
 
     keepUnique(p.mixer);
     keepUnique(p.samples);
@@ -191,19 +217,16 @@ void repair(Project& p) {
     keepUnique(p.clips.edit());
     keepUnique(p.markers);
     std::stable_sort(p.markers.begin(), p.markers.end(), [](const Marker& a, const Marker& b) { return a.tick < b.tick; });
-    if (p.mixer.empty() || p.patterns.empty() || p.tracks.empty()) {
-        p.nextId = std::max(p.nextId, highest + 1);
-        if (p.mixer.empty())
-            p.mixer.push_back({ p.newId(), "Master", 0xff4a90c0, 1.0f, 0.0f, false, false, 0, {} });
-        if (p.patterns.empty()) {
-            p.patterns.emplace_back();
-            p.patterns.back().id = p.newId();
-            p.patterns.back().name = "Pattern 1";
-        }
-        if (p.tracks.empty())
-            p.tracks.push_back({ p.newId(), "Track 1", paletteColour(0), false, false, 0 });
-        highest = std::max(highest, p.nextId - 1);
+    if (p.mixer.empty())
+        p.mixer.push_back({ p.newId(), "Master", 0xff4a90c0, 1.0f, 0.0f, false, false, 0, {} });
+    if (p.patterns.empty()) {
+        p.patterns.emplace_back();
+        p.patterns.back().id = p.newId();
+        p.patterns.back().name = "Pattern 1";
+        p.patterns.back().colour = paletteColour(0);
     }
+    if (p.tracks.empty())
+        p.tracks.push_back({ p.newId(), "Track 1", paletteColour(0), false, false, 0 });
 
     std::vector<Id*> reassign;
     for (auto& c : p.channels)
@@ -221,7 +244,6 @@ void repair(Project& p) {
                     n.id = 0; // renumbered below
             }
     }
-    p.nextId = std::max(p.nextId, highest + 1);
     for (auto* id : reassign)
         *id = p.newId();
     for (auto& pattern : p.patterns)
@@ -258,7 +280,6 @@ void repair(Project& p) {
         for (auto& t : p.mixer)
             if (auto* e = findById(t.effects, effect); e != nullptr && ! edit::createsFeedback(p, source, t.id))
                 e->sidechain = source;
-    std::erase_if(p.channels, [](const Channel& c) { return findDeviceType(c.instrument.type) == nullptr && ! c.instrument.isPlugin(); });
     for (auto& c : p.channels) {
         if (p.findMixerTrack(c.mixerTrack) == nullptr)
             c.mixerTrack = master;
@@ -326,14 +347,12 @@ juce::Result fromVar(const var& source, Project& result) {
     Project p;
     a.update("title", p.title);
     a.update("author", p.author);
-    p.bpm = juce::jlimit(20.0, 400.0, (double) a.number("bpm", 120.0f));
-    if (a.has("bpm"))
-        p.bpm = juce::jlimit(20.0, 400.0, (double) a["bpm"]);
+    p.bpm = juce::jlimit(20.0, 400.0, a.real("bpm", 120.0));
     p.beatsPerBar = juce::jlimit(1, 16, a.integer("beatsPerBar", 4));
     p.swing = juce::jlimit(0.0f, 1.0f, a.number("swing"));
     const Args loop(a["loop"]);
-    p.loopStart = std::max(0, loop.integer("start"));
-    p.loopEnd = std::max(0, loop.integer("end"));
+    p.loopStart = tickFrom(loop, "start");
+    p.loopEnd = tickFrom(loop, "end");
     p.loopEnabled = loop.flag("enabled") && p.loopEnd - p.loopStart >= ticksPerStep;
     p.nextId = std::max(1, a.integer("nextId", 1));
 
@@ -342,7 +361,7 @@ juce::Result fromVar(const var& source, Project& result) {
         Channel c;
         c.id = x.id("id");
         c.name = x.text("name");
-        x.updateColour(c.colour);
+        c.colour = colourFromText(x.text("colour"), 0xff4a90c0);
         c.volume = volumeSpec().constrain(x.number("volume", 0.8f));
         c.pan = panSpec().constrain(x.number("pan"));
         c.mute = x.flag("mute");
@@ -357,7 +376,7 @@ juce::Result fromVar(const var& source, Project& result) {
         MixerTrack t;
         t.id = x.id("id");
         t.name = x.text("name");
-        x.updateColour(t.colour);
+        t.colour = colourFromText(x.text("colour"), 0xff4a90c0);
         t.volume = volumeSpec().constrain(x.number("volume", 0.8f));
         t.pan = panSpec().constrain(x.number("pan"));
         t.mute = x.flag("mute");
@@ -372,12 +391,12 @@ juce::Result fromVar(const var& source, Project& result) {
     });
     readList(a["tracks"], p.tracks, [](const Args& x) {
         PlaylistTrack t { x.id("id"), x.text("name"), 0, x.flag("mute"), x.flag("solo"), x.id("mixerTrack") };
-        x.updateColour(t.colour);
+        t.colour = colourFromText(x.text("colour"), 0xff4a90c0);
         return t;
     });
     readList(a["automations"], p.automations, automationFromVar);
     readList(a["clips"], p.clips.edit(), clipFromVar);
-    readList(a["markers"], p.markers, [](const Args& x) { return Marker { x.id("id"), std::max(0, x.integer("tick")), x.text("name") }; });
+    readList(a["markers"], p.markers, [](const Args& x) { return Marker { x.id("id"), tickFrom(x, "tick"), x.text("name") }; });
     repair(p);
     result = std::move(p);
     return juce::Result::ok();

@@ -31,6 +31,7 @@ UTF-8 JSON, written by `src/project/ProjectSerializer.cpp`. `SonariumCli inspect
 - Automation values run from 0 to 1 over the parameter's range. Target 0 is the project (`param` "bpm").
 - A compressor may have `sidechain`, the id of the mixer track it listens to; without it, its own.
 - Automation of a hosted plugin has `param` "plugin:" + the id the plugin gives the parameter.
+- Automation of a send has the mixer track as target and `param` "send:" + the id of the track it goes to.
 - Hosted plugins have `type` "plugin" with `pluginId`, `pluginName` and `pluginState` (text).
 - Sample paths: `factory:` + name, relative to the project file, or absolute.
 

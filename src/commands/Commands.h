@@ -65,14 +65,14 @@ void registerPlaylistCommands(CommandRegistry&);
 // Helpers shared by the handlers.
 namespace edit {
 juce::Result missing(const char* kind, Id id);
-void sortNotes(NoteList&);
+void sortNotes(NoteList&); // also keeps them inside the longest pattern
 void sortClips(Project&);
 Id addSample(Project&, const juce::String& path); // returns the existing sample if the path is known
 Device makeDevice(Project&, const juce::String& type);
 juce::Result applyParams(Device&, const juce::var& params);
 Device* findDevice(Project&, Id);
-void removeAutomationsOf(Project&, const std::vector<Id>& targets);
-/** Whether routing `track` to `output` would feed a track back into itself. */
+void removeAutomationsOf(Project&, const std::vector<Id>& targets); // with their clips
+void removeAutomationsIf(Project&, const std::function<bool(const Automation&)>&);
 /** Whether sound from `output` would come back to it if `track` fed it, through outputs or sends. */
 bool createsFeedback(const Project&, Id track, Id output);
 }

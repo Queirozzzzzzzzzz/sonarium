@@ -49,6 +49,8 @@ const ParamSpec& tempoSpec();
 /** Any parameter of a hosted plugin, addressed as "plugin:<the plugin's own id>"; its values run from 0 to 1. */
 const ParamSpec& pluginParamSpec();
 inline const juce::String pluginParamPrefix = "plugin:";
+/** The level of a mixer track's send is the parameter "send:" + the id of the track it goes to. */
+inline juce::String sendParam(int target) { return "send:" + juce::String(target); }
 
 constexpr float maxVolume = 1.4125375f; // +3 dB
 

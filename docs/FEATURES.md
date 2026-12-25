@@ -29,7 +29,7 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 | Equalizer, compressor, limiter, reverb, delay, filter, chorus, saturator | Done | Each measured by a test |
 | Sidechain input for the compressor | Done | From any track that does not depend on it |
 | Spectrum in the equalizer, gain reduction of compressor and limiter | Done | |
-| Automation of every built-in and plugin parameter, volume, panning and tempo | Done | Curved segments |
+| Automation of every built-in and plugin parameter, volume, panning, send level and tempo | Done | Curved segments |
 | Audio clips: volume, fades, pitch, speed, reverse, follow the tempo | Done | Prepared in the background, never on the audio thread |
 | VST3 instruments and effects | Done | Separate scan process, own window, state in undo and project, latency compensation |
 | Audio recording | Partial | Tested with synthetic input; not yet with a real microphone |
@@ -73,7 +73,7 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 - Audio files are kept in memory, so very long recordings need much of it.
 - Clips that follow the tempo use the project's tempo, not tempo automation.
 - Stretching is meant for loops and voices; full mixes at extreme speeds have audible artefacts.
-- One time signature per project. Send levels cannot be automated.
+- One time signature per project.
 - The mixer runs on one processor core.
 - Undo history is not saved with the project.
 - Not tested: how it sounds and feels to a person, ASIO, commercial plugins, real microphones and MIDI keyboards.

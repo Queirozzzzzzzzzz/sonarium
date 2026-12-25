@@ -4,6 +4,7 @@
 
 #include <juce_core/juce_core.h>
 
+#include <cmath>
 #include <initializer_list>
 #include <vector>
 
@@ -47,9 +48,14 @@ public:
 
     bool has(const char* name) const { return object.hasProperty(name); }
     const juce::var& operator[](const char* name) const { return object[name]; }
-    Id id(const char* name) const { return (int) object[name]; }
-    int integer(const char* name, int fallback = 0) const { return has(name) ? juce::roundToInt((double) object[name]) : fallback; }
-    float number(const char* name, float fallback = 0.0f) const { return has(name) ? (float) (double) object[name] : fallback; }
+    Id id(const char* name) const { return integer(name); }
+    int integer(const char* name, int fallback = 0) const { return juce::roundToInt(juce::jlimit(-2147483647.0, 2147483647.0, real(name, fallback))); }
+    float number(const char* name, float fallback = 0.0f) const { return (float) juce::jlimit(-1.0e30, 1.0e30, real(name, fallback)); }
+    /** Files may hold anything, so what is not a finite number counts as missing. */
+    double real(const char* name, double fallback = 0.0) const {
+        const double value = has(name) ? (double) object[name] : fallback;
+        return std::isfinite(value) ? value : fallback;
+    }
     bool flag(const char* name, bool fallback = false) const { return has(name) ? (bool) object[name] : fallback; }
     juce::String text(const char* name, const juce::String& fallback = {}) const { return has(name) ? object[name].toString() : fallback; }
     std::vector<Id> ids(const char* name) const;
@@ -58,7 +64,7 @@ public:
     /** Overwrites `target` only if the argument was given. */
     void update(const char* name, int& target) const { target = integer(name, target); }
     void update(const char* name, float& target) const { target = number(name, target); }
-    void update(const char* name, double& target) const { if (has(name)) target = (double) object[name]; }
+    void update(const char* name, double& target) const { target = real(name, target); }
     void update(const char* name, bool& target) const { target = flag(name, target); }
     void update(const char* name, juce::String& target) const { target = text(name, target); }
     void updateColour(juce::uint32& target) const;

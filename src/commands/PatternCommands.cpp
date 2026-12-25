@@ -6,8 +6,6 @@
 
 namespace sonarium {
 
-constexpr int maxPatternSteps = 1024;
-constexpr int maxPatternTicks = maxPatternSteps * ticksPerStep;
 
 static Pattern* findPattern(Project& p, const Args& a) { return findById(p.patterns, a.id("pattern")); }
 

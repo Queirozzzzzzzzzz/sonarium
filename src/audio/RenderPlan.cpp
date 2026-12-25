@@ -171,7 +171,9 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
             if (last == nullptr)
                 last = std::make_shared<float>(0.0f);
             usedSends[{ t.id, s.target }] = last;
-            node.sends.push_back({ trackOrMaster(s.target), s.amount, last, {} });
+            const int amount = addSlots({ s.amount });
+            slots[{ t.id, sendParam(s.target) }] = amount;
+            node.sends.push_back({ trackOrMaster(s.target), amount, last, {} });
         }
     }
     sendAmounts = std::move(usedSends);
@@ -213,7 +215,8 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
 
     // Playlist
     const bool trackSolo = anySolo(project.tracks);
-    std::map<Id, std::vector<RenderPlan::AutomationClip>> automationClips;
+    // By what they control, so that of two curves for one parameter the one that started last applies
+    std::map<std::pair<Id, juce::String>, std::vector<RenderPlan::AutomationClip>> automationClips;
     for (const auto& clip : *project.clips) {
         const auto* t = project.findTrack(clip.track);
         if (clip.mute || t == nullptr || t->mute || (trackSolo && ! t->solo))
@@ -225,7 +228,7 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
             if (auto sample = sampleOf(clip.source, variantFor(project, clip)); sample != nullptr)
                 plan->audioClips.push_back({ clip.id, clip.start, clip.end(), clip.audioOffset / project.speedOf(clip), clip.gain, trackOrMaster(t->mixerTrack), clip.fadeIn, clip.fadeOut, std::move(sample) });
         } else if (const auto* automation = project.findAutomation(clip.source)) {
-            automationClips[automation->id].push_back({ clip.start, clip.end(), clip.offset, *automation });
+            automationClips[{ automation->target, automation->param }].push_back({ clip.start, clip.end(), clip.offset, *automation });
         }
     }
     const auto addPluginParam = [&](Id device, const juce::String& param) {
@@ -245,7 +248,7 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
                     return attach(t.effects[i].state->effect.get(), t.effects[i].pluginParams);
         return -1;
     };
-    for (auto& [id, clips] : automationClips) {
+    for (auto& [parameter, clips] : automationClips) {
         const auto& a = clips.front().curve;
         const auto* spec = project.findParam(a.target, a.param);
         int slot = -1;

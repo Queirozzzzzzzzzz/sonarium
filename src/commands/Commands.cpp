@@ -67,6 +67,10 @@ juce::Result missing(const char* kind, Id id) {
 }
 
 void sortNotes(NoteList& notes) {
+    for (auto& n : notes) { // edits such as quantizing can go past the end of the longest pattern
+        n.start = std::clamp(n.start, 0, maxPatternTicks);
+        n.length = std::clamp(n.length, 1, maxPatternTicks);
+    }
     std::sort(notes.begin(), notes.end(), [](const Note& a, const Note& b) {
         return std::tie(a.start, a.key, a.id) < std::tie(b.start, b.key, b.id);
     });
@@ -123,9 +127,13 @@ juce::Result applyParams(Device& device, const juce::var& params) {
 Device* findDevice(Project& p, Id id) { return const_cast<Device*>(p.findDevice(id)); }
 
 void removeAutomationsOf(Project& p, const std::vector<Id>& targets) {
+    removeAutomationsIf(p, [&](const Automation& a) { return std::find(targets.begin(), targets.end(), a.target) != targets.end(); });
+}
+
+void removeAutomationsIf(Project& p, const std::function<bool(const Automation&)>& condition) {
     std::vector<Id> removed;
     std::erase_if(p.automations, [&](const Automation& a) {
-        if (std::find(targets.begin(), targets.end(), a.target) == targets.end())
+        if (! condition(a))
             return false;
         removed.push_back(a.id);
         return true;

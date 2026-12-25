@@ -592,6 +592,49 @@ struct EngineTests : juce::UnitTest {
                 engine.process(b.getArrayOfWritePointers(), 2, 480);
             expectWithinAbsoluteError(engine.currentTempo(), 240.0, 0.01);
             expectWithinAbsoluteError(engine.position(), 4800.0 / 48000.0 * 4.0 * 960.0, 0.1);
+
+            // A second curve for the same parameter: the clip that started last applies, whichever curve is newer
+            const auto flat = [&](double bpm) {
+                return s.run("automation.add", makeArgs({ { "target", 0 }, { "param", "bpm" }, { "points", juce::Array<juce::var> { makeArgs({ { "tick", 0 }, { "value", tempoSpec().normalise((float) bpm) } }) } } })).id();
+            };
+            s.addClip("automation", flat(90.0), s.track(2), 3840, 960);
+            s.addClip("automation", tempo, s.track(1), 7680, 960);
+            engine.setProject(s.project());
+            for (const auto& [tick, bpm] : { std::pair<int, double> { 100, 240.0 }, { 4000, 90.0 }, { 7000, 90.0 }, { 8000, 240.0 } }) {
+                engine.seek(tick);
+                engine.process(b.getArrayOfWritePointers(), 2, 480);
+                expectWithinAbsoluteError(engine.currentTempo(), bpm, 0.01, "at " + juce::String(tick));
+            }
+        }
+
+        beginTest("Send levels can be automated");
+        {
+            ImpulseRig rig(48000.0);
+            auto& s = rig.session;
+            const auto from = s.run("mixer.add", {}).id(), to = s.run("mixer.add", {}).id();
+            s.run("channel.set", makeArgs({ { "channel", rig.channel }, { "mixerTrack", from } }));
+            s.run("mixer.set", makeArgs({ { "track", from }, { "volume", 1.0 } }));
+            expect(! s.run("automation.add", makeArgs({ { "target", from }, { "param", sendParam(to) } })).ok(), "there is no such send yet");
+            s.run("mixer.send", makeArgs({ { "track", from }, { "target", to }, { "amount", 1.0 } }));
+            for (int beat = 0; beat < 4; ++beat)
+                s.addNote(rig.pattern, rig.channel, beat * 960);
+            s.addClip("pattern", rig.pattern, s.track(), 0, 3840);
+            const auto curve = s.run("automation.add", makeArgs({ { "target", from }, { "param", sendParam(to) }, { "points", juce::Array<juce::var> {
+                makeArgs({ { "tick", 0 }, { "value", 0.0 } }), makeArgs({ { "tick", 1800 }, { "value", 0.0 } }), makeArgs({ { "tick", 1801 }, { "value", 1.0 } }) } } }));
+            expect(curve.ok(), curve.error());
+            expect(s.project().automations[0].name.contains("Send to"));
+            s.addClip("automation", curve.id(), s.track(1), 0, 3840);
+            rig.update(true);
+            rig.engine.play();
+            juce::AudioBuffer<float> b(2, 24000);
+            for (const bool heard : { false, false, true, true }) {
+                rig.engine.process(b.getArrayOfWritePointers(), 2, 24000);
+                const float level = rig.engine.trackState(to)->left.take(), source = rig.engine.trackState(from)->left.take();
+                expect(source > 0.1f);
+                expectWithinAbsoluteError(level, heard ? source * maxVolume : 0.0f, 1.0e-4f);
+            }
+            s.run("mixer.send", makeArgs({ { "track", from }, { "target", to }, { "remove", true } }));
+            expect(s.project().automations.empty() && s.project().clips->size() == 1, "the curve goes with the send");
         }
     }
 };

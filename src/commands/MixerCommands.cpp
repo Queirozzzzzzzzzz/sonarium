@@ -65,6 +65,7 @@ void registerMixerCommands(CommandRegistry& r) {
             if (a.flag("remove")) {
                 if (found != t->sends.end())
                     t->sends.erase(found);
+                edit::removeAutomationsIf(p, [&](const Automation& x) { return x.target == t->id && x.param == sendParam(target); });
                 return juce::Result::ok();
             }
             if (found != t->sends.end()) {
@@ -94,6 +95,7 @@ void registerMixerCommands(CommandRegistry& r) {
             for (const auto& e : t->effects)
                 targets.push_back(e.id);
             edit::removeAutomationsOf(p, targets);
+            edit::removeAutomationsIf(p, [&](const Automation& x) { return x.param == sendParam(id); });
             std::erase_if(p.mixer, [&](const MixerTrack& x) { return x.id == id; });
             for (auto& x : p.mixer) {
                 if (x.output == id)
@@ -124,9 +126,11 @@ void registerMixerCommands(CommandRegistry& r) {
             if ((int) t->effects.size() >= maxEffects)
                 return juce::Result::fail("This mixer track already has " + juce::String(maxEffects) + " effects");
             auto effect = edit::makeDevice(p, a.text("type"));
-            a.update("pluginId", effect.pluginId);
-            a.update("pluginName", effect.pluginName);
-            a.update("pluginState", effect.pluginState);
+            if (effect.isPlugin()) {
+                a.update("pluginId", effect.pluginId);
+                a.update("pluginName", effect.pluginName);
+                a.update("pluginState", effect.pluginState);
+            }
             if (const auto result = edit::applyParams(effect, a["params"]); result.failed())
                 return result;
             out = makeArgs({ { "id", effect.id } });

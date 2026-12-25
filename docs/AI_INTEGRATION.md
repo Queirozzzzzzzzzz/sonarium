@@ -26,7 +26,7 @@ A script is a list of commands. `as` names a result, `$name` uses it:
 ```
 
 `$master`, `$pattern`, `$track1`, `$track2`… exist from the start. An error names the command and the argument, so
-an agent can correct itself. `assets/demo/demo-song.json` is a complete song written this way.
+an agent can correct itself. `assets/demo/demo-song.json` and `assets/templates/` are complete songs written this way.
 
 ## Plan
 

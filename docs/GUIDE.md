@@ -2,6 +2,7 @@
 
 ## A first song
 
+- **Start.** File > New from template has beats and songs to build on. A new project has a drum kit and a synth. File > Save as template keeps your own setup.
 - **Make a beat.** Click steps in the channel rack (F6). Right click removes them. Drag a sound from the browser into the rack to add a channel.
 - **Write notes.** Select the synth channel and open the piano roll (F7). Click to add a note, drag it to move it, drag its right edge to change its length, right click to delete it.
 - **Make more patterns.** The button at the top shows the pattern you are editing. The plus next to it adds one.

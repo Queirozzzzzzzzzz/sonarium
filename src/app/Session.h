@@ -4,6 +4,7 @@
 #include "app/ControlRecorder.h"
 #include "app/Preferences.h"
 #include "app/Recovery.h"
+#include "app/Templates.h"
 #include "audio/plugins/PluginHost.h"
 #include "commands/Commands.h"
 
@@ -96,6 +97,8 @@ public:
     juce::Result open(const juce::File&);
     juce::Result save(const juce::File&, bool withSamples = false);
     juce::Result openDemo();
+    juce::Result newFromTemplate(const Templates::Template&);
+    juce::Result saveTemplate(const juce::String& name);
     std::optional<Recovery::Found> findRecovery() const { return recovery.find(); }
     void restore(Recovery::Found);
     void discardRecovery() { recovery.discardAbandoned(); }
@@ -126,6 +129,7 @@ private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void timerCallback() override;
     void replaceProject(Project, const juce::File&);
+    void reportMissing();
     void validateSelection();
     void applyPlayback();
     void startRecording();

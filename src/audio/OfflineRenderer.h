@@ -27,6 +27,7 @@ public:
 
     /** For tests and analysis. */
     juce::AudioBuffer<float> renderToBuffer();
+    int invalidBlocks() const { return engine->invalidBlocks(); }
 
 private:
     Project project;

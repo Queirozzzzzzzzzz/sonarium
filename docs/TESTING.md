@@ -27,7 +27,7 @@ The plugin tests need two small VST3 plugins, which take a few minutes to build 
 
 ```
 SonariumTests.exe --screenshot out.png [--demo | file.sonarium] [--size 1536x820] [--dark] [--aero off]
-                  [--show browser,rack,piano,playlist,mixer,settings,shortcuts,export,about,plugins,clip,slicer,sends,markers,playing] [--edit reverb]
+                  [--show browser,rack,piano,playlist,mixer,settings,shortcuts,export,about,plugins,clip,slicer,looped,sends,markers,guide,playing] [--edit reverb]
 ```
 
 `!` after a panel name maximises it. `playing` lets the engine run for three seconds, so that meters move. `--edit` opens the editor of a channel (by name), an effect or a new instrument (by type).
@@ -51,7 +51,7 @@ environment variable `SONARIUM_DATA` to a folder to keep a run away from your ow
 
 Automated tests cannot judge these:
 
-1. Listen to the demo song and to each synth preset. Any clicks, harshness or wrong balance?
+1. Listen to the demo song, the four templates and each synth preset. Any clicks, harshness or wrong balance?
 2. Play and edit for ten minutes. Do dragging, scrolling and snapping feel right?
 3. Record a microphone and a MIDI keyboard. Does the take land on the beat?
 4. Select an ASIO driver, if you have one.

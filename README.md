@@ -14,7 +14,7 @@ Control, where it is on, may refuse to start it**. See [known limitations](docs/
 
 ## Make a first song
 
-1. **File > New project** opens a drum kit and a synth. Or drag sounds from the browser on the left into
+1. **File > New project** opens a drum kit and a synth; **New from template** has four styles to build on. Or drag sounds from the browser on the left into
    the channel rack.
 2. Click steps in the **channel rack** (F6). Right click removes them.
 3. Select the synth and draw notes in the **piano roll** (F7). Drag to move, drag the right edge to

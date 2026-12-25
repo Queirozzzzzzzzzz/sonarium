@@ -440,14 +440,34 @@ void MainComponent::confirmDiscard(std::function<void()> proceed) {
     });
 }
 
-void MainComponent::openProjectFile(const File& file) {
-    confirmDiscard([this, file] {
-        const auto result = file == File() ? owner.openDemo() : owner.open(file);
+void MainComponent::replaceProject(std::function<juce::Result()> load) {
+    confirmDiscard([this, load] {
+        const auto result = load();
         if (result.failed())
             juce::AlertWindow::showAsync(juce::MessageBoxOptions::makeOptionsOk(juce::MessageBoxIconType::WarningIcon, "The project could not be opened", result.getErrorMessage(), "OK", this), nullptr);
         else
             browser.refresh();
     });
+}
+
+void MainComponent::openProjectFile(const File& file) {
+    replaceProject([this, file] { return file == File() ? owner.openDemo() : owner.open(file); }); // the browser lists the demo without a file
+}
+
+juce::PopupMenu MainComponent::templateMenu() {
+    juce::PopupMenu menu, remove;
+    for (const auto& t : Templates::list()) {
+        if (t.file != File() && remove.getNumItems() == 0)
+            menu.addSeparator();
+        menu.addItem(t.name, [this, t] { replaceProject([this, t] { return owner.newFromTemplate(t); }); });
+        if (t.file != File())
+            remove.addItem(t.name, [file = t.file] { file.moveToTrash(); });
+    }
+    menu.addSeparator();
+    menu.addCommandItem(&manager, app::saveTemplate);
+    if (remove.getNumItems() > 0)
+        menu.addSubMenu("Delete template", remove);
+    return menu;
 }
 
 void MainComponent::offerRecovery() {
@@ -506,6 +526,7 @@ const std::vector<CommandSpec>& commandSpecs() {
         { app::save, "Save", "Save the project", "File", Icon::save, { K('s', ctrl, 0) } },
         { app::saveAs, "Save as...", "Save the project under another name", "File", Icon::count, { K('s', ctrl | shift, 0) } },
         { app::saveWithSamples, "Save with samples...", "Copy all samples next to the project, to move or share it", "File", Icon::folder, {} },
+        { app::saveTemplate, "Save as template...", "Keep this project to start new ones from", "File", Icon::count, {} },
         { app::openDemo, "Open demo song", "Open the demo song", "File", Icon::projectFile, {} },
         { app::importMidi, "Import MIDI file...", "Add the tracks of a MIDI file as channels", "File", Icon::midiFile, {} },
         { app::exportMidi, "Export song as MIDI...", "Write the arrangement as a MIDI file", "File", Icon::count, {} },
@@ -644,7 +665,9 @@ juce::PopupMenu MainComponent::getMenuForIndex(int index, const juce::String&) {
     };
     switch (index) {
         case 0: {
-            add({ app::newProject, app::newEmptyProject, app::openProject });
+            add({ app::newProject, app::newEmptyProject });
+            menu.addSubMenu("New from template", templateMenu());
+            add({ app::openProject });
             juce::PopupMenu recent;
             for (const auto& path : owner.preferences().recentFiles())
                 recent.addItem(File(path).getFileName(), File(path).existsAsFile(), false, [this, path] { openProjectFile(File(path)); });
@@ -714,7 +737,13 @@ bool MainComponent::perform(const InvocationInfo& info) {
         case app::openProject:
             chooseFile("Open a project", projectFolder(owner), "*" + ProjectFile::extension, false, [this](const File& f) { openProjectFile(f); });
             break;
-        case app::openDemo: openProjectFile({}); break;
+        case app::openDemo: replaceProject([this] { return owner.openDemo(); }); break;
+        case app::saveTemplate:
+            askForText(topBar, "Template name", owner.project().title, [this](const juce::String& name) {
+                const auto result = owner.saveTemplate(name);
+                owner.post(result.failed() ? result.getErrorMessage() : "Saved. It is in File > New from template", result.failed());
+            });
+            break;
         case app::save: saveProject(false, false); break;
         case app::saveAs: saveProject(true, false); break;
         case app::saveWithSamples: saveProject(true, true); break;

@@ -18,7 +18,7 @@ add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/utf-8;/Zc:__cplusplus;/MP>")
 include(cmake/Juce.cmake)
 
 # Factory sounds and artwork are compiled into the executables.
-file(GLOB_RECURSE SONARIUM_ASSETS CONFIGURE_DEPENDS assets/factory/*.wav assets/factory/*.json assets/art/*.svg assets/demo/*.json assets/presets/*.json docs/GUIDE.md)
+file(GLOB_RECURSE SONARIUM_ASSETS CONFIGURE_DEPENDS assets/factory/*.wav assets/factory/*.json assets/art/*.svg assets/demo/*.json assets/templates/*.json assets/presets/*.json docs/GUIDE.md)
 juce_add_binary_data(sonarium_assets NAMESPACE assets HEADER_NAME SonariumAssets.h SOURCES ${SONARIUM_ASSETS})
 
 # Everything that does not draw: model, commands, persistence, audio engine.

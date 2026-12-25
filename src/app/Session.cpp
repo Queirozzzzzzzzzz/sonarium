@@ -579,24 +579,35 @@ juce::Result Session::open(const juce::File& file) {
         return result;
     replaceProject(std::move(loaded), file);
     prefs.addRecentFile(file);
+    reportMissing();
+    return juce::Result::ok();
+}
+
+void Session::reportMissing() {
     if (const auto missing = ProjectFile::missingSamples(project()).size(); missing > 0)
         post(juce::String((int) missing) + (missing == 1 ? " sample is" : " samples are") + " missing. Right-click its channel to locate it", true);
     if (const auto plugins = pluginHost.missing(project()); ! plugins.isEmpty())
         post("Not installed: " + plugins.joinIntoString(", ") + ". Scan for plugins in the settings", true);
-    return juce::Result::ok();
 }
 
-juce::Result Session::openDemo() {
-    replaceProject(createEmptyProject(), {});
-    const auto outcome = CommandScript::run(store, juce::JSON::parse(FactoryContent::textAsset("demo-song.json")), "Demo song");
-    if (outcome.status.failed())
-        return outcome.status;
-    replaceProject(project(), {});
+juce::Result Session::openDemo() { return newFromTemplate({ {}, "demo-song.json", {} }); }
+
+juce::Result Session::newFromTemplate(const Templates::Template& chosen) {
+    Project loaded;
+    if (const auto result = Templates::load(chosen, loaded, prefs.sampleFolders()); result.failed())
+        return result;
+    replaceProject(std::move(loaded), {});
     const auto channelsUsed = [](const Pattern& p) { return p.notes.size(); };
     const auto& patterns = project().patterns; // start with the drums, which show the channel rack best
     if (const auto busiest = std::max_element(patterns.begin(), patterns.end(), [&](const auto& a, const auto& b) { return channelsUsed(a) < channelsUsed(b); }); busiest != patterns.end())
         selectPattern(busiest->id);
+    reportMissing();
     return juce::Result::ok();
+}
+
+juce::Result Session::saveTemplate(const juce::String& name) {
+    storePluginStates();
+    return Templates::save(project(), name);
 }
 
 juce::Result Session::save(const juce::File& file, bool withSamples) {

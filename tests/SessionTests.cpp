@@ -21,6 +21,44 @@ struct SessionTests : juce::UnitTest {
             engine.process(channels, 2, 512);
     }
 
+    // On its own, as objects that hold an engine are too large to share the stack with those below.
+    void testTemplates() {
+        beginTest("The demo song and all templates play without gaps, clipping or faults");
+        {
+            sonarium::Session session;
+            auto songs = Templates::list();
+            expect(songs.size() == 4);
+            songs.push_back({ "Demo song", "demo-song.json", {} });
+            for (const auto& song : songs) {
+                const auto opened = session.newFromTemplate(song);
+                expect(opened.wasOk(), song.name + ": " + opened.getErrorMessage());
+                expect(! session.hasUnsavedChanges() && session.file() == juce::File() && session.projectStore().undoLabel().isEmpty(), song.name);
+                RenderOptions options;
+                options.maxTailSeconds = 0.0;
+                OfflineRenderer renderer(session.project(), options, session.samples());
+                const auto audio = renderer.renderToBuffer();
+                expect(renderer.invalidBlocks() == 0, song.name);
+                expect(audio.getMagnitude(0, audio.getNumSamples()) < 0.95f, song.name + " clips");
+                expect(audio.getNumSamples() > 44100 * 10, song.name);
+                for (int at = 0; at + 6 * 44100 <= audio.getNumSamples(); at += 88200) // the demo fades out
+                    expect(audio.getRMSLevel(0, at, 88200) > 0.02f, song.name + " is silent after " + juce::String(at / 44100) + " s");
+            }
+
+            session.run("project.set", makeArgs({ { "title", "Finished song" }, { "bpm", 133.0 } }));
+            expect(session.saveTemplate("  ").failed());
+            expect(session.saveTemplate("My start").wasOk());
+            expect(session.hasUnsavedChanges(), "saving a template does not save the project");
+            const auto mine = Templates::list().back();
+            expect(mine.name == "My start" && Templates::list().size() == 5);
+            const auto channels = session.project().channels.size();
+            session.newProject(true);
+            expect(session.newFromTemplate(mine).wasOk());
+            expect(session.project().bpm == 133.0 && session.project().title.isEmpty() && session.project().channels.size() == channels);
+            expect(mine.file.deleteFile());
+            expect(session.newFromTemplate(mine).failed() && session.project().channels.size() == channels, "a missing template changes nothing");
+        }
+    }
+
     void runTest() override {
         beginTest("Selection follows the project");
         {
@@ -432,6 +470,8 @@ struct SessionTests : juce::UnitTest {
             s.newProject(true); // while it works
             expect(! s.isRenderingClips() && s.project().clips->empty());
         }
+
+        testTemplates();
 
         beginTest("Presets");
         for (const auto& type : deviceTypes()) {

@@ -11,6 +11,7 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 | Undo and redo | Done | 500 steps; one gesture is one step; a history to go back several at once |
 | Autosave and recovery after a crash | Done | Tested by killing a process |
 | Save with samples (portable project folder) | Done | |
+| Four templates and your own | Done | File > New from template |
 | Missing samples and plugins are reported, samples can be located again | Done | |
 | Channel rack with step sequencer | Done | Steps are ordinary notes, shared with the piano roll |
 | Piano roll | Done | Chords, scales, ghost notes, velocities, quantize, legato, strum, chop, arpeggiate, reverse, humanize |

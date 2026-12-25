@@ -49,6 +49,9 @@ public:
     void setHint(const juce::String&) override;
     void automate(Id target, const juce::String& param) override;
     void openProjectFile(const juce::File&) override;
+    /** Asks about unsaved changes, runs `load` and reports failure. */
+    void replaceProject(std::function<juce::Result()> load);
+    juce::PopupMenu templateMenu();
     std::vector<PluginChoice> plugins(bool instruments) override;
     void browserFoldersChanged() override { browser.refresh(); }
     juce::ApplicationCommandManager& commands() override { return manager; }

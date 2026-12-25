@@ -72,6 +72,7 @@ public:
     bool isPlaying() const { return engine.isPlaying(); }
     void togglePlay();
     void stop(); // a second stop returns to the start and silences everything
+    void silence(); // stops every note and effect tail
     void seek(int tick);
     double position() const { return engine.position(); }
 

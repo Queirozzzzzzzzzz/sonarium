@@ -34,6 +34,8 @@ public:
     /** A knob, fader or pedal that moved. The sustain pedal is not among them: it holds the notes. */
     struct Controller { int channel = 1, number = 0, value = 0; };
     bool nextController(Controller& c) { return controllers.pop(c); }
+    /** Forgets held keys and the pedal, for example when a device was unplugged with the pedal down. */
+    void releaseKeys();
     /** As if a MIDI device had sent it. */
     void receiveMidi(const juce::MidiMessage&);
 

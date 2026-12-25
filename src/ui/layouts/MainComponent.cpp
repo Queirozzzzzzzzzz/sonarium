@@ -775,7 +775,7 @@ bool MainComponent::perform(const InvocationInfo& info) {
             flip("typingKeyboard", false);
             owner.post(prefs.values().getBoolValue("typingKeyboard") ? "Typing keyboard on: Z to M and Q to U play notes" : "Typing keyboard off");
             break;
-        case app::panic: owner.audioEngine().panic(); break;
+        case app::panic: owner.silence(); break;
 
         case app::addSampler:
             chooseFile("Load a sound", File::getSpecialLocation(File::userMusicDirectory), owner.samples().supportedWildcard(), false, [this](const File& f) { owner.addSampleChannel(f.getFullPathName()); });

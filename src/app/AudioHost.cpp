@@ -80,6 +80,13 @@ void AudioHost::audioDeviceIOCallbackWithContext(const float* const* input, int 
             juce::FloatVectorOperations::clear(output[c], numSamples);
 }
 
+void AudioHost::releaseKeys() {
+    const juce::ScopedLock lock(midiLock);
+    pedal = false;
+    pressed.reset();
+    sustained.reset();
+}
+
 void AudioHost::receiveMidi(const juce::MidiMessage& message) {
     const juce::ScopedLock lock(midiLock);
     const auto play = [this](int key, float velocity, bool on) { engine.playMidiNote({ 0, key, velocity, on }); };

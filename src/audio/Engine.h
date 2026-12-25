@@ -99,7 +99,7 @@ public:
 
 private:
     struct ActiveNote { Id channel = 0; int key = 0, tag = 0; juce::int64 samplesLeft = 0; bool used = false; };
-    struct ChannelEvent { int channel; NoteEvent event; };
+    struct ChannelEvent { int channel; NoteEvent event; int order; }; // `order` decides between events on the same sample
     struct ClipVoice { Id clip = 0; double position = 0.0; int start = 0; double offset = 0.0; const SampleData* sample = nullptr; bool used = false, touched = false; };
 
     void publish(std::unique_ptr<RenderPlan>);
@@ -108,7 +108,7 @@ private:
     int samplesPerBeat() const noexcept;
     void processChunk(int numSamples) noexcept;
     void applyAutomation(double tick) noexcept;
-    void gatherLiveNotes() noexcept;
+    void gatherLiveNotes(int numSamples) noexcept;
     void gatherSequence(juce::Range<int> ticks, int numSamples) noexcept;
     void gatherPattern(const RenderPlan::PatternNode&, juce::Range<int> ticks, int clipStart, int clipEnd, int offset, int numSamples) noexcept;
     void advanceActiveNotes(int numSamples) noexcept;

@@ -207,6 +207,30 @@ struct EngineTests : juce::UnitTest {
             expect(early > 0.1f && late == 0.0f, juce::String(early) + " " + juce::String(late));
         }
 
+        beginTest("A tap shorter than a block sounds and ends");
+        {
+            ImpulseRig rig(48000.0);
+            const auto synth = rig.session.run("channel.add", makeArgs({ { "instrument", "synth" } })).id();
+            rig.update();
+            juce::AudioBuffer<float> block(2, 1000);
+            const auto play = [&](int blocks) {
+                float peak = 0.0f;
+                for (int i = 0; i < blocks; ++i) {
+                    rig.engine.process(block.getArrayOfWritePointers(), 2, 1000);
+                    peak = juce::jmax(peak, block.getMagnitude(0, 1000));
+                }
+                return peak;
+            };
+            play(1);
+            for (int i = 0; i < 3; ++i) { // several taps on one key
+                rig.engine.playMidiNote({ synth, 60, 0.9f, true });
+                rig.engine.playMidiNote({ synth, 60, 0.0f, false });
+            }
+            expect(play(2) > 0.001f, "heard");
+            play(100);
+            expect(play(2) == 0.0f, "ended");
+        }
+
         beginTest("A watched effect passes on its output");
         {
             ImpulseRig rig(48000.0);

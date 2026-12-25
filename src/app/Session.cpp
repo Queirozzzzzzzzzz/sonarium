@@ -233,11 +233,16 @@ void Session::togglePlay() {
 
 void Session::stop() {
     if (! isPlaying())
-        engine.panic();
+        silence();
     engine.stop();
     finishRecording();
     engine.seek(0);
     notifyTransport();
+}
+
+void Session::silence() {
+    host.releaseKeys();
+    engine.panic();
 }
 
 void Session::seek(int tick) {

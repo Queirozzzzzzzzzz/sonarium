@@ -1,6 +1,7 @@
 #include "audio/Engine.h"
 
 #include <algorithm>
+#include <bitset>
 
 namespace sonarium {
 
@@ -173,7 +174,7 @@ void Engine::processChunk(int numSamples) noexcept {
     reportedTempo = bpm;
     timeline.setSamplesPerTick(rate * 60.0 / (bpm * ticksPerBeat));
 
-    gatherLiveNotes();
+    gatherLiveNotes(numSamples);
     advanceActiveNotes(numSamples);
     if (playing) {
         // Offsets are measured before the timeline moves on.
@@ -183,7 +184,7 @@ void Engine::processChunk(int numSamples) noexcept {
         timeline = ahead;
     }
     std::sort(events.begin(), events.begin() + numEvents, [](const ChannelEvent& a, const ChannelEvent& b) {
-        return std::make_tuple(a.channel, a.event.offset, a.event.on, a.event.tag) < std::make_tuple(b.channel, b.event.offset, b.event.on, b.event.tag);
+        return std::tie(a.channel, a.event.offset, a.order, a.event.tag) < std::tie(b.channel, b.event.offset, b.order, b.event.tag);
     });
 
     for (auto& t : plan->tracks)
@@ -213,15 +214,26 @@ void Engine::applyAutomation(double tick) noexcept {
 }
 
 void Engine::addEvent(int channel, NoteEvent event) noexcept {
-    if (channel >= 0 && numEvents < (int) events.size())
-        events[(size_t) numEvents++] = { channel, event };
+    if (channel < 0 || numEvents >= (int) events.size())
+        return;
+    // Of the sequence, ends come before starts. Live notes keep the order in which they were played, as a quick
+    // tap starts and ends in the same block and must not end first.
+    const int order = event.tag >= liveTagBase ? 2 + numEvents : event.on ? 1 : 0;
+    events[(size_t) numEvents++] = { channel, event, order };
 }
 
-void Engine::gatherLiveNotes() noexcept {
+void Engine::gatherLiveNotes(int numSamples) noexcept {
+    std::bitset<128> started;
+    int offset = 0;
     const auto handle = [&](LiveNote note) {
+        const auto key = (size_t) juce::jlimit(0, 127, note.key);
+        if (note.on)
+            started[key] = true;
+        else if (started[key])
+            offset = numSamples - 1; // a tap within one block; without any length it would be silent
         if (note.channel == 0)
             note.channel = midiChannel;
-        addEvent(plan->channelIndex(note.channel), { 0, note.on, note.key, note.velocity, liveTagBase + note.key });
+        addEvent(plan->channelIndex(note.channel), { offset, note.on, note.key, note.velocity, liveTagBase + note.key });
         if (playing)
             recordedNotes.push({ note, timeline.position() });
     };

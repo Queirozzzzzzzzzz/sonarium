@@ -314,6 +314,11 @@ struct SessionTests : juce::UnitTest {
             expect(level() > 0.01f, "the key is still down");
             send(juce::MidiMessage::noteOff(1, 64));
             expect(level() == 0.0f, "silent");
+            send(juce::MidiMessage::controllerEvent(1, 64, 127)); // unplugged with the pedal down
+            s.silence();
+            send(juce::MidiMessage::noteOn(1, 60, 0.8f));
+            send(juce::MidiMessage::noteOff(1, 60));
+            expect(level() == 0.0f, "silencing also lets go of the pedal");
         }
 
         beginTest("Preferences survive a restart");

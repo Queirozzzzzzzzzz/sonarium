@@ -56,24 +56,35 @@ std::vector<std::pair<Id, juce::String>> ControlRecorder::follow(const Project& 
 }
 
 /** Keeps the points that a straight line between their neighbours would miss (Ramer-Douglas-Peucker). */
-static void simplify(const std::vector<AutomationPoint>& all, size_t from, size_t to, std::vector<AutomationPoint>& kept) {
+static std::vector<AutomationPoint> simplify(const std::vector<AutomationPoint>& all) {
     constexpr float tolerance = 0.006f;
-    float worst = 0.0f;
-    size_t at = from;
-    for (size_t i = from + 1; i < to; ++i) {
-        const float part = (float) (all[i].tick - all[from].tick) / (float) (all[to].tick - all[from].tick);
-        const float miss = std::abs(all[i].value - (all[from].value + (all[to].value - all[from].value) * part));
-        if (miss > worst) {
-            worst = miss;
-            at = i;
+    std::vector<bool> keep(all.size(), false);
+    keep.front() = keep.back() = true;
+    std::vector<std::pair<size_t, size_t>> open { { 0, all.size() - 1 } };
+    while (! open.empty()) {
+        const auto [from, to] = open.back();
+        open.pop_back();
+        float worst = tolerance;
+        size_t at = from;
+        for (size_t i = from + 1; i < to; ++i) {
+            const float part = (float) (all[i].tick - all[from].tick) / (float) (all[to].tick - all[from].tick);
+            const float miss = std::abs(all[i].value - (all[from].value + (all[to].value - all[from].value) * part));
+            if (miss > worst) {
+                worst = miss;
+                at = i;
+            }
         }
+        if (at == from)
+            continue;
+        keep[at] = true;
+        open.push_back({ from, at });
+        open.push_back({ at, to });
     }
-    if (worst > tolerance) {
-        simplify(all, from, at, kept);
-        simplify(all, at, to, kept);
-    } else {
-        kept.push_back(all[to]);
-    }
+    std::vector<AutomationPoint> kept;
+    for (size_t i = 0; i < all.size(); ++i)
+        if (keep[i])
+            kept.push_back(all[i]);
+    return kept;
 }
 
 std::vector<ControlRecorder::Take> ControlRecorder::finish() {
@@ -83,9 +94,7 @@ std::vector<ControlRecorder::Take> ControlRecorder::finish() {
         std::vector<AutomationPoint> all;
         for (const auto& [tick, value] : c.points)
             all.push_back({ tick - c.start, value, 0.0f });
-        take.points.push_back(all.front());
-        if (all.size() > 1)
-            simplify(all, 0, all.size() - 1, take.points);
+        take.points = simplify(all);
         takes.push_back(std::move(take));
     }
     controls.clear();

@@ -321,6 +321,28 @@ struct UiTests : juce::UnitTest {
             expectGreaterThan(renderer.renderToBuffer().getMagnitude(0, 44100), 0.05f);
         }
 
+        beginTest("A right click on a button opens its menu and does not press it");
+        {
+            App app;
+            juce::Component holder;
+            ToolButton button("Test", Icon::plus, "Test");
+            holder.addAndMakeVisible(button);
+            button.setBounds(0, 0, 40, 20);
+            int presses = 0, menus = 0;
+            button.onClick = [&] { ++presses; };
+            const auto click = [&](int modifiers) {
+                auto& b = static_cast<juce::Component&>(button);
+                b.mouseEnter(event(b, { 5.0f, 5.0f }, { 5.0f, 5.0f }, 0));
+                b.mouseDown(event(b, { 5.0f, 5.0f }, { 5.0f, 5.0f }, modifiers));
+                b.mouseDrag(event(b, { 6.0f, 5.0f }, { 5.0f, 5.0f }, modifiers));
+                b.mouseUp(event(b, { 6.0f, 5.0f }, { 5.0f, 5.0f }, modifiers));
+            };
+            click(right); // without a menu nothing happens
+            button.onMenu = [&] { ++menus; };
+            click(right);
+            expect(presses == 0 && menus == 1);
+        }
+
         beginTest("Tapping finds the tempo");
         {
             TapCounter counter;

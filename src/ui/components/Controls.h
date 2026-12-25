@@ -62,8 +62,26 @@ private:
     bool dragging = false;
 };
 
+/** A button that a right click does not press. It opens a menu instead, if there is one. */
+class ButtonWithMenu : public juce::Button {
+public:
+    using juce::Button::Button;
+    std::function<void()> onMenu;
+
+    void mouseDown(const juce::MouseEvent& e) override {
+        if (! e.mods.isPopupMenu())
+            juce::Button::mouseDown(e);
+        else if (onMenu != nullptr)
+            onMenu();
+    }
+    void mouseDrag(const juce::MouseEvent& e) override {
+        if (! e.mods.isPopupMenu())
+            juce::Button::mouseDrag(e);
+    }
+};
+
 /** A button with an icon, a text or both. */
-class ToolButton : public juce::Button {
+class ToolButton : public ButtonWithMenu {
 public:
     ToolButton(const juce::String& name, Icon, const juce::String& tooltip, bool showText = false);
     void setIcon(Icon i) { if (icon != i) { icon = i; repaint(); } }

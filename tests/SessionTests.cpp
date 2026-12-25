@@ -191,6 +191,70 @@ struct SessionTests : juce::UnitTest {
             expect(s.project().findPattern(s.currentPattern())->notesFor(channel).empty());
         }
 
+        beginTest("Recording knob movements into automation clips");
+        {
+            Session s;
+            auto& engine = s.audioEngine();
+            engine.prepare(48000.0);
+            const auto channel = s.project().channels.front().id;
+            const auto insert = s.project().mixer[1].id;
+            const auto delay = s.run("effect.add", makeArgs({ { "track", insert }, { "type", "delay" } })).id();
+            const auto pattern = s.currentPattern();
+            juce::Array<juce::var> clips { makeArgs({ { "kind", "pattern" }, { "source", pattern }, { "track", s.project().tracks[0].id }, { "start", 0 }, { "length", 3840 * 4 } }) };
+            s.run("clips.add", makeArgs({ { "clips", clips } }));
+            s.setControl(channel, "volume", 0.5f);
+            s.setControl(delay, "mix", 0.1f);
+            const auto before = s.project();
+
+            s.setRecordSource(Session::RecordSource::controls);
+            s.setRecordArmed(true);
+            s.togglePlay();
+            expect(s.isRecording() && s.songMode());
+            process(engine, 94); // 48128 samples, two beats and a bit
+            const int started = (int) s.position();
+            for (int i = 1; i <= 40; ++i) { // a ramp of about 0.85 beats
+                s.setControl(channel, "volume", 0.5f + 0.01f * (float) i, "drag");
+                process(engine, 2);
+            }
+            process(engine, 60);
+            s.setControl(delay, "mix", 0.7f);
+            s.setControl(0, "bpm", 90.0f);
+            process(engine, 10);
+            s.stop();
+            const auto& p = s.project();
+            expectEquals((int) p.automations.size(), 3);
+            expectEquals(p.findChannel(channel)->volume, 0.5f, "the value before the clip is back");
+            expect(p.findDevice(delay)->params == before.findDevice(delay)->params && p.bpm == before.bpm);
+            for (const auto& a : p.automations) {
+                const auto clip = std::find_if(p.clips->begin(), p.clips->end(), [&](const Clip& c) { return c.source == a.id && c.kind == ClipKind::automation; });
+                expect(clip != p.clips->end() && a.points->back().tick <= clip->length && a.points->front().tick == 0);
+                if (a.target != channel)
+                    continue;
+                expect(clip->start <= started && clip->start > started - ticksPerStep - 1);
+                expect(a.points->size() <= 6, "a straight movement needs few points, not " + juce::String(a.points->size()));
+                const auto at = [&](int tick) { return volumeSpec().denormalise(a.valueAt(tick - clip->start)); };
+                expectWithinAbsoluteError(at(started - 20), 0.5f, 0.02f);
+                expectWithinAbsoluteError(at(started + 820), 0.7f, 0.02f); // 20 times 1024 samples at 25 per tick
+                expectWithinAbsoluteError(at(started + 5000), 0.9f, 0.01f);
+            }
+            s.undo();
+            expect(s.project().automations.empty(), "one step");
+            s.setRecordArmed(false);
+
+            // In a second take the hand leads over the curve that is there
+            s.redo();
+            s.setRecordArmed(true);
+            s.togglePlay();
+            process(engine, 200);
+            s.setControl(channel, "volume", 0.0f);
+            process(engine, 40);
+            const auto peak = engine.channelState(channel)->meter.take();
+            process(engine, 100);
+            expect(engine.channelState(channel)->meter.take() == 0.0f, "silent although the curve says 0.9, " + juce::String(peak));
+            s.stop();
+            expectEquals((int) s.project().automations.size(), 4);
+        }
+
         beginTest("Preferences survive a restart");
         {
             {

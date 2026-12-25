@@ -6,7 +6,7 @@
 namespace sonarium {
 
 /** A round glass button, as in the media player of Windows 7. */
-class OrbButton : public juce::Button {
+class OrbButton : public ButtonWithMenu {
 public:
     OrbButton(const juce::String& name, Icon, juce::Colour tint, const juce::String& tooltip);
     void setIcon(Icon i) { if (icon != i) { icon = i; repaint(); } }
@@ -69,7 +69,7 @@ private:
     ModeSwitch mode { *this };
     OrbButton play { "Play", Icon::play, juce::Colour(0xff39a0e8), "Play or pause (Space)" };
     OrbButton stop { "Stop", Icon::stop, juce::Colour(0xff8fb2cc), "Stop; press again to return to the start" };
-    OrbButton record { "Record", Icon::record, juce::Colour(0xffe06a5a), "Record; right click to choose notes or audio (R)" };
+    OrbButton record { "Record", Icon::record, juce::Colour(0xffe06a5a), "Record; right click to choose what (R)" };
     ToolButton metronome { "Metronome", Icon::metronome, "Metronome (Ctrl+M)" };
     ToolButton loop { "Loop", Icon::loop, "Loop the marked region of the song" };
     ToolButton typing { "Typing keyboard", Icon::keyboard, "Play notes with the computer keyboard (Ctrl+T)" };

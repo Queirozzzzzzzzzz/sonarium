@@ -1,0 +1,95 @@
+#include "app/ControlRecorder.h"
+
+namespace sonarium {
+
+std::vector<std::pair<Id, juce::String>> ControlRecorder::follow(const Project& before, const Project& now, int tick) {
+    std::vector<std::pair<Id, juce::String>> fresh;
+    const auto compare = [&](Id target, const ParamSpec& spec, const juce::String& param, float from, float to) {
+        if (from == to || spec.scale == ParamSpec::Scale::choice)
+            return;
+        const auto [found, isNew] = controls.try_emplace({ target, param });
+        auto& c = found->second;
+        if (isNew) {
+            c.original = from;
+            c.lastValue = spec.normalise(from);
+            c.start = tick / ticksPerStep * ticksPerStep;
+            c.points[c.start] = c.lastValue;
+            fresh.push_back(found->first);
+        } else if (tick < c.last) { // the song has looped
+            const int start = tick / ticksPerStep * ticksPerStep;
+            if (start < c.start)
+                c.points.try_emplace(c.start = start, c.lastValue);
+        } else {
+            c.points.erase(c.points.upper_bound(c.last), c.points.lower_bound(tick));
+        }
+        if ((isNew || tick - c.last > ticksPerStep / 4) && tick - 1 > c.start) // it rested until now
+            c.points[tick - 1] = c.lastValue;
+        c.points[tick] = c.lastValue = spec.normalise(to);
+        c.last = tick;
+    };
+    const auto compareDevice = [&](const Device& a, const Device& b) {
+        const auto* type = findDeviceType(b.type);
+        if (type != nullptr && a.id == b.id && a.type == b.type && a.params.size() == b.params.size() && b.params.size() == type->params.size())
+            for (size_t i = 0; i < b.params.size(); ++i)
+                compare(b.id, type->params[i], type->params[i].id, a.params[i], b.params[i]);
+    };
+
+    compare(0, tempoSpec(), tempoSpec().id, (float) before.bpm, (float) now.bpm);
+    for (const auto& c : now.channels)
+        if (const auto* old = before.findChannel(c.id)) {
+            compare(c.id, volumeSpec(), volumeSpec().id, old->volume, c.volume);
+            compare(c.id, panSpec(), panSpec().id, old->pan, c.pan);
+            compareDevice(old->instrument, c.instrument);
+        }
+    for (const auto& t : now.mixer)
+        if (const auto* old = before.findMixerTrack(t.id)) {
+            compare(t.id, volumeSpec(), volumeSpec().id, old->volume, t.volume);
+            compare(t.id, panSpec(), panSpec().id, old->pan, t.pan);
+            for (const auto& s : t.sends)
+                if (const auto* send = before.findSend(t.id, sendParam(s.target)))
+                    compare(t.id, volumeSpec(), sendParam(s.target), send->amount, s.amount);
+            for (const auto& e : t.effects)
+                if (const auto* effect = findById(old->effects, e.id))
+                    compareDevice(*effect, e);
+        }
+    return fresh;
+}
+
+/** Keeps the points that a straight line between their neighbours would miss (Ramer-Douglas-Peucker). */
+static void simplify(const std::vector<AutomationPoint>& all, size_t from, size_t to, std::vector<AutomationPoint>& kept) {
+    constexpr float tolerance = 0.006f;
+    float worst = 0.0f;
+    size_t at = from;
+    for (size_t i = from + 1; i < to; ++i) {
+        const float part = (float) (all[i].tick - all[from].tick) / (float) (all[to].tick - all[from].tick);
+        const float miss = std::abs(all[i].value - (all[from].value + (all[to].value - all[from].value) * part));
+        if (miss > worst) {
+            worst = miss;
+            at = i;
+        }
+    }
+    if (worst > tolerance) {
+        simplify(all, from, at, kept);
+        simplify(all, at, to, kept);
+    } else {
+        kept.push_back(all[to]);
+    }
+}
+
+std::vector<ControlRecorder::Take> ControlRecorder::finish() {
+    std::vector<Take> takes;
+    for (const auto& [name, c] : controls) {
+        Take take { name.first, name.second, c.original, c.start, {} };
+        std::vector<AutomationPoint> all;
+        for (const auto& [tick, value] : c.points)
+            all.push_back({ tick - c.start, value, 0.0f });
+        take.points.push_back(all.front());
+        if (all.size() > 1)
+            simplify(all, 0, all.size() - 1, take.points);
+        takes.push_back(std::move(take));
+    }
+    controls.clear();
+    return takes;
+}
+
+} // namespace sonarium

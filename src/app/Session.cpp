@@ -40,6 +40,22 @@ CommandResult Session::run(const juce::String& name, const juce::var& args, cons
     return result;
 }
 
+CommandResult Session::setControl(Id target, const juce::String& param, float value, const juce::String& mergeKey) {
+    const auto with = [](const juce::String& name, const juce::var& v, juce::var args = makeArgs({})) {
+        args.getDynamicObject()->setProperty(name, v);
+        return args;
+    };
+    if (target == 0)
+        return run("project.set", with(param, value), mergeKey);
+    if (project().findChannel(target) != nullptr)
+        return run("channel.set", with(param, value, makeArgs({ { "channel", target } })), mergeKey);
+    if (const auto* send = project().findSend(target, param))
+        return run("mixer.send", makeArgs({ { "track", target }, { "target", send->target }, { "amount", value } }), mergeKey);
+    if (project().findMixerTrack(target) != nullptr)
+        return run("mixer.set", with(param, value, makeArgs({ { "track", target } })), mergeKey);
+    return run("device.set", makeArgs({ { "device", target }, { "params", with(param, value) } }), mergeKey);
+}
+
 void Session::storePluginStates(bool immediately) {
     if (store.inTransaction())
         return;
@@ -87,7 +103,11 @@ void Session::projectChanged(const Project& before, const Project& now) {
         if (const auto* sample = clip.kind == ClipKind::audio ? now.findSample(clip.source) : nullptr)
             variants.insert({ sample->path, variantFor(now, clip) });
     library.keepVariants(variants);
-    if (oldPattern != pattern)
+    bool playbackChanged = oldPattern != pattern;
+    if (recordingControls && isPlaying())
+        for (const auto& moved : controls.follow(before, now, (int) engine.position()))
+            playbackChanged |= playback.manual.insert(moved).second; // from now on the hand leads, not an older curve
+    if (playbackChanged)
         engine.setPlayback(playback);
     listeners.call([&](Listener& l) { l.projectChanged(before, now); });
     if (oldPattern != pattern || oldChannel != channel || oldTrack != mixerTrack)
@@ -218,7 +238,7 @@ juce::File Session::recordingFolder() const {
 }
 
 void Session::setRecordArmed(bool on) {
-    if (on && captureAudio)
+    if (on && source == RecordSource::audio)
         if (const auto error = host.enableInput(); error.isNotEmpty()) {
             post(error, true);
             on = false;
@@ -229,14 +249,29 @@ void Session::setRecordArmed(bool on) {
     notifyTransport();
 }
 
+void Session::setRecordSource(RecordSource wanted) {
+    if (wanted == source)
+        return;
+    const bool wasArmed = armed;
+    if (armed)
+        setRecordArmed(false); // ends a take
+    source = wanted;
+    if (wasArmed)
+        setRecordArmed(true); // may have to open an input
+    notifyTransport();
+}
+
 void Session::startRecording() {
-    if (! captureAudio)
-        setSongMode(false); // notes go into the current pattern
+    setSongMode(source == RecordSource::notes ? false : source == RecordSource::controls ? true : songMode()); // notes go into the current pattern
+    if (source == RecordSource::controls) {
+        recordingControls = true;
+        return;
+    }
     recordStartTick = (int) engine.position();
     RecordedNote stale;
     while (engine.nextRecordedNote(stale)) {}
     heldNotes.clear();
-    if (! captureAudio) {
+    if (source == RecordSource::notes) {
         recordingNotes = true;
         recordGesture = newGesture();
         return;
@@ -246,7 +281,38 @@ void Session::startRecording() {
         post(result.getErrorMessage(), true);
 }
 
+void Session::finishControls() {
+    recordingControls = false;
+    const auto takes = controls.finish();
+    playback.manual.clear();
+    applyPlayback();
+    if (takes.empty())
+        return;
+    store.beginTransaction("Record automation");
+    int added = 0;
+    for (const auto& take : takes) {
+        const auto* spec = project().findParam(take.target, take.param);
+        if (spec == nullptr) // deleted during the take
+            continue;
+        juce::Array<juce::var> points;
+        for (const auto& p : take.points)
+            points.add(makeArgs({ { "tick", p.tick }, { "value", p.value } }));
+        const auto curve = run("automation.add", makeArgs({ { "target", take.target }, { "param", take.param }, { "points", points } }));
+        if (! curve.ok())
+            continue;
+        const int length = (take.points.back().tick / ticksPerBeat + 1) * ticksPerBeat; // afterwards the last value stays
+        run("clips.add", makeArgs({ { "clips", juce::Array<juce::var> { makeArgs({ { "kind", "automation" }, { "source", curve.id() },
+            { "track", freeTrack(take.start, length, "Automation") }, { "start", take.start }, { "length", length } }) } } }));
+        setControl(take.target, take.param, take.original); // what applies before the first clip
+        ++added;
+    }
+    store.commitTransaction();
+    post(added == 1 ? "Recorded an automation clip" : "Recorded " + juce::String(added) + " automation clips");
+}
+
 void Session::finishRecording() {
+    if (recordingControls)
+        finishControls();
     if (recordingNotes) {
         collectRecordedNotes();
         const auto end = engine.position();

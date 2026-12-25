@@ -263,7 +263,7 @@ void ValueControl::typeValue() {
 
 // ---- ToolButton ----
 
-ToolButton::ToolButton(const juce::String& name, Icon i, const juce::String& tooltip, bool text) : Button(name), icon(i), showText(text) {
+ToolButton::ToolButton(const juce::String& name, Icon i, const juce::String& tooltip, bool text) : ButtonWithMenu(name), icon(i), showText(text) {
     setTooltip(tooltip);
     setButtonText(name);
     setWantsKeyboardFocus(false);

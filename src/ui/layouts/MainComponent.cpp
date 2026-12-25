@@ -532,6 +532,7 @@ const std::vector<CommandSpec>& commandSpecs() {
         { app::panic, "Silence all sound", "Stop every note and effect tail", "Transport", Icon::mute, { K('h', ctrl, 0) } },
         { app::recordNotes, "Record notes", "Record MIDI and typing keyboard into the pattern", "Transport", Icon::count, {} },
         { app::recordAudio, "Record audio", "Record the microphone or line input into the playlist", "Transport", Icon::microphone, {} },
+        { app::recordControls, "Record knob movements", "Write what you do with knobs and faders during the song into automation clips", "Transport", Icon::count, {} },
         { app::countIn, "Count in before recording", "Click for one bar before a recording starts", "Transport", Icon::count, {} },
         { app::nextMarker, "Next marker", "Move the playhead to the next marker", "Transport", Icon::count, { K(K::pageDownKey) } },
         { app::previousMarker, "Previous marker", "Move the playhead to the marker before", "Transport", Icon::count, { K(K::pageUpKey) } },
@@ -610,8 +611,9 @@ void MainComponent::getCommandInfo(juce::CommandID id, juce::ApplicationCommandI
         case app::nextMarker:
         case app::previousMarker: info.setActive(! p.markers.empty()); break;
         case app::typingKeyboard: info.setTicked(owner.preferences().values().getBoolValue("typingKeyboard", false)); break;
-        case app::recordNotes: info.setTicked(! owner.recordsAudio()); break;
-        case app::recordAudio: info.setTicked(owner.recordsAudio()); break;
+        case app::recordNotes: info.setTicked(owner.recordSource() == Session::RecordSource::notes); break;
+        case app::recordAudio: info.setTicked(owner.recordSource() == Session::RecordSource::audio); break;
+        case app::recordControls: info.setTicked(owner.recordSource() == Session::RecordSource::controls); break;
         case app::showPlaylist: info.setTicked(visible(PanelType::playlist)); break;
         case app::showChannelRack: info.setTicked(visible(PanelType::channelRack)); break;
         case app::showPianoRoll: info.setTicked(visible(PanelType::pianoRoll)); break;
@@ -674,7 +676,7 @@ juce::PopupMenu MainComponent::getMenuForIndex(int index, const juce::String&) {
             break;
         }
         case 4:
-            add({ app::playPause, app::stop, app::rewind, app::record, app::recordNotes, app::recordAudio, app::countIn, 0, app::previousMarker, app::nextMarker, 0, app::toggleMode, app::metronome, app::loop, app::followPlayback, app::typingKeyboard, app::panic, 0, app::sampleFolders, app::scanPlugins, app::settings });
+            add({ app::playPause, app::stop, app::rewind, app::record, app::recordNotes, app::recordAudio, app::recordControls, app::countIn, 0, app::previousMarker, app::nextMarker, 0, app::toggleMode, app::metronome, app::loop, app::followPlayback, app::typingKeyboard, app::panic, 0, app::sampleFolders, app::scanPlugins, app::settings });
             break;
         default: add({ app::shortcuts, app::about }); break;
     }
@@ -736,8 +738,9 @@ bool MainComponent::perform(const InvocationInfo& info) {
         case app::playPause: owner.togglePlay(); break;
         case app::stop: owner.stop(); break;
         case app::record: owner.setRecordArmed(! owner.isRecordArmed()); break;
-        case app::recordNotes: owner.setRecordsAudio(false); break;
-        case app::recordAudio: owner.setRecordsAudio(true); break;
+        case app::recordNotes: owner.setRecordSource(Session::RecordSource::notes); break;
+        case app::recordAudio: owner.setRecordSource(Session::RecordSource::audio); break;
+        case app::recordControls: owner.setRecordSource(Session::RecordSource::controls); break;
         case app::toggleMode: owner.setSongMode(! owner.songMode()); break;
         case app::countIn: prefs.values().setValue("countIn", ! prefs.values().getBoolValue("countIn", false)); break;
         case app::nextMarker:

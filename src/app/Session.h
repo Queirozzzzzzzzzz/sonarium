@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/AudioHost.h"
+#include "app/ControlRecorder.h"
 #include "app/Preferences.h"
 #include "app/Recovery.h"
 #include "audio/plugins/PluginHost.h"
@@ -44,6 +45,8 @@ public:
     CommandResult run(const juce::String& name, const juce::var& args, const juce::String& mergeKey = {});
     /** A new merge key, for the duration of one mouse drag. */
     juce::String newGesture() { return "gesture" + juce::String(++gestureCounter); }
+    /** Sets anything that can be automated, by the names that automation uses. Plugin parameters are not included. */
+    CommandResult setControl(Id target, const juce::String& param, float value, const juce::String& mergeKey = {});
     /** Takes over what was changed in plugin windows. Happens by itself a few times a second. */
     void storePluginStates(bool immediately = true);
     void undo(int steps = 1);
@@ -72,9 +75,10 @@ public:
     bool isRecordArmed() const { return armed; }
     void setRecordArmed(bool);
     /** What to capture while armed. */
-    bool recordsAudio() const { return captureAudio; }
-    void setRecordsAudio(bool shouldRecordAudio) { captureAudio = shouldRecordAudio; }
-    bool isRecording() const { return recorder.isRecording() || recordingNotes; }
+    enum class RecordSource { notes, audio, controls };
+    RecordSource recordSource() const { return source; }
+    void setRecordSource(RecordSource);
+    bool isRecording() const { return recorder.isRecording() || recordingNotes || recordingControls; }
 
     void playNote(Id channelId, int key, float velocity, bool on) { engine.playNote({ channelId, key, velocity, on }); }
     void previewSample(const juce::String& path);
@@ -122,6 +126,7 @@ private:
     void applyPlayback();
     void startRecording();
     void finishRecording();
+    void finishControls();
     void collectRecordedNotes();
     void storeRecordedNote(RecordedNote started, double endTick);
     void notifySelection() { listeners.call([](Listener& l) { l.selectionChanged(); }); }
@@ -141,7 +146,9 @@ private:
     Id pattern = 0, channel = 0, mixerTrack = 0;
     int gestureCounter = 0;
 
-    bool armed = false, captureAudio = false, recordingNotes = false;
+    RecordSource source = RecordSource::notes;
+    bool armed = false, recordingNotes = false, recordingControls = false;
+    ControlRecorder controls;
     int recordStartTick = 0;
     juce::String recordGesture, pendingPreview;
     std::map<std::pair<Id, int>, RecordedNote> heldNotes;

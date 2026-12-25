@@ -6,7 +6,7 @@ namespace sonarium {
 
 using juce::Rectangle;
 
-OrbButton::OrbButton(const juce::String& name, Icon i, juce::Colour c, const juce::String& tooltip) : Button(name), icon(i), tint(c) {
+OrbButton::OrbButton(const juce::String& name, Icon i, juce::Colour c, const juce::String& tooltip) : ButtonWithMenu(name), icon(i), tint(c) {
     setTooltip(tooltip);
     setWantsKeyboardFocus(false);
     setMouseClickGrabsKeyboardFocus(false);
@@ -129,9 +129,15 @@ TopBar::TopBar(Shell& s, juce::MenuBarModel& model) : Panel(s), menu(&model) {
     const auto runs = [this](juce::Button& b, int id) { b.onClick = [this, id] { shell.commands().invokeDirectly(id, true); }; };
     runs(play, app::playPause);
     runs(stop, app::stop);
-    record.onClick = [this] {
-        if (! juce::ModifierKeys::getCurrentModifiers().isPopupMenu())
-            shell.commands().invokeDirectly(app::record, true);
+    runs(record, app::record);
+    record.onMenu = [this] {
+        juce::PopupMenu choices;
+        for (const int id : std::initializer_list<int> { app::recordNotes, app::recordAudio, app::recordControls, 0, app::countIn })
+            if (id == 0)
+                choices.addSeparator();
+            else
+                choices.addCommandItem(&shell.commands(), id);
+        choices.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(record));
     };
     runs(metronome, app::metronome);
     runs(loop, app::loop);
@@ -139,13 +145,10 @@ TopBar::TopBar(Shell& s, juce::MenuBarModel& model) : Panel(s), menu(&model) {
     runs(previousPattern, app::previousPattern);
     runs(nextPattern, app::nextPattern);
     runs(addPattern, app::addPattern);
-    for (const auto& [button, id] : { std::pair<ToolButton*, int> { &undo, app::undo }, { &redo, app::redo } })
-        button->onClick = [this, b = button, id = id] {
-            if (juce::ModifierKeys::getCurrentModifiers().isPopupMenu())
-                historyMenu(session).showMenuAsync(juce::PopupMenu::Options().withTargetComponent(b));
-            else
-                shell.commands().invokeDirectly(id, true);
-        };
+    runs(undo, app::undo);
+    runs(redo, app::redo);
+    for (auto* button : { &undo, &redo })
+        button->onMenu = [this, button] { historyMenu(session).showMenuAsync(juce::PopupMenu::Options().withTargetComponent(button)); };
     runs(save, app::save);
 
     pattern.setWantsKeyboardFocus(false);

@@ -6,6 +6,7 @@
 
 #include <atomic>
 #include <functional>
+#include <set>
 
 namespace sonarium {
 
@@ -112,6 +113,7 @@ struct RenderPlan {
 struct PlaybackSettings {
     bool songMode = false, metronome = false;
     Id pattern = 0;
+    std::set<std::pair<Id, juce::String>> manual; // parameters whose automation gives way to the user's hand
     SamplePtr preview;
     int previewSerial = 0;
 };

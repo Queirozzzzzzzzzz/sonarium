@@ -249,6 +249,8 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
         return -1;
     };
     for (auto& [parameter, clips] : automationClips) {
+        if (settings.manual.contains(parameter))
+            continue;
         const auto& a = clips.front().curve;
         const auto* spec = project.findParam(a.target, a.param);
         int slot = -1;

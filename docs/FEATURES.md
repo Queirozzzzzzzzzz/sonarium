@@ -31,6 +31,7 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 | Sidechain input for the compressor | Done | From any track that does not depend on it |
 | Spectrum in the equalizer, gain reduction of compressor and limiter | Done | |
 | Automation of every built-in and plugin parameter, volume, panning, send level and tempo | Done | Curved segments |
+| Recording knob and fader movements into automation clips | Done | Options > Record knob movements, or right click the record button; not for plugin windows |
 | Audio clips: volume, fades, pitch, speed, reverse, follow the tempo | Done | Prepared in the background, never on the audio thread |
 | VST3 instruments and effects | Done | Separate scan process, own window, state in undo and project, latency compensation |
 | Audio recording | Partial | Tested with synthetic input; not yet with a real microphone |

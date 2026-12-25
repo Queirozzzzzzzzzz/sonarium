@@ -33,13 +33,19 @@ static void blur(juce::Image& image, int radius) {
 }
 
 void Backdrop::update(juce::Rectangle<int> area, float scale, const Theme& t) {
-    const std::tuple<bool, bool, int> newKey { t.dark, t.aero, t.hue };
-    if (area == bounds && juce::approximatelyEqual(scale, pixelScale) && key == newKey && sharp.isValid())
+    if (theme && area == bounds && juce::approximatelyEqual(scale, pixelScale) && t.dark == theme->dark && t.aero == theme->aero && t.hue == theme->hue)
         return;
     bounds = area;
     pixelScale = scale;
-    key = newKey;
-    const int w = juce::jmax(1, juce::roundToInt((float) area.getWidth() * scale)), h = juce::jmax(1, juce::roundToInt((float) area.getHeight() * scale));
+    theme = t;
+    stale = true;
+}
+
+void Backdrop::render() const {
+    if (! std::exchange(stale, false))
+        return;
+    const auto& t = *theme;
+    const int w = juce::jmax(1, juce::roundToInt((float) bounds.getWidth() * pixelScale)), h = juce::jmax(1, juce::roundToInt((float) bounds.getHeight() * pixelScale));
     const auto full = juce::Rectangle<int>(w, h).toFloat();
 
     juce::Image image(juce::Image::RGB, w, h, false, juce::SoftwareImageType());
@@ -73,6 +79,7 @@ void Backdrop::update(juce::Rectangle<int> area, float scale, const Theme& t) {
 }
 
 void Backdrop::paint(juce::Graphics& g, juce::Rectangle<int> area) const {
+    render();
     if (! sharp.isValid())
         return;
     juce::Graphics::ScopedSaveState state(g);
@@ -81,6 +88,7 @@ void Backdrop::paint(juce::Graphics& g, juce::Rectangle<int> area) const {
 }
 
 void Backdrop::paintGlass(juce::Graphics& g, juce::Rectangle<int> area, juce::Point<int> origin) const {
+    render();
     if (! frosted.isValid())
         return;
     juce::Graphics::ScopedSaveState state(g);

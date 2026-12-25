@@ -46,18 +46,16 @@ public:
             session->audio().setSilent(true);
         window = std::make_unique<MainWindow>(*session, look);
         window->setVisible(true);
-        const auto saved = prefs.values().getXmlValue("audioDevice");
-        if (const auto error = session->audio().open(saved.get()); error.isNotEmpty())
-            session->post("No sound: " + error, true);
         if (options.demo)
             session->openDemo();
         else if (options.project.existsAsFile())
             window->contents().openProjectFile(options.project);
         window->contents().offerRecovery();
-        if (options.play) {
-            session->setSongMode(true);
-            session->togglePlay();
-        }
+        // Some drivers take a second to start and stop everything meanwhile, so the window is drawn first
+        juce::Timer::callAfterDelay(120, [play = options.play] {
+            if (auto* app = dynamic_cast<Application*>(getInstance()); app != nullptr && app->session != nullptr)
+                app->startAudio(play);
+        });
         if (options.exitAfter > 0) {
             reportFile = options.report;
             startTimer(options.exitAfter * 1000);
@@ -82,6 +80,18 @@ public:
     void anotherInstanceStarted(const juce::String&) override {}
 
 private:
+    void startAudio(bool play) {
+        if (auto* peer = window->getPeer())
+            peer->performAnyPendingRepaintsNow();
+        const auto saved = session->preferences().values().getXmlValue("audioDevice");
+        if (const auto error = session->audio().open(saved.get()); error.isNotEmpty())
+            session->post("No sound: " + error, true);
+        if (play) {
+            session->setSongMode(true);
+            session->togglePlay();
+        }
+    }
+
     void timerCallback() override {
         auto& devices = session->audio().devices();
         if (reportFile.isNotEmpty()) {

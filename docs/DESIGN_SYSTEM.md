@@ -26,7 +26,7 @@ knobs, icons and lists together. The accent hue (View > Accent colour) shifts th
 - Compact: rows are 22 to 31 px high, tool buttons 23 to 28 px. Panels fill their window; no large margins.
 - Read-outs, playhead and selection use the accent; green lights mean "on"; red is only for recording,
   clipping and errors.
-- Glass is a blurred copy of the backdrop made once per resize (`Backdrop`). Never blur while painting.
+- Glass is a blurred copy of the backdrop, made once when it is first painted after a resize (`Backdrop`). Never blur while painting.
 - A panel that fills its whole area is `setOpaque(true)`, so that glass and scenery behind it are not drawn again with
   every step of the playhead. In `paint`, skip what lies outside `g.getClipBounds()`.
 - Repaint only what moved. Playheads and meters invalidate narrow strips from `Panel::frame()`.

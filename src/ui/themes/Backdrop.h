@@ -8,7 +8,7 @@ namespace sonarium {
     costs one image copy instead of a blur per frame. */
 class Backdrop {
 public:
-    /** Renders again only if something changed. */
+    /** Says how it should look. It is rendered when it is painted next, so several changes cost one. */
     void update(juce::Rectangle<int> area, float scale, const Theme&);
 
     void paint(juce::Graphics&, juce::Rectangle<int> area) const;
@@ -16,10 +16,13 @@ public:
     void paintGlass(juce::Graphics&, juce::Rectangle<int> area, juce::Point<int> origin) const;
 
 private:
-    juce::Image sharp, frosted;
+    void render() const;
+
+    mutable juce::Image sharp, frosted;
     juce::Rectangle<int> bounds;
     float pixelScale = 0.0f;
-    std::tuple<bool, bool, int> key;
+    std::optional<Theme> theme;
+    mutable bool stale = false;
 };
 
 } // namespace sonarium

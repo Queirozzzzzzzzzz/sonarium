@@ -285,7 +285,8 @@ void Browser::activate(const DragItem& item) {
                 session.run("effect.add", makeArgs({ { "track", session.currentMixerTrack() }, { "type", item.value } }));
             break;
         case DragItem::Type::pattern:
-        case DragItem::Type::automation: break;
+        case DragItem::Type::automation:
+        case DragItem::Type::device: break;
     }
 }
 

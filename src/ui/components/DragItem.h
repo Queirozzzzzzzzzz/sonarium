@@ -10,10 +10,10 @@ namespace sonarium {
 
 /** What is being dragged between panels. */
 struct DragItem {
-    enum class Type { sample, project, midi, pattern, automation, instrument, effect };
+    enum class Type { sample, project, midi, pattern, automation, instrument, effect, device };
     Type type = Type::sample;
     juce::String value; // path, or device type
-    Id id = 0;          // pattern or automation
+    Id id = 0;          // pattern, automation, or an effect that is in the mixer already
     juce::String label; // plugin name
 
     juce::var toVar() const {

@@ -165,5 +165,19 @@ bool createsFeedback(const Project& p, Id track, Id output) {
     return false;
 }
 
+juce::Result insertEffect(Project& p, Id track, Device effect, int index) {
+    auto* t = findById(p.mixer, track);
+    if (t == nullptr)
+        return missing("mixer track", track);
+    if ((int) t->effects.size() >= maxEffects)
+        return juce::Result::fail("This mixer track already has " + juce::String(maxEffects) + " effects");
+    if (effect.sidechain == track)
+        effect.sidechain = 0; // it hears its own track anyway
+    if (effect.sidechain != 0 && createsFeedback(p, effect.sidechain, track))
+        return juce::Result::fail(effect.displayName() + " listens to a track that " + t->name + " feeds");
+    t->effects.insert(t->effects.begin() + std::min(index, (int) t->effects.size()), std::move(effect));
+    return juce::Result::ok();
+}
+
 } // namespace edit
 } // namespace sonarium

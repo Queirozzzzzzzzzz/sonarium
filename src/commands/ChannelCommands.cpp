@@ -134,14 +134,7 @@ void registerChannelCommands(CommandRegistry& r) {
     r.add({ "channel.move", "Move channel", "Moves a channel to another position in the rack.", {
         channel, integerParam("index", "New position from 0.", 0, 100000).asRequired() },
         [](Project& p, const Args& a, juce::var&) {
-            const auto id = a.id("channel");
-            const auto found = std::find_if(p.channels.begin(), p.channels.end(), [&](const Channel& c) { return c.id == id; });
-            if (found == p.channels.end())
-                return edit::missing("channel", id);
-            auto moved = std::move(*found);
-            p.channels.erase(found);
-            p.channels.insert(p.channels.begin() + std::min(a.integer("index"), (int) p.channels.size()), std::move(moved));
-            return juce::Result::ok();
+            return edit::moveTo(p.channels, a.id("channel"), a.integer("index"), "channel");
         } });
 
     r.add({ "device.set", "Change parameter", "Changes parameters of an instrument or effect, or switches it on or off.", {

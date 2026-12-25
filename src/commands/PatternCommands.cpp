@@ -92,6 +92,10 @@ void registerPatternCommands(CommandRegistry& r) {
             return juce::Result::ok();
         } });
 
+    r.add({ "pattern.move", "Move pattern", "Moves a pattern to another position in the list.", {
+        pattern, integerParam("index", "New position from 0.", 0, 100000).asRequired() },
+        [](Project& p, const Args& a, juce::var&) { return edit::moveTo(p.patterns, a.id("pattern"), a.integer("index"), "pattern"); } });
+
     r.add({ "pattern.remove", "Delete pattern", "Deletes a pattern and its playlist clips.", { pattern },
         [](Project& p, const Args& a, juce::var&) {
             const auto id = a.id("pattern");

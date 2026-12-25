@@ -53,9 +53,13 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
     void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
     void mouseMove(const juce::MouseEvent& e) override { setHovered(slotAt(e.getPosition())); }
     void mouseExit(const juce::MouseEvent&) override { setHovered(-1); }
     bool isInterestedInDragSource(const SourceDetails&) override;
+    void itemDragMove(const SourceDetails& d) override { setHovered(slotAt(d.localPosition.toInt())); }
+    void itemDragExit(const SourceDetails&) override { setHovered(-1); }
     void itemDropped(const SourceDetails&) override;
 
 private:
@@ -79,6 +83,7 @@ private:
     std::vector<SendRow> sends;
     ToolButton addSend { "Add send...", Icon::plus, "Also send this track to another one, such as a shared reverb", true };
     int hovered = -1, sendsTop = 0;
+    Id pressed = 0; // the effect that opens when the button is let go
     Id shownTrack = 0;
 };
 
@@ -142,6 +147,20 @@ public:
         const auto result = session.run("effect.add", args);
         if (result.ok())
             shell.editDevice(result.id());
+    }
+    /** Moves an effect to another track or place, or copies it. */
+    void placeEffect(Id effect, Id track, int index, bool copy) {
+        auto args = makeArgs({ { "device", effect }, { "track", track } });
+        if (index >= 0)
+            args.getDynamicObject()->setProperty("index", index);
+        session.run(copy ? "effect.duplicate" : "effect.move", args);
+    }
+    juce::PopupMenu trackMenu(Id without, std::function<void(Id)> choose) {
+        juce::PopupMenu menu;
+        for (const auto& m : session.project().mixer)
+            if (m.id != without)
+                menu.addItem(m.name, (int) m.effects.size() < maxEffects, false, [choose, id = m.id] { choose(id); });
+        return menu;
     }
     juce::PopupMenu effectMenu(Id track, int index) {
         juce::PopupMenu menu;
@@ -303,18 +322,30 @@ void Strip::showMenu() {
     menu.addSubMenu("Colour", colourMenu(m->colour, [this](juce::uint32 c) { set("colour", colourToText(c)); }));
     menu.addSubMenu("Add effect", desk.effectMenu(id, -1), (int) m->effects.size() < maxEffects);
     menu.addSeparator();
+    const int index = (int) (m - p.mixer.data());
+    const auto move = [this](int to) { desk.current().run("mixer.move", makeArgs({ { "track", id }, { "index", to } })); };
+    menu.addItem("Move left", index > 1, false, [move, index] { move(index - 1); });
+    menu.addItem("Move right", ! master && index + 1 < (int) p.mixer.size(), false, [move, index] { move(index + 1); });
+    menu.addSeparator();
     menu.addItem("Delete track", ! master, false, [this] { desk.current().run("mixer.remove", makeArgs({ { "track", id } })); });
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(*this).withMousePosition());
 }
 
 bool Strip::isInterestedInDragSource(const SourceDetails& d) {
     const auto item = DragItem::from(d);
-    return item && item->type == DragItem::Type::effect;
+    return item && (item->type == DragItem::Type::effect || item->type == DragItem::Type::device);
 }
 
 void Strip::itemDropped(const SourceDetails& d) {
     dropping = false;
+    repaint();
     const auto item = DragItem::from(d);
+    if (item->type == DragItem::Type::device) {
+        const bool copy = juce::ModifierKeys::currentModifiers.isCtrlDown();
+        if (copy || findById(track()->effects, item->id) == nullptr)
+            desk.placeEffect(item->id, id, -1, copy);
+        return;
+    }
     desk.current().selectMixerTrack(id);
     desk.addEffect(id, item->value, item->label);
 }
@@ -322,6 +353,7 @@ void Strip::itemDropped(const SourceDetails& d) {
 // ---- Effect rack ----
 
 EffectRack::EffectRack(Desk& d) : desk(d) {
+    setComponentID("effectRack"); // for automated tests
     output.setTooltip("Where this track sends its sound");
     output.setWantsKeyboardFocus(false);
     output.onChange = [this] { if (output.getSelectedId() > 0) desk.current().run("mixer.set", makeArgs({ { "track", desk.current().currentMixerTrack() }, { "output", output.getSelectedId() } })); };
@@ -470,7 +502,7 @@ void EffectRack::mouseDown(const juce::MouseEvent& e) {
         if (e.x < slotBounds(i).getX() + 22)
             toggle();
         else
-            desk.mainShell().editDevice(effect.id);
+            pressed = effect.id;
         return;
     }
     juce::PopupMenu menu;
@@ -483,20 +515,45 @@ void EffectRack::mouseDown(const juce::MouseEvent& e) {
     menu.addSubMenu("Insert before", desk.effectMenu(m->id, i), (int) m->effects.size() < maxEffects);
     menu.addItem("Move up", i > 0, false, [&s, effect, i] { s.run("effect.move", makeArgs({ { "device", effect.id }, { "index", i - 1 } })); });
     menu.addItem("Move down", i + 1 < (int) m->effects.size(), false, [&s, effect, i] { s.run("effect.move", makeArgs({ { "device", effect.id }, { "index", i + 1 } })); });
+    const bool full = (int) m->effects.size() >= maxEffects;
+    menu.addItem("Duplicate", ! full, false, [this, effect, i, track = m->id] { desk.placeEffect(effect.id, track, i + 1, true); });
+    menu.addSubMenu("Move to", desk.trackMenu(m->id, [this, effect](Id to) { desk.placeEffect(effect.id, to, -1, false); }));
+    menu.addSubMenu("Copy to", desk.trackMenu(m->id, [this, effect](Id to) { desk.placeEffect(effect.id, to, -1, true); }));
     menu.addSeparator();
     menu.addItem("Remove", [&s, effect] { s.run("effect.remove", makeArgs({ { "device", effect.id } })); });
     menu.showMenuAsync(at);
 }
 
+void EffectRack::mouseDrag(const juce::MouseEvent& e) {
+    auto* container = juce::DragAndDropContainer::findParentDragContainerFor(this);
+    if (pressed == 0 || container == nullptr || container->isDragAndDropActive() || e.getDistanceFromDragStart() < 5)
+        return;
+    const auto slot = slotBounds(slotAt(e.getMouseDownPosition()));
+    const auto offset = slot.getPosition() - e.getMouseDownPosition();
+    container->startDragging(DragItem { DragItem::Type::device, {}, std::exchange(pressed, 0) }.toVar(), this, juce::ScaledImage(createComponentSnapshot(slot)), false, &offset);
+}
+
+void EffectRack::mouseUp(const juce::MouseEvent&) {
+    if (const auto effect = std::exchange(pressed, 0); effect != 0)
+        desk.mainShell().editDevice(effect);
+}
+
 bool EffectRack::isInterestedInDragSource(const SourceDetails& d) {
     const auto item = DragItem::from(d);
-    return item && item->type == DragItem::Type::effect;
+    return item && (item->type == DragItem::Type::effect || item->type == DragItem::Type::device);
 }
 
 void EffectRack::itemDropped(const SourceDetails& d) {
+    setHovered(-1);
     const auto item = DragItem::from(d);
-    if (const auto* m = track())
-        desk.addEffect(m->id, item->value, item->label);
+    const auto* m = track();
+    if (m == nullptr)
+        return;
+    const int slot = slotAt(d.localPosition.toInt()), index = slot < (int) m->effects.size() ? slot : -1;
+    if (item->type == DragItem::Type::device)
+        desk.placeEffect(item->id, m->id, index, juce::ModifierKeys::currentModifiers.isCtrlDown());
+    else
+        desk.addEffect(m->id, item->value, item->label, index);
 }
 
 } // namespace

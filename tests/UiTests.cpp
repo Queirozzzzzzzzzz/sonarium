@@ -144,6 +144,21 @@ struct UiTests : juce::UnitTest {
             expectEquals((int) clips().size(), 0);
         }
 
+        beginTest("Playlist tracks are reordered by dragging their names");
+        {
+            App app;
+            app.showOnly(PanelType::playlist);
+            const auto first = app.project().tracks[0].id, second = app.project().tracks[1].id;
+            const auto* tracks = findVisible(*app.window, "playlistTracks");
+            const auto* grid = findVisible(*app.window, "playlistGrid");
+            expect(tracks != nullptr && grid != nullptr);
+            drag(app, "playlistTracks", { { 20.0f, 10.0f }, { 20.0f, 60.0f }, { 20.0f, 130.0f } });
+            expect(app.project().tracks[0].id == second && app.project().tracks[0].id != first);
+            app.session->undo();
+            drag(app, "playlistTracks", { { 20.0f, 10.0f }, { 20.0f, 13.0f } });
+            expect(app.project().tracks[0].id == first, "a click moves nothing");
+        }
+
         beginTest("Audio clips: fades, settings and speed");
         {
             App app;

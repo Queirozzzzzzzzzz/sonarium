@@ -32,6 +32,8 @@ Session::~Session() {
 // ---- Editing --------------------------------------------------------------------------------
 
 CommandResult Session::run(const juce::String& name, const juce::var& args, const juce::String& mergeKey) {
+    if (name.endsWith(".duplicate"))
+        storePluginStates(); // the copy starts with what the plugin has now
     auto result = dispatcher.run(name, args, mergeKey);
     if (! result.ok())
         post(result.error(), true);

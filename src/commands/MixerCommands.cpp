@@ -82,6 +82,14 @@ void registerMixerCommands(CommandRegistry& r) {
             return juce::Result::ok();
         } });
 
+    r.add({ "mixer.move", "Move mixer track", "Moves a mixer track to another position. The master stays first.", {
+        track, integerParam("index", "New position from 1.", 1, 100000).asRequired() },
+        [](Project& p, const Args& a, juce::var&) {
+            if (a.id("track") == p.master().id)
+                return juce::Result::fail("The master track stays first");
+            return edit::moveTo(p.mixer, a.id("track"), a.integer("index"), "mixer track");
+        } });
+
     r.add({ "mixer.remove", "Delete mixer track", "Deletes a mixer track; whatever fed it goes to the master.", { track },
         [](Project& p, const Args& a, juce::var&) {
             const auto id = a.id("track");
@@ -120,11 +128,6 @@ void registerMixerCommands(CommandRegistry& r) {
         objectParam("params", "Parameter values by id."), stringParam("pluginId", "Identifier of a scanned plugin (type plugin)."),
         stringParam("pluginName", "Display name of the plugin."), stringParam("pluginState", "Base64 state of the plugin.") },
         [](Project& p, const Args& a, juce::var& out) {
-            auto* t = findById(p.mixer, a.id("track"));
-            if (t == nullptr)
-                return edit::missing("mixer track", a.id("track"));
-            if ((int) t->effects.size() >= maxEffects)
-                return juce::Result::fail("This mixer track already has " + juce::String(maxEffects) + " effects");
             auto effect = edit::makeDevice(p, a.text("type"));
             if (effect.isPlugin()) {
                 a.update("pluginId", effect.pluginId);
@@ -134,8 +137,7 @@ void registerMixerCommands(CommandRegistry& r) {
             if (const auto result = edit::applyParams(effect, a["params"]); result.failed())
                 return result;
             out = makeArgs({ { "id", effect.id } });
-            t->effects.insert(t->effects.begin() + std::min(a.integer("index", maxEffects), (int) t->effects.size()), std::move(effect));
-            return juce::Result::ok();
+            return edit::insertEffect(p, a.id("track"), std::move(effect), a.integer("index", maxEffects));
         } });
 
     r.add({ "effect.remove", "Remove effect", "Removes an effect and its automation.", { idParam("device", "Effect id.").asRequired() },
@@ -149,8 +151,9 @@ void registerMixerCommands(CommandRegistry& r) {
             return edit::missing("effect", id);
         } });
 
-    r.add({ "effect.move", "Move effect", "Changes an effect's position within its mixer track.", {
-        idParam("device", "Effect id.").asRequired(), integerParam("index", "New position from 0.", 0, maxEffects - 1).asRequired() },
+    const auto toTrack = idParam("track", "Mixer track to put it on; the same track when omitted.");
+    r.add({ "effect.move", "Move effect", "Changes an effect's position, or moves it to another mixer track with its automation.", {
+        idParam("device", "Effect id.").asRequired(), integerParam("index", "New position from 0; the end when omitted.", 0, maxEffects - 1), toTrack },
         [](Project& p, const Args& a, juce::var&) {
             for (auto& t : p.mixer) {
                 const auto found = std::find_if(t.effects.begin(), t.effects.end(), [&](const Device& d) { return d.id == a.id("device"); });
@@ -158,9 +161,21 @@ void registerMixerCommands(CommandRegistry& r) {
                     continue;
                 auto moved = std::move(*found);
                 t.effects.erase(found);
-                t.effects.insert(t.effects.begin() + std::min(a.integer("index"), (int) t.effects.size()), std::move(moved));
-                return juce::Result::ok();
+                return edit::insertEffect(p, a.integer("track", t.id), std::move(moved), a.integer("index", maxEffects));
             }
+            return edit::missing("effect", a.id("device"));
+        } });
+
+    r.add({ "effect.duplicate", "Copy effect", "Copies an effect with its settings, to the same or another mixer track.", {
+        idParam("device", "Effect id.").asRequired(), integerParam("index", "Position from 0; the end when omitted.", 0, maxEffects - 1), toTrack },
+        [](Project& p, const Args& a, juce::var& out) {
+            for (const auto& t : p.mixer)
+                if (const auto* found = findById(t.effects, a.id("device"))) {
+                    auto copy = *found;
+                    copy.id = p.newId();
+                    out = makeArgs({ { "id", copy.id } });
+                    return edit::insertEffect(p, a.integer("track", t.id), std::move(copy), a.integer("index", maxEffects));
+                }
             return edit::missing("effect", a.id("device"));
         } });
 }

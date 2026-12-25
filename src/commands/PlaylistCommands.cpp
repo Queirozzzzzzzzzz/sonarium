@@ -57,7 +57,8 @@ void registerPlaylistCommands(CommandRegistry& r) {
         integerParam("fadeOut", "Fade-out of an audio clip in ticks.", 0, maxTick) };
     const auto withAudio = [&](std::vector<Param> list) { list.insert(list.end(), audio.begin(), audio.end()); return list; };
 
-    r.add({ "track.add", "Add playlist track", "Adds a playlist track.", { stringParam("name", "Name."), colourParam() },
+    r.add({ "track.add", "Add playlist track", "Adds a playlist track.", {
+        stringParam("name", "Name."), colourParam(), integerParam("index", "Position from 0; the end when omitted.", 0, 100000) },
         [](Project& p, const Args& a, juce::var& out) {
             PlaylistTrack t;
             t.id = p.newId();
@@ -66,7 +67,7 @@ void registerPlaylistCommands(CommandRegistry& r) {
             a.updateColour(t.colour);
             t.mixerTrack = p.master().id;
             out = makeArgs({ { "id", t.id } });
-            p.tracks.push_back(std::move(t));
+            p.tracks.insert(p.tracks.begin() + std::min(a.integer("index", 100000), (int) p.tracks.size()), std::move(t));
             return juce::Result::ok();
         } });
 
@@ -86,6 +87,10 @@ void registerPlaylistCommands(CommandRegistry& r) {
             a.update("mixerTrack", t->mixerTrack);
             return juce::Result::ok();
         } });
+
+    r.add({ "track.move", "Move playlist track", "Moves a playlist track with its clips to another position.", {
+        track.asRequired(), integerParam("index", "New position from 0.", 0, 100000).asRequired() },
+        [](Project& p, const Args& a, juce::var&) { return edit::moveTo(p.tracks, a.id("track"), a.integer("index"), "playlist track"); } });
 
     r.add({ "track.remove", "Delete playlist track", "Deletes a playlist track and its clips.", { track.asRequired() },
         [](Project& p, const Args& a, juce::var&) {

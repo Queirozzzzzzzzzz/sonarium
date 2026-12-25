@@ -69,6 +69,7 @@ private:
     void showClipMenu(const Clip&, juce::Component& at);
     void showClipSettings(const Clip&);
     void showTrackMenu(const PlaylistTrack&, juce::Component& at);
+    void renameTrack(const PlaylistTrack&, juce::Component& at);
     void makeUnique(const Clip&);
     void setTool(Tool);
     void updateScrollBars();
@@ -218,6 +219,14 @@ struct List::Picker : juce::Component {
         };
         menu.addItem("Rename...", [this, source, set] { askForText(rows, "Name", owner.nameOf(source), [set](const juce::String& n) { if (n.trim().isNotEmpty()) set("name", n.trim()); }); });
         menu.addSubMenu("Colour", colourMenu(isPattern ? s.project().findPattern(source.id)->colour : s.project().findAutomation(source.id)->colour, [set](juce::uint32 c) { set("colour", colourToText(c)); }));
+        if (isPattern) {
+            const auto& all = s.project().patterns;
+            const int index = (int) (s.project().findPattern(source.id) - all.data());
+            const auto move = [&s, source](int to) { s.run("pattern.move", makeArgs({ { "pattern", source.id }, { "index", to } })); };
+            menu.addItem("Duplicate", [&s, source] { s.run("pattern.duplicate", makeArgs({ { "pattern", source.id } })); });
+            menu.addItem("Move up", index > 0, false, [move, index] { move(index - 1); });
+            menu.addItem("Move down", index + 1 < (int) all.size(), false, [move, index] { move(index + 1); });
+        }
         menu.addSeparator();
         menu.addItem("Delete", ! isPattern || s.project().patterns.size() > 1, false, [this, source, isPattern] {
             owner.session.run(isPattern ? "pattern.remove" : "automation.remove", makeArgs({ { isPattern ? "pattern" : "automation", source.id } }));
@@ -242,7 +251,7 @@ struct List::Picker : juce::Component {
 // ---- Track headers ----
 
 struct List::Headers : juce::Component, juce::SettableTooltipClient {
-    explicit Headers(List& l) : owner(l) { setTooltip("Light: click to mute, right click to solo. Name: double click to rename, right click for more"); }
+    explicit Headers(List& l) : owner(l) { setTooltip("Light: click to mute, right click to solo. Name: drag to reorder, double click to rename, right click for more"); }
     void paint(juce::Graphics& g) override {
         const auto& t = Theme::of(*this);
         g.fillAll(t.surfaceSunken);
@@ -258,6 +267,10 @@ struct List::Headers : juce::Component, juce::SettableTooltipClient {
             g.setColour(track.mute ? t.textFaint : t.text);
             g.drawFittedText(track.name, r.withTrimmedLeft(9.0f).withTrimmedRight(20.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
         }
+        if (dropAt >= 0) {
+            g.setColour(t.accentBright);
+            g.fillRect(0.0f, owner.yOf(dropAt) - 2.0f, (float) getWidth(), 3.0f);
+        }
         g.setColour(t.frameLine);
         g.fillRect(getWidth() - 1, 0, 1, getHeight());
     }
@@ -272,15 +285,33 @@ struct List::Headers : juce::Component, juce::SettableTooltipClient {
             owner.session.run("track.set", makeArgs({ { "track", track.id }, { solo ? "solo" : "mute", solo ? ! track.solo : ! track.mute } }));
         } else if (e.mods.isPopupMenu()) {
             owner.showTrackMenu(track, *this);
+        } else {
+            dragged = track.id;
         }
+    }
+    void mouseDrag(const juce::MouseEvent& e) override {
+        if (dragged == 0 || (dropAt < 0 && e.getDistanceFromDragStart() < 5))
+            return;
+        // The line between two tracks that is nearest to the mouse
+        dropAt = juce::jlimit(0, (int) owner.project().tracks.size(), owner.trackIndexAt(e.position.y + (float) owner.trackHeight * 0.5f));
+        repaint();
+    }
+    void mouseUp(const juce::MouseEvent&) override {
+        const auto id = std::exchange(dragged, 0);
+        const int to = std::exchange(dropAt, -1), from = owner.indexOfTrack(id);
+        repaint();
+        if (id != 0 && to >= 0 && from >= 0 && to != from && to != from + 1)
+            owner.session.run("track.move", makeArgs({ { "track", id }, { "index", to > from ? to - 1 : to } }));
     }
     void mouseDoubleClick(const juce::MouseEvent& e) override {
         const int i = owner.trackIndexAt(e.position.y);
         if (i >= 0 && i < (int) owner.project().tracks.size() && e.position.x < (float) getWidth() - 22.0f)
-            owner.showTrackMenu(owner.project().tracks[(size_t) i], *this);
+            owner.renameTrack(owner.project().tracks[(size_t) i], *this);
     }
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { owner.wheel(e, w); }
     List& owner;
+    Id dragged = 0;
+    int dropAt = -1;
 };
 
 // ---- Clips ----
@@ -840,6 +871,7 @@ List::List(Shell& s) : Panel(s), snap(session, "playlistSnap"), ruler(session, a
     headers = std::make_unique<Headers>(*this);
     grid = std::make_unique<Grid>(*this);
     grid->setComponentID("playlistGrid"); // for automated tests
+    headers->setComponentID("playlistTracks");
     drawTool.onClick = [this] { setTool(Tool::draw); };
     selectTool.onClick = [this] { setTool(Tool::select); };
     sliceTool.onClick = [this] { setTool(Tool::slice); };
@@ -1078,11 +1110,18 @@ void List::showClipSettings(const Clip& c) {
     sonarium::showClipSettings(session, c.id, grid->localAreaToGlobal(visible));
 }
 
+void List::renameTrack(const PlaylistTrack& track, juce::Component& at) {
+    askForText(at, "Track name", track.name, [this, id = track.id](const juce::String& n) {
+        if (n.trim().isNotEmpty())
+            session.run("track.set", makeArgs({ { "track", id }, { "name", n.trim() } }));
+    });
+}
+
 void List::showTrackMenu(const PlaylistTrack& track, juce::Component& at) {
     const auto set = [this, id = track.id](const char* name, const juce::var& value) { session.run("track.set", makeArgs({ { "track", id }, { name, value } })); };
     juce::PopupMenu menu;
     menu.addSectionHeader(track.name);
-    menu.addItem("Rename...", [&at, set, name = track.name] { askForText(at, "Track name", name, [set](const juce::String& n) { if (n.trim().isNotEmpty()) set("name", n.trim()); }); });
+    menu.addItem("Rename...", [this, &at, track] { renameTrack(track, at); });
     menu.addSubMenu("Colour", colourMenu(track.colour, [set](juce::uint32 c) { set("colour", colourToText(c)); }));
     juce::PopupMenu mixer;
     for (const auto& m : project().mixer)
@@ -1095,6 +1134,12 @@ void List::showTrackMenu(const PlaylistTrack& track, juce::Component& at) {
                 selection.insert(c.id);
         repaint();
     });
+    menu.addSeparator();
+    const int index = indexOfTrack(track.id);
+    const auto move = [this, id = track.id](int to) { session.run("track.move", makeArgs({ { "track", id }, { "index", to } })); };
+    menu.addItem("Insert track above", [this, index] { session.run("track.add", makeArgs({ { "index", index } })); });
+    menu.addItem("Move up", index > 0, false, [move, index] { move(index - 1); });
+    menu.addItem("Move down", index + 1 < (int) project().tracks.size(), false, [move, index] { move(index + 1); });
     menu.addSeparator();
     menu.addItem("Delete track", project().tracks.size() > 1, false, [this, id = track.id] { session.run("track.remove", makeArgs({ { "track", id } })); });
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(at).withMousePosition());

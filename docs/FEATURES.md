@@ -14,9 +14,9 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 | Missing samples and plugins are reported, samples can be located again | Done | |
 | Channel rack with step sequencer | Done | Steps are ordinary notes, shared with the piano roll |
 | Piano roll | Done | Chords, scales, ghost notes, velocities, quantize, legato, strum, chop, arpeggiate, reverse, humanize |
-| Patterns | Done | Add, copy, rename, recolour, any length up to 64 bars |
-| Playlist with pattern, audio and automation clips | Done | Draw, select, slice, mute, snap, make unique; markers |
-| Mixer | Done | Up to 10 effects per track, routing to any track, sends, solo, meters |
+| Patterns | Done | Add, copy, move, rename, recolour, any length up to 64 bars |
+| Playlist with pattern, audio and automation clips | Done | Draw, select, slice, mute, snap, make unique; markers; tracks reordered by dragging |
+| Mixer | Done | Up to 10 effects per track, moved or copied by dragging (Ctrl copies), routing to any track, sends, solo, meters |
 | Transport | Done | Pattern and song mode, loop region, metronome, count-in, tap tempo, 20 to 400 BPM |
 | Browser with preview | Done | Factory sounds, own folders, instruments, effects, plugins, presets |
 

@@ -75,6 +75,20 @@ void removeAutomationsOf(Project&, const std::vector<Id>& targets); // with thei
 void removeAutomationsIf(Project&, const std::function<bool(const Automation&)>&);
 /** Whether sound from `output` would come back to it if `track` fed it, through outputs or sends. */
 bool createsFeedback(const Project&, Id track, Id output);
+/** Puts an effect on a track, unless what it listens to would then depend on it. */
+juce::Result insertEffect(Project&, Id track, Device, int index);
+
+/** Moves the item with this id to another position; a position past the end means the end. */
+template <typename T>
+juce::Result moveTo(std::vector<T>& list, Id id, int index, const char* kind) {
+    const auto found = std::find_if(list.begin(), list.end(), [&](const T& x) { return x.id == id; });
+    if (found == list.end())
+        return missing(kind, id);
+    auto moved = std::move(*found);
+    list.erase(found);
+    list.insert(list.begin() + std::min(index, (int) list.size()), std::move(moved));
+    return juce::Result::ok();
+}
 }
 
 } // namespace sonarium

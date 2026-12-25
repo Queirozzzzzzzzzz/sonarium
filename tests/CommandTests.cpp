@@ -249,6 +249,49 @@ struct CommandTests : juce::UnitTest {
             expect(! transform("legato").ok(), "nothing to change");
         }
 
+        beginTest("Moving tracks, patterns and effects");
+        {
+            test::Session s;
+            const auto at = [](const auto& list, Id id) { return (int) (findById(list, id) - list.data()); };
+            const auto track = s.project().tracks[2].id, insert = s.project().mixer[2].id, master = s.project().master().id;
+            const auto pattern = s.run("pattern.add", {}).id();
+            const auto run = [&](const char* name, std::initializer_list<std::pair<const char*, juce::var>> args) {
+                auto* o = new juce::DynamicObject();
+                for (const auto& [key, value] : args)
+                    o->setProperty(key, value);
+                return s.run(name, juce::var(o));
+            };
+            expect(run("track.move", { { "track", track }, { "index", 0 } }).ok() && at(s.project().tracks, track) == 0);
+            expect(run("track.move", { { "track", track }, { "index", 9999 } }).ok() && s.project().tracks.back().id == track);
+            const auto added = run("track.add", { { "index", 1 } }).id();
+            expectEquals(at(s.project().tracks, added), 1);
+            expect(run("pattern.move", { { "pattern", pattern }, { "index", 0 } }).ok() && s.project().patterns.front().id == pattern);
+            expect(run("mixer.move", { { "track", insert }, { "index", 1 } }).ok() && at(s.project().mixer, insert) == 1);
+            expect(! run("mixer.move", { { "track", insert }, { "index", 0 } }).ok() && ! run("mixer.move", { { "track", master }, { "index", 2 } }).ok() && s.project().master().id == master, "the master stays first");
+
+            const auto a = s.project().mixer[1].id, b = s.project().mixer[2].id, c = s.project().mixer[3].id;
+            const auto effect = run("effect.add", { { "track", a }, { "type", "compressor" }, { "params", makeArgs({ { "ratio", 7 } }) } }).id();
+            const auto delay = run("effect.add", { { "track", b }, { "type", "delay" } }).id();
+            run("automation.add", { { "target", effect }, { "param", "threshold" } });
+            const auto curves = s.project().automations.size();
+            expect(run("effect.move", { { "device", effect }, { "track", b }, { "index", 0 } }).ok());
+            expect(s.project().mixer[1].effects.empty() && s.project().mixer[2].effects[0].id == effect && s.project().mixer[2].effects[1].id == delay);
+            expect(s.project().automations.size() == curves, "the automation follows");
+            expect(run("effect.move", { { "device", effect } }).ok() && s.project().mixer[2].effects[1].id == effect, "to the end when no place is given");
+            const auto copy = run("effect.duplicate", { { "device", effect }, { "track", a } }).id();
+            expect(copy != effect && s.project().mixer[1].effects.size() == 1 && s.project().findDevice(copy)->params == s.project().findDevice(effect)->params);
+
+            // A compressor that listens to a track cannot go where that track gets its sound from
+            run("mixer.set", { { "track", c }, { "output", b } });
+            expect(run("device.set", { { "device", copy }, { "sidechain", b } }).ok());
+            expect(! run("effect.move", { { "device", copy }, { "track", c } }).ok() && ! run("effect.duplicate", { { "device", copy }, { "track", c } }).ok());
+            expect(s.project().mixer[1].effects.size() == 1, "a refused move changes nothing");
+            expect(run("effect.move", { { "device", copy }, { "track", b } }).ok() && s.project().findDevice(copy)->sidechain == 0, "on the track it listened to, it hears that anyway");
+            for (int i = 0; i < 20; ++i)
+                s.run("effect.duplicate", makeArgs({ { "device", delay } }));
+            expectEquals((int) s.project().findMixerTrack(b)->effects.size(), maxEffects);
+        }
+
         beginTest("Removing a sample removes its clips and frees channels");
         {
             test::Session s;

@@ -22,7 +22,10 @@ public:
         return "Piano roll" + (c != nullptr && p != nullptr ? " - " + c->name + " (" + p->name + ")" : juce::String());
     }
     void projectChanged(const Project&, const Project&) override;
-    void projectClosing() override { selection.clear(); } // copied notes fit into any project
+    void projectClosing() override { // copied notes fit into any project
+        selection.clear();
+        shownChannel = shownPattern = 0;
+    }
     void selectionChanged() override;
     void frame() override;
     void paint(juce::Graphics&) override;

@@ -464,6 +464,7 @@ struct UiTests : juce::UnitTest {
             limiter.id = device;
             limiter.type = "limiter";
             limiter.params = findDeviceType("limiter")->defaults();
+            other.patterns.front().notes[other.channels.front().id].edit().push_back({ other.newId(), 0, 240, 30, 0.8f });
             const test::TemporaryFolder folder;
             const auto file = folder.file("Other.sonarium");
             expect(ProjectFile::save(other, file).wasOk());
@@ -476,6 +477,10 @@ struct UiTests : juce::UnitTest {
             expectEquals(app.project().clips->size(), clips, "a clip of the other project cannot be pasted");
             app.main().perform(app::remove);
             expectEquals(app.project().clips->size(), clips, "nothing is selected");
+            app.showOnly(PanelType::pianoRoll);
+            const auto* grid = findVisible(*app.window, "pianoGrid");
+            click(app, "pianoGrid", { 300.0f, (float) grid->getHeight() * 0.5f });
+            expect(std::abs(notes(app).back().key - 30) <= 2, "the piano roll shows the notes of the new project, not " + juce::String(notes(app).back().key));
         }
 
         beginTest("Names typed without an extension never overwrite another file unasked");

@@ -158,6 +158,7 @@ private:
     std::array<ActiveNote, 512> activeNotes;
     std::array<ChannelEvent, 2048> events;       // of all channels in this block
     std::array<NoteEvent, 2048> channelEvents;   // of the channel being rendered
+    std::array<Id, 128> midiKeys {};             // the channel that each key of a MIDI keyboard plays
     int numEvents = 0, nextTag = 1;
     std::array<ClipVoice, 128> clipVoices;
     juce::AudioBuffer<float> scratch { 2, maxBlockSize }, sidechain { 2, maxBlockSize }, mixed { 2, maxBlockSize };

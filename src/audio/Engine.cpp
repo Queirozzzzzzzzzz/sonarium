@@ -231,8 +231,11 @@ void Engine::gatherLiveNotes(int numSamples) noexcept {
             started[key] = true;
         else if (started[key])
             offset = numSamples - 1; // a tap within one block; without any length it would be silent
-        if (note.channel == 0)
-            note.channel = midiChannel;
+        if (note.channel == 0) { // from a keyboard: the end belongs to the channel that began, also after another one was selected
+            if (note.on)
+                midiKeys[key] = midiChannel;
+            note.channel = midiKeys[key];
+        }
         addEvent(plan->channelIndex(note.channel), { offset, note.on, note.key, note.velocity, liveTagBase + note.key });
         if (playing)
             recordedNotes.push({ note, timeline.position() });

@@ -382,6 +382,14 @@ struct SessionTests : juce::UnitTest {
             send(juce::MidiMessage::noteOff(1, 60));
             expect(level() == 0.0f, "silencing also lets go of the pedal");
 
+            const auto held = s.currentChannel();
+            send(juce::MidiMessage::noteOn(1, 60, 0.8f));
+            expect(level() > 0.01f);
+            s.selectChannel(s.project().channels.front().id);
+            send(juce::MidiMessage::noteOff(1, 60));
+            s.selectChannel(held);
+            expect(level() == 0.0f, "a key lets go of the channel it began to play");
+
             send(juce::MidiMessage::pitchWheel(1, 16383));
             expectWithinAbsoluteError(engine.midiBend.load(), 2.0f, 0.001f);
             send(juce::MidiMessage::pitchWheel(1, 0));

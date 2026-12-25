@@ -27,6 +27,7 @@ struct SamplerVoice {
         envelope.start();
     }
     void stop() { envelope.stop(); }
+    void cut() { envelope.cut(); }
     void kill() { envelope.kill(); }
 };
 

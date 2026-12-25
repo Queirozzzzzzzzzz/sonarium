@@ -199,7 +199,10 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
         slots[{ c.id, pitchSpec().id }] = volume + 2;
         channelIndex[c.id] = (int) plan->channels.size();
         plan->channels.push_back({ c.id, state, volume, addDevice(c.instrument), ! c.mute && (! channelSolo || c.solo),
-                                   trackOrMaster(c.mixerTrack), sampleOf(c.sample), {}, {} });
+                                   trackOrMaster(c.mixerTrack), sampleOf(c.sample), {}, {}, {} });
+        for (const auto& other : project.channels)
+            if (c.cutGroup != 0 && other.cutGroup == c.cutGroup)
+                plan->channels.back().cuts.push_back((int) (&other - project.channels.data()));
     }
 
     // Patterns

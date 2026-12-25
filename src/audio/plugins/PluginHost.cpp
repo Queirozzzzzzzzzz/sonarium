@@ -135,6 +135,12 @@ void HostedPlugin::process(juce::AudioBuffer<float>& audio, int numSamples, std:
     if (const int now = juce::jlimit(0, 16383, centredWheel + juce::roundToInt(context.pitch / 2.0f * 8192.0f)); now != std::exchange(wheel, now))
         midi.addEvent(juce::MidiMessage::pitchWheel(1, now), 0);
     for (const auto& e : events) {
+        if (e.cut) {
+            for (int key = 0; key < 128; ++key)
+                if (std::exchange(activeTag[(size_t) key], 0) != 0)
+                    midi.addEvent(juce::MidiMessage::noteOff(1, key), e.offset);
+            continue;
+        }
         if (e.key < 0 || e.key > 127)
             continue;
         auto& tag = activeTag[(size_t) e.key];

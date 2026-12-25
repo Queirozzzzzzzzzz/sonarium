@@ -749,6 +749,90 @@ struct DeviceTests : juce::UnitTest {
         return gainToDb(levelAt(out, 24000, 24000, hz, rate) / level);
     }
 
+    void testCutGroups() {
+        beginTest("A cut group ends the notes of its other channels");
+        const double rate = 48000.0;
+        for (const juce::String type : { "sampler", "synth", "fm" }) {
+            ImpulseRig rig(rate);
+            auto tone = std::make_shared<SampleData>();
+            tone->audio.setSize(1, 200000);
+            for (int i = 0; i < 200000; ++i)
+                tone->audio.setSample(0, i, (float) std::sin(juce::MathConstants<double>::twoPi * 440.0 * i / rate));
+            tone->sampleRate = rate;
+            rig.impulse = tone;
+            auto& s = rig.session;
+            // The open hat sounds long after its note, the closed hat is not heard at all
+            const Id open = rig.channel, closed = s.channel(1), other = s.channel(2);
+            for (const Id c : { open, closed, other })
+                s.run("channel.set", makeArgs({ { "channel", c }, { "mixerTrack", s.project().master().id }, { "volume", c == open ? 1.0 : 0.0 } }));
+            s.run("channel.setInstrument", makeArgs({ { "channel", open }, { "instrument", type } }));
+            if (type == "sampler")
+                s.run("channel.set", makeArgs({ { "channel", open }, { "sample", "C:/tone.wav" } }));
+            s.run("device.set", makeArgs({ { "device", s.project().findChannel(open)->instrument.id }, { "params", makeArgs({ { "release", 3000 } }) } }));
+            const auto group = [&](Id c, int g) { expect(s.run("channel.set", makeArgs({ { "channel", c }, { "cutGroup", g } })).ok()); };
+            const auto render = [&] {
+                rig.update();
+                rig.engine.seek(0);
+                rig.engine.play();
+                juce::AudioBuffer<float> b(2, 48000);
+                rig.engine.process(b.getArrayOfWritePointers(), 2, b.getNumSamples());
+                rig.engine.stop();
+                juce::AudioBuffer<float> rest(2, 192000);
+                rig.engine.process(rest.getArrayOfWritePointers(), 2, rest.getNumSamples());
+                return b;
+            };
+            const auto at = [&](const juce::AudioBuffer<float>& b, int from, int n) { return b.getMagnitude(0, from, n); };
+            s.run("project.set", makeArgs({ { "bpm", 120.0 } })); // a beat is 24000 samples
+            s.addNote(rig.pattern, open, 0, 60, 240);
+            const auto free = render();
+            s.addNote(rig.pattern, closed, 960, 60, 240);
+            const auto ungrouped = render();
+            expect(at(free, 24500, 5000) > 0.02f, type + ": rings on");
+            expect(at(ungrouped, 24500, 5000) > 0.02f, type + ": no group, no cut");
+            group(open, 1);
+            group(other, 1);
+            expect(at(render(), 24500, 5000) > 0.02f, type + ": the other channel is not in the group");
+            group(closed, 2);
+            expect(at(render(), 24500, 5000) > 0.02f, type + ": another group");
+            group(closed, 1);
+            const auto cut = render();
+            float early = 0.0f, jump = 0.0f, usual = 0.0f;
+            for (int i = 0; i < 24000; ++i)
+                early = std::max(early, std::abs(cut.getSample(0, i) - free.getSample(0, i)));
+            for (int i = 23000; i < 25000; ++i) {
+                jump = std::max(jump, std::abs(cut.getSample(0, i) - cut.getSample(0, i - 1)));
+                usual = std::max(usual, std::abs(free.getSample(0, i) - free.getSample(0, i - 1)));
+            }
+            expect(early < 1.0e-6f, type + ": nothing changes before the note");
+            expect(at(cut, 24000, 20) > 0.01f, type + ": fades instead of clicking");
+            expect(jump <= usual * 1.15f, type + ": no click, " + juce::String(jump) + " / " + juce::String(usual));
+            // The FM synthesizer keeps its output centred with a slow filter, which settles inaudibly (8 Hz) for a moment
+            const float rest = type == "fm" ? 0.01f : 1.0e-3f;
+            expect(at(cut, 24500, 20000) < rest, type + ": then silent, " + juce::String(at(cut, 24500, 20000)));
+            expect(at(cut, 30000, 15000) < 1.0e-3f, type + ": and stays silent");
+
+            s.run("channel.set", makeArgs({ { "channel", closed }, { "mute", true } }));
+            expect(at(render(), 24500, 5000) > 0.02f, type + ": a muted channel cuts nothing");
+            s.run("channel.set", makeArgs({ { "channel", closed }, { "mute", false } }));
+
+            // Notes that start together do not cut each other
+            s.addNote(rig.pattern, open, 0, 67, 240);
+            const auto chord = render();
+            expect(levelAt(chord, 4000, 9600, type == "sampler" ? 440.0 : 261.63, rate) > 0.01f
+                   && levelAt(chord, 4000, 9600, (type == "sampler" ? 440.0 : 261.63) * std::pow(2.0, 7.0 / 12.0), rate) > 0.01f, type + ": a chord stays whole");
+
+            // Played by hand, in the same block
+            rig.engine.setProject(s.project());
+            juce::AudioBuffer<float> live(2, 24000);
+            rig.engine.playNote({ open, 60, 1.0f, true });
+            rig.engine.process(live.getArrayOfWritePointers(), 2, 24000);
+            expect(at(live, 12000, 12000) > 0.02f, type + ": held by hand");
+            rig.engine.playNote({ closed, 60, 1.0f, true });
+            rig.engine.process(live.getArrayOfWritePointers(), 2, 24000);
+            expect(at(live, 1000, 5000) < rest && at(live, 6000, 18000) < 1.0e-3f, type + ": cut by hand");
+        }
+    }
+
     void runTest() override {
         beginTest("The synthesizer plays in tune");
         for (int wave = 0; wave < 5; ++wave) {
@@ -983,6 +1067,8 @@ struct DeviceTests : juce::UnitTest {
             rig.update(true);
             dominant(440.0 * std::pow(2.0, 7.0 / 12.0), "automated");
         }
+
+        testCutGroups();
 
         beginTest("The sampler loops without clicks, ends its notes and stops at the end marker");
         {

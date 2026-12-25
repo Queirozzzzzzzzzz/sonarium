@@ -309,9 +309,12 @@ void repair(Project& p) {
 
 var toVar(const Project& p) {
     const auto channels = listOf(p.channels, [](const Channel& c) {
-        return makeArgs({ { "id", c.id }, { "name", c.name }, { "colour", colourToText(c.colour) }, { "volume", c.volume }, { "pan", c.pan }, { "pitch", c.pitch },
+        auto x = makeArgs({ { "id", c.id }, { "name", c.name }, { "colour", colourToText(c.colour) }, { "volume", c.volume }, { "pan", c.pan }, { "pitch", c.pitch },
                           { "mute", c.mute }, { "solo", c.solo }, { "mixerTrack", c.mixerTrack }, { "sample", c.sample },
                           { "instrument", deviceToVar(c.instrument) } });
+        if (c.cutGroup != 0)
+            x.getDynamicObject()->setProperty("cutGroup", c.cutGroup);
+        return x;
     });
     const auto mixer = listOf(p.mixer, [](const MixerTrack& t) {
         return makeArgs({ { "id", t.id }, { "name", t.name }, { "colour", colourToText(t.colour) }, { "volume", t.volume }, { "pan", t.pan },
@@ -378,6 +381,7 @@ juce::Result fromVar(const var& source, Project& result) {
         c.pitch = pitchSpec().constrain(x.number("pitch"));
         c.mute = x.flag("mute");
         c.solo = x.flag("solo");
+        c.cutGroup = std::clamp(x.integer("cutGroup", 0), 0, maxCutGroup);
         c.mixerTrack = x.id("mixerTrack");
         c.sample = x.id("sample");
         c.instrument = deviceFromVar(Args(x["instrument"]));

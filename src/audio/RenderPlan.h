@@ -60,6 +60,7 @@ struct RenderPlan {
         SamplePtr sample;
         DelayPtr delay;
         std::vector<PluginParam> pluginParams;
+        std::vector<int> cuts; // the channels whose notes end when one starts here
     };
     struct SendNode { int target, amountSlot; std::shared_ptr<float> lastAmount; DelayPtr delay; };
     struct EffectNode { std::shared_ptr<EffectState> state; Params params; bool enabled; std::vector<PluginParam> pluginParams; Id id; int sidechain = -1; DelayPtr sidechainDelay; };

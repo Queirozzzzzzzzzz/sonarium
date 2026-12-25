@@ -87,6 +87,28 @@ struct PluginTests : juce::UnitTest {
         }
         s.run("channel.set", makeArgs({ { "channel", channel }, { "pitch", 0.0 } }));
 
+        // Another channel of its cut group ends its note
+        const auto held = s.run("pattern.add", makeArgs({ { "name", "Held" }, { "steps", 16 } })).id();
+        const auto hat = s.run("channel.add", makeArgs({ { "instrument", "synth" }, { "name", "Hat" } })).id();
+        const auto note = [&](Id c, int start, int length) {
+            const auto done = s.run("notes.add", makeArgs({ { "pattern", held }, { "channel", c }, { "notes", juce::Array<juce::var> { makeArgs({ { "start", start }, { "length", length }, { "key", 69 } }) } } }));
+            expect(done.ok(), done.error());
+        };
+        note(channel, 0, 3000);
+        note(hat, 960, 240);
+        s.run("channel.set", makeArgs({ { "channel", hat }, { "volume", 0.0 }, { "cutGroup", 1 } }));
+        const auto lateLevel = [&] {
+            RenderOptions options;
+            options.songMode = false;
+            options.pattern = held;
+            const auto audio = OfflineRenderer(s.project(), options, s.samples(), &s.plugins().offline()).renderToBuffer();
+            const int beat = juce::roundToInt(60.0 / s.project().bpm * options.sampleRate);
+            return audio.getMagnitude(0, beat * 3 / 2, beat);
+        };
+        expect(lateLevel() > 0.05f, "a plugin outside the group plays on");
+        s.run("channel.set", makeArgs({ { "channel", channel }, { "cutGroup", 1 } }));
+        expect(lateLevel() < 1.0e-3f, "a plugin's note is cut");
+
         const auto device = s.project().findChannel(channel)->instrument.id;
         const auto live = s.plugins().find(device);
         expect(live != nullptr);

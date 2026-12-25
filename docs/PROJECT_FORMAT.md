@@ -25,6 +25,7 @@ UTF-8 JSON, written by `src/project/ProjectSerializer.cpp`. `SonariumCli inspect
 - **Time** is in ticks: 960 per beat, 240 per step. **Keys** are MIDI numbers; 60 is C5. Volumes are linear gain.
 - **Ids** are unique in the file and never reused, even after deletion.
 - Clip `kind`: `pattern` (repeats when longer than the pattern), `audio`, `automation`.
+- Channels: `cutGroup` (1 to 16), only when the channel is in one; its notes end those of the whole group.
 - Audio clips: `audioOffset` (seconds of the file to skip, from its end when reversed) and `gain`; written only when used:
   `speed`, `tempo` (the file's own BPM; the clip then follows the project), `pitch` (semitones), `keepPitch`, `reverse`,
   `fadeIn` and `fadeOut` (ticks).

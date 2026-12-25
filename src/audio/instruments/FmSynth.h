@@ -26,6 +26,7 @@ struct FmVoice {
         c.start();
     }
     void stop() { amplitude.stop(); b.stop(); c.stop(); }
+    void cut() { amplitude.cut(); }
     void kill() { amplitude.kill(); b.kill(); c.kill(); }
 };
 

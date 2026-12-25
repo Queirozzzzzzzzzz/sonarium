@@ -21,6 +21,7 @@ static juce::Result applyChannelArgs(Project& p, Channel& c, const Args& a) {
     a.update("pitch", c.pitch);
     a.update("mute", c.mute);
     a.update("solo", c.solo);
+    a.update("cutGroup", c.cutGroup);
     if (a.has("mixerTrack")) {
         if (p.findMixerTrack(a.id("mixerTrack")) == nullptr)
             return edit::missing("mixer track", a.id("mixerTrack"));
@@ -49,7 +50,9 @@ void registerChannelCommands(CommandRegistry& r) {
         numberParam("pan", "-1 left to 1 right.", -1, 1),
         numberParam("pitch", "Semitones added to every note, also while it sounds. Plugins follow up to 2 semitones, with their pitch wheel.", -24, 24),
         booleanParam("mute", "Silence the channel."),
-        booleanParam("solo", "Silence all other channels."), idParam("mixerTrack", "Mixer track that receives the channel."),
+        booleanParam("solo", "Silence all other channels."),
+        integerParam("cutGroup", "Every note ends the sounding notes of all channels in the same group, itself included. 0 is no group.", 0, maxCutGroup),
+        idParam("mixerTrack", "Mixer track that receives the channel."),
         stringParam("sample", "Audio file for a sampler: absolute path, or factory:<name>."),
         objectParam("params", "Instrument parameters by id.") };
 

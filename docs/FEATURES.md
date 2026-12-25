@@ -26,6 +26,7 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 | Feature | State | Notes |
 |---|---|---|
 | Sampler, Aqua Synth (2 oscillators, unison, filter, LFO), Crystal FM (3 oscillators) | Done | 25 presets for the synthesizers, of similar loudness; arrows step through them |
+| Cut groups for channels | Done | A closed hat ends the open one, with a fade of 8 ms; also ends the notes of plugins |
 | Mono mode and glide for the sampler and both synthesizers | Done | Overlapping notes slide without a new attack |
 | Sampler start, end and loop (forward with a blend, or ping-pong), set on the waveform | Done | |
 | Slicer | Done | Cuts at hits or into equal parts, writes the matching pattern |

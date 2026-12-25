@@ -527,6 +527,16 @@ void ChannelRow::showMenu() {
     });
     rack.mainShell().addControlItems(pitch, id, pitchSpec().id);
     menu.addSubMenu("Pitch", pitch);
+    juce::PopupMenu groups;
+    for (int g = 0; g <= maxCutGroup; ++g) {
+        juce::StringArray others;
+        for (const auto& x : p.channels)
+            if (g != 0 && x.cutGroup == g && x.id != id)
+                others.add(x.name);
+        if (g <= 8 || g == c->cutGroup || ! others.isEmpty())
+            groups.addItem(g == 0 ? juce::String("None") : "Group " + juce::String(g) + (others.isEmpty() ? juce::String() : "  (" + others.joinIntoString(", ") + ")"), true, g == c->cutGroup, [this, g] { set("cutGroup", g); });
+    }
+    menu.addSubMenu("Cut group", groups);
     juce::PopupMenu tracks;
     for (const auto& m : p.mixer)
         tracks.addItem(m.name, true, m.id == c->mixerTrack, [this, track = m.id] { set("mixerTrack", track); });

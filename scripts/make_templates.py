@@ -34,8 +34,8 @@ class Template:
     def preset(self, kind, setup):
         return next(p["params"] for p in PRESETS[kind] if p["name"] == setup) if isinstance(setup, str) else setup
 
-    def drum(self, alias, name, sample, insert, volume, pan=0):
-        self.do("channel.add", alias, instrument="sampler", name=name, sample=f"factory:Drums/{sample}.wav", volume=volume, pan=pan, mixerTrack=f"${insert}")
+    def drum(self, alias, name, sample, insert, volume, pan=0, **more):
+        self.do("channel.add", alias, instrument="sampler", name=name, sample=f"factory:Drums/{sample}.wav", volume=volume, pan=pan, mixerTrack=f"${insert}", **more)
 
     def instrument(self, alias, name, kind, setup, insert, volume, **more):
         self.do("channel.add", alias, instrument=kind, name=name, volume=volume, mixerTrack=f"${insert}", params=self.preset(kind, setup) | more)
@@ -123,8 +123,8 @@ def house():
     t.effects("master", ("eq", {"lowCut": 28, "highFreq": 9500, "highGain": 1}), SAFE)
     t.drum("kick", "Kick", "Kick Punch", "beat", 0.95)
     t.drum("clap", "Clap", "Clap Bright", "drums", 0.6)
-    t.drum("hat", "Closed hat", "Hat Closed", "drums", 0.3, 0.15)
-    t.drum("open", "Open hat", "Hat Open", "drums", 0.35, -0.1)
+    t.drum("hat", "Closed hat", "Hat Closed", "drums", 0.3, 0.15, cutGroup=1)
+    t.drum("open", "Open hat", "Hat Open", "drums", 0.35, -0.1, cutGroup=1)
     t.drum("shaker", "Shaker", "Shaker", "drums", 0.35, 0.3)
     t.instrument("bassline", "Bass", "synth", "Round Bass", "bass", 1.0)
     t.instrument("chord", "Chords", "synth", "Trance Stack", "stabs", 1.0)

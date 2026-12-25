@@ -20,7 +20,10 @@ inline float sineOf(float cycles) {
 /** Attack, decay, sustain, release with exponential decay stages. Times in milliseconds. */
 class Envelope {
 public:
-    void setSampleRate(double rate) { sampleRate = (float) rate; }
+    void setSampleRate(double rate) {
+        sampleRate = (float) rate;
+        cutFactor = factor(8.0f);
+    }
     void set(float attack, float decay, float sustain, float release) {
         attackStep = 1.0f / std::max(1.0f, attack * 0.001f * sampleRate);
         decayFactor = factor(decay);
@@ -28,10 +31,12 @@ public:
         sustainLevel = sustain;
     }
     void start() { stage = Stage::attack; }
-    void stop() { if (stage != Stage::idle) stage = Stage::release; }
+    void stop() { if (stage != Stage::idle && stage != Stage::cut) stage = Stage::release; }
+    /** Ends quickly, whatever the release is. */
+    void cut() { if (stage != Stage::idle) stage = Stage::cut; }
     void kill() { stage = Stage::idle; level = 0.0f; }
     bool active() const { return stage != Stage::idle; }
-    bool releasing() const { return stage == Stage::release; }
+    bool releasing() const { return stage == Stage::release || stage == Stage::cut; }
     float value() const { return level; }
 
     float next() {
@@ -42,7 +47,8 @@ public:
                 break;
             case Stage::decay: level = sustainLevel + (level - sustainLevel) * decayFactor; break;
             case Stage::release:
-                level *= releaseFactor;
+            case Stage::cut:
+                level *= stage == Stage::cut ? cutFactor : releaseFactor;
                 if (level < 1.0e-4f) kill();
                 break;
             case Stage::idle: break;
@@ -51,12 +57,12 @@ public:
     }
 
 private:
-    enum class Stage { idle, attack, decay, release };
+    enum class Stage { idle, attack, decay, release, cut };
     // The time is what the stage takes to fall by 60 dB.
     float factor(float ms) const { return std::exp(-6.9f / std::max(1.0f, ms * 0.001f * sampleRate)); }
 
     Stage stage = Stage::idle;
-    float level = 0.0f, attackStep = 1.0f, decayFactor = 0.0f, releaseFactor = 0.0f, sustainLevel = 1.0f, sampleRate = 44100.0f;
+    float level = 0.0f, attackStep = 1.0f, decayFactor = 0.0f, releaseFactor = 0.0f, cutFactor = 0.0f, sustainLevel = 1.0f, sampleRate = 44100.0f;
 };
 
 /** Moves from one key to the next in a fixed time. In semitones from the key that is reached in the end. */
@@ -78,7 +84,7 @@ private:
 
 /** A polyphonic instrument: splits blocks at note events and assigns voices.
 
-    `VoiceType` provides `active()`, `level()`, `start(key, velocity)`, `stop()`, `kill()`, `tag` and `age`;
+    `VoiceType` provides `active()`, `level()`, `start(key, velocity)`, `stop()`, `cut()`, `kill()`, `tag` and `age`;
     with a `Slide` called `slide` it can also play one note at a time and glide. */
 template <typename VoiceType, int numVoices>
 class VoicedInstrument : public Instrument {
@@ -91,7 +97,7 @@ public:
                 renderVoices(output, position, event.offset - position, context);
                 position = event.offset;
             }
-            event.on ? noteOn(event) : noteOff(event.tag);
+            event.cut ? cutNotes() : event.on ? noteOn(event) : noteOff(event.tag);
         }
         if (position < numSamples)
             renderVoices(output, position, numSamples - position, context);
@@ -122,6 +128,11 @@ protected:
 private:
     static constexpr bool slides = requires(VoiceType& v) { v.slide; };
 
+    void cutNotes() {
+        numHeld = 0;
+        for (auto& v : voices)
+            v.cut();
+    }
     void noteOn(const NoteEvent& event) {
         if constexpr (slides)
             if (mono) {

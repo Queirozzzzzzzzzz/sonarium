@@ -20,6 +20,7 @@ struct NoteEvent {
     int key = 60;
     float velocity = 0.0f;
     int tag = 0;
+    bool cut = false; // ends all notes at once, with a short fade
 };
 
 /** What a processor needs besides its audio. Everything stays valid during the call. */

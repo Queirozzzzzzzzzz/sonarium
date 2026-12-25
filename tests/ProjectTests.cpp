@@ -21,6 +21,7 @@ static void fillProject(test::Session& s) {
     s.addClip("automation", automation, s.track(1), 960, 4000);
     const auto sample = s.run("sample.add", makeArgs({ { "path", "factory:Nature/Ocean Wave.wav" } })).id();
     s.addClip("audio", sample, s.track(2), 500, 9000);
+    s.run("channel.set", makeArgs({ { "channel", s.channel(2) }, { "cutGroup", 3 } }));
 }
 
 struct ProjectTests : juce::UnitTest {

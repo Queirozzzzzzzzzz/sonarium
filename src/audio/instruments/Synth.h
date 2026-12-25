@@ -33,6 +33,7 @@ struct SynthVoice {
         filter.start();
     }
     void stop() { amplitude.stop(); filter.stop(); }
+    void cut() { amplitude.cut(); }
     void kill() { amplitude.kill(); filter.kill(); }
 };
 

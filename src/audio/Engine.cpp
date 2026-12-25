@@ -216,6 +216,13 @@ void Engine::applyAutomation(double tick) noexcept {
 void Engine::addEvent(int channel, NoteEvent event) noexcept {
     if (channel < 0 || numEvents >= (int) events.size())
         return;
+    if (const auto& node = plan->channels[(size_t) channel]; event.on && node.audible)
+        for (const int other : node.cuts) { // just before the note itself
+            if (numEvents + 2 >= (int) events.size())
+                break;
+            const int order = event.tag >= liveTagBase ? 2 + numEvents : 0;
+            events[(size_t) numEvents++] = { other, { event.offset, false, event.key, 0.0f, event.tag, true }, order };
+        }
     // Of the sequence, ends come before starts. Live notes keep the order in which they were played, as a quick
     // tap starts and ends in the same block and must not end first.
     const int order = event.tag >= liveTagBase ? 2 + numEvents : event.on ? 1 : 0;
@@ -291,7 +298,7 @@ void Engine::gatherPattern(const RenderPlan::PatternNode& pattern, juce::Range<i
                 const bool endsNow = start + samples < numSamples;
                 const auto note = endsNow ? activeNotes.end() : std::find_if(activeNotes.begin(), activeNotes.end(), [](const ActiveNote& n) { return ! n.used; });
                 // Without room to remember its end, a note would never stop. Better to leave it out.
-                if (numEvents + 2 > (int) events.size() || (! endsNow && note == activeNotes.end()))
+                if (numEvents + 2 + (int) plan->channels[(size_t) part.channel].cuts.size() > (int) events.size() || (! endsNow && note == activeNotes.end()))
                     return;
                 const int tag = nextTag;
                 nextTag = nextTag % (liveTagBase - 1) + 1;

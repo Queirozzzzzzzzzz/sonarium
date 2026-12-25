@@ -156,8 +156,9 @@ private:
     bool playing = false;
     int countLeft = 0, countToClick = 0, countedBeats = 0; // samples, samples, beats
     std::array<ActiveNote, 512> activeNotes;
-    std::array<ChannelEvent, 2048> events;       // of all channels in this block
-    std::array<NoteEvent, 2048> channelEvents;   // of the channel being rendered
+    // Never resized, so nothing is allocated while playing
+    std::vector<ChannelEvent> events = std::vector<ChannelEvent>(2048);  // of all channels in this block
+    std::vector<NoteEvent> channelEvents = std::vector<NoteEvent>(2048); // of the channel being rendered
     std::array<Id, 128> midiKeys {};             // the channel that each key of a MIDI keyboard plays
     int numEvents = 0, nextTag = 1;
     std::array<ClipVoice, 128> clipVoices;

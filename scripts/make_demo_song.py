@@ -50,7 +50,8 @@ do("effect.add", track="$master", type="limiter", params={"gain": 4, "ceiling": 
 for alias, name, sample, volume, pan in (("kick", "Kick", "Drums/Kick Deep.wav", 0.95, 0), ("clap", "Clap", "Drums/Clap Bright.wav", 0.5, 0),
                                          ("hat", "Hat", "Drums/Hat Closed.wav", 0.32, 0.2), ("openhat", "Open hat", "Drums/Hat Open.wav", 0.24, 0.2),
                                          ("shaker", "Shaker", "Drums/Shaker.wav", 0.4, -0.35), ("tom", "Tom", "Drums/Tom High.wav", 0.55, -0.2)):
-    do("channel.add", alias, instrument="sampler", name=name, sample=f"factory:{sample}", volume=volume, pan=pan, mixerTrack="$drums")
+    do("channel.add", alias, instrument="sampler", name=name, sample=f"factory:{sample}", volume=volume, pan=pan, mixerTrack="$drums",
+       **({"cutGroup": 1} if "hat" in alias else {}))  # the closed hat ends the open one
 do("channel.add", "sub", instrument="synth", name="Bass", volume=1.2, mixerTrack="$bass", params={
     "osc1Wave": "Triangle", "osc2Wave": "Saw", "osc2Octave": 0, "oscMix": 0.28, "osc2Detune": 4, "cutoff": 520, "resonance": 0.2,
     "envAmount": 1.6, "filterDecay": 260, "filterSustain": 0.2, "attack": 3, "decay": 500, "sustain": 0.75, "release": 90})

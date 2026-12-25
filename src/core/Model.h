@@ -50,6 +50,8 @@ struct Device {
     bool operator==(const Device&) const = default;
 };
 
+constexpr int maxCutGroup = 16;
+
 struct Channel {
     Id id = 0;
     juce::String name;
@@ -58,6 +60,7 @@ struct Channel {
     Id sample = 0;
     float volume = 0.8f, pan = 0.0f, pitch = 0.0f; // pitch in semitones
     bool mute = false, solo = false;
+    int cutGroup = 0; // a note silences the other notes of all channels in its group, like two hi-hats; 0 is none
     Id mixerTrack = 0;
     bool operator==(const Channel&) const = default;
 };

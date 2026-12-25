@@ -25,6 +25,7 @@ struct CommandTests : juce::UnitTest {
             expect(! s.run("no.such", {}).ok());
             expect(! s.run("channel.set", makeArgs({ { "volume", 0.5 } })).ok(), "missing id");
             expect(! s.run("channel.set", makeArgs({ { "channel", channel }, { "volume", 9.0 } })).ok(), "range");
+            expect(! s.run("channel.set", makeArgs({ { "channel", channel }, { "cutGroup", 17 } })).ok(), "whole number range");
             expect(! s.run("channel.set", makeArgs({ { "channel", channel }, { "volume", "loud" } })).ok(), "type");
             expect(! s.run("channel.set", makeArgs({ { "channel", channel }, { "volum", 0.5 } })).ok(), "unknown argument");
             expect(! s.run("channel.set", makeArgs({ { "channel", 99999 }, { "volume", 0.5 } })).ok(), "unknown id");

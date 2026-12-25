@@ -559,6 +559,7 @@ const std::vector<CommandSpec>& commandSpecs() {
         { app::settings, "Settings...", "Appearance, audio, MIDI, folders and shortcuts", "Options", Icon::settings, { K(K::F10Key) } },
         { app::sampleFolders, "Sample folders...", "Choose folders shown in the browser", "Options", Icon::folder, {} },
         { app::scanPlugins, "VST3 plugins...", "Find installed instruments and effects", "Options", Icon::plugin, {} },
+        { app::guide, "Guide", "How to make a song, and all mouse gestures", "Help", Icon::note, {} },
         { app::shortcuts, "Keyboard shortcuts...", "See and change the shortcuts", "Help", Icon::keyboard, { K(K::F1Key) } },
         { app::about, "About Sonarium", "Version and licences", "Help", Icon::bubble, {} },
     };
@@ -678,7 +679,7 @@ juce::PopupMenu MainComponent::getMenuForIndex(int index, const juce::String&) {
         case 4:
             add({ app::playPause, app::stop, app::rewind, app::record, app::recordNotes, app::recordAudio, app::recordControls, app::countIn, 0, app::previousMarker, app::nextMarker, 0, app::toggleMode, app::metronome, app::loop, app::followPlayback, app::typingKeyboard, app::panic, 0, app::sampleFolders, app::scanPlugins, app::settings });
             break;
-        default: add({ app::shortcuts, app::about }); break;
+        default: add({ app::guide, app::shortcuts, 0, app::about }); break;
     }
     return menu;
 }
@@ -821,6 +822,7 @@ bool MainComponent::perform(const InvocationInfo& info) {
         case app::sampleFolders: showUtility("Settings", Icon::settings, [this] { return createSettings(*this, SettingsPage::folders); }); break;
         case app::scanPlugins: showUtility("Settings", Icon::settings, [this] { return createSettings(*this, SettingsPage::plugins); }); break;
         case app::shortcuts: showUtility("Settings", Icon::settings, [this] { return createSettings(*this, SettingsPage::shortcuts); }); break;
+        case app::guide: showUtility("Guide", Icon::note, [this] { return createGuide(*this); }, true); break;
         case app::about: showUtility("About", Icon::bubble, [this] { return createAbout(*this); }); break;
         default: return false;
     }

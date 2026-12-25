@@ -1,5 +1,6 @@
 #include "modules/Panels.h"
 #include "project/FactoryContent.h"
+#include "project/FactoryContent.h"
 #include "ui/components/Controls.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -294,8 +295,70 @@ public:
     }
 };
 
+/** Shows docs/GUIDE.md, which is compiled in. Knows headings, list items and bold text. */
+class Guide : public Panel {
+public:
+    explicit Guide(Shell& s) : Panel(s) {
+        setName("Guide");
+        view.setViewedComponent(&page, false);
+        view.setScrollBarsShown(true, false);
+        addAndMakeVisible(view);
+        setSize(560, 520);
+    }
+    void paint(juce::Graphics& g) override { g.fillAll(theme().surface); }
+    void resized() override {
+        view.setBounds(getLocalBounds());
+        page.layout(view.getMaximumVisibleWidth(), theme());
+    }
+    void lookAndFeelChanged() override { resized(); }
+
+private:
+    struct Page : juce::Component {
+        struct Block { juce::TextLayout text; juce::Rectangle<float> area; bool bullet; };
+        std::vector<Block> blocks;
+
+        void layout(int width, const Theme& t) {
+            blocks.clear();
+            float y = 12.0f;
+            for (const auto& line : juce::StringArray::fromLines(FactoryContent::textAsset("GUIDE.md"))) {
+                if (line.isEmpty() || line.startsWith("# "))
+                    continue;
+                const bool heading = line.startsWith("## "), bullet = line.startsWith("- ");
+                juce::AttributedString text;
+                text.setLineSpacing(2.0f);
+                bool bold = heading;
+                for (auto rest = heading ? line.substring(3) : bullet ? line.substring(2) : line; rest.isNotEmpty(); bold = ! bold) {
+                    text.append(rest.upToFirstOccurrenceOf("**", false, false), Theme::font(heading ? 16.0f : 13.0f, bold), heading ? t.accent : t.text);
+                    rest = rest.fromFirstOccurrenceOf("**", false, false);
+                }
+                Block block { {}, {}, bullet };
+                const float x = bullet ? 30.0f : 16.0f;
+                block.text.createLayout(text, (float) width - x - 16.0f);
+                y += heading && ! blocks.empty() ? 12.0f : 0.0f;
+                block.area = { x, y, (float) width - x - 16.0f, block.text.getHeight() };
+                y += block.text.getHeight() + (heading ? 6.0f : 5.0f);
+                blocks.push_back(std::move(block));
+            }
+            setSize(width, (int) y + 12);
+            repaint();
+        }
+        void paint(juce::Graphics& g) override {
+            const auto& t = Theme::of(*this);
+            for (const auto& b : blocks) {
+                if (b.bullet) {
+                    g.setColour(t.accentBright);
+                    g.fillEllipse(b.area.getX() - 12.0f, b.area.getY() + 6.0f, 5.0f, 5.0f);
+                }
+                b.text.draw(g, b.area);
+            }
+        }
+    } page;
+    juce::Viewport view;
+};
+
 } // namespace
 
+std::unique_ptr<Panel> createGuide(Shell& s) { return std::make_unique<Guide>(s); }
 std::unique_ptr<Panel> createSettings(Shell& s, SettingsPage page) { return std::make_unique<Settings>(s, page); }
 std::unique_ptr<Panel> createAbout(Shell& s) { return std::make_unique<About>(s); }
 

@@ -24,7 +24,8 @@ Control, where it is on, may refuse to start it**. See [known limitations](docs/
 5. Balance the tracks and add effects in the **mixer** (F9).
 6. Save with Ctrl+S, export with Ctrl+R.
 
-**File > Open demo song** shows all of this in use. F1 lists every shortcut and lets you change it.
+**File > Open demo song** shows all of this in use. **Help > Guide** ([docs/GUIDE.md](docs/GUIDE.md)) explains the
+mouse gestures, recording and plugins. F1 lists every shortcut and lets you change it.
 Windows 7 Aero mode is on at first; switch it in the View menu.
 
 ## Build
@@ -40,6 +41,6 @@ scripts\build.ps1 -Package   # and create dist\Sonarium-<version>-win64.zip
 
 ## Documentation
 
-[Architecture](docs/ARCHITECTURE.md) · [Features](docs/FEATURES.md) · [Roadmap](docs/ROADMAP.md) ·
+[Guide](docs/GUIDE.md) · [Architecture](docs/ARCHITECTURE.md) · [Features](docs/FEATURES.md) · [Roadmap](docs/ROADMAP.md) ·
 [Design system](docs/DESIGN_SYSTEM.md) · [Decisions](docs/DECISIONS.md) · [Testing](docs/TESTING.md) ·
 [AI integration](docs/AI_INTEGRATION.md) · [Project format](docs/PROJECT_FORMAT.md) · [Progress](docs/PROGRESS.md)

@@ -360,7 +360,7 @@ EffectRack::EffectRack(Desk& d) : desk(d) {
     addAndMakeVisible(output);
     addSend.onClick = [this] { showSendMenu(); };
     addAndMakeVisible(addSend);
-    setTooltip("Click a name to edit the effect, its light to bypass it, right click for more");
+    setTooltip("Click a name to edit the effect, its light to bypass it, right click for more. Drag it to another place or track; Ctrl copies");
 }
 
 const MixerTrack* EffectRack::track() const { return desk.current().project().findMixerTrack(desk.current().currentMixerTrack()); }

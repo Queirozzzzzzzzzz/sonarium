@@ -16,5 +16,6 @@ enum class SettingsPage { appearance, audio, folders, shortcuts, plugins };
 std::unique_ptr<Panel> createSettings(Shell&, SettingsPage);
 std::unique_ptr<Panel> createExport(Shell&);
 std::unique_ptr<Panel> createAbout(Shell&);
+std::unique_ptr<Panel> createGuide(Shell&);
 
 } // namespace sonarium

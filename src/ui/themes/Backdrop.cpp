@@ -33,7 +33,7 @@ static void blur(juce::Image& image, int radius) {
 }
 
 void Backdrop::update(juce::Rectangle<int> area, float scale, const Theme& t) {
-    if (theme && area == bounds && juce::approximatelyEqual(scale, pixelScale) && t.dark == theme->dark && t.aero == theme->aero && t.hue == theme->hue)
+    if (theme && area == bounds && juce::approximatelyEqual(scale, pixelScale) && t.dark == theme->dark && t.aero == theme->aero && t.black == theme->black && t.hue == theme->hue)
         return;
     bounds = area;
     pixelScale = scale;
@@ -57,19 +57,21 @@ void Backdrop::render() const {
         sky.addColour(0.82, t.skyLower);
         g.setGradientFill(sky);
         g.fillRect(full);
-        // Light falling through water
-        juce::Random random(7);
-        for (int i = 0; i < 9; ++i) {
-            const auto centre = juce::Point<float>(random.nextFloat() * full.getWidth(), random.nextFloat() * full.getHeight() * 0.55f);
-            const float radius = full.getHeight() * (0.12f + random.nextFloat() * 0.25f);
-            juce::ColourGradient glow(t.caustic.withMultipliedAlpha(0.5f), centre, t.caustic.withAlpha(0.0f), centre.translated(radius, 0.0f), true);
-            g.setGradientFill(glow);
-            g.fillEllipse(juce::Rectangle<float>(radius * 2.4f, radius * 1.1f).withCentre(centre));
-        }
-        static const auto scene = juce::Drawable::createFromSVGString(FactoryContent::textAsset("scene.svg"));
-        if (scene != nullptr) {
-            const juce::RectanglePlacement placement(juce::RectanglePlacement::fillDestination | juce::RectanglePlacement::xMid | juce::RectanglePlacement::yBottom);
-            scene->draw(g, t.sceneOpacity, placement.getTransformToFit({ 0.0f, 0.0f, 1600.0f, 900.0f }, full));
+        if (! t.black) {
+            // Light falling through water
+            juce::Random random(7);
+            for (int i = 0; i < 9; ++i) {
+                const auto centre = juce::Point<float>(random.nextFloat() * full.getWidth(), random.nextFloat() * full.getHeight() * 0.55f);
+                const float radius = full.getHeight() * (0.12f + random.nextFloat() * 0.25f);
+                juce::ColourGradient glow(t.caustic.withMultipliedAlpha(0.5f), centre, t.caustic.withAlpha(0.0f), centre.translated(radius, 0.0f), true);
+                g.setGradientFill(glow);
+                g.fillEllipse(juce::Rectangle<float>(radius * 2.4f, radius * 1.1f).withCentre(centre));
+            }
+            static const auto scene = juce::Drawable::createFromSVGString(FactoryContent::textAsset("scene.svg"));
+            if (scene != nullptr) {
+                const juce::RectanglePlacement placement(juce::RectanglePlacement::fillDestination | juce::RectanglePlacement::xMid | juce::RectanglePlacement::yBottom);
+                scene->draw(g, t.sceneOpacity, placement.getTransformToFit({ 0.0f, 0.0f, 1600.0f, 900.0f }, full));
+            }
         }
     }
     auto small = image.rescaled(juce::jmax(1, w / 8), juce::jmax(1, h / 8), juce::Graphics::highResamplingQuality).convertedToFormat(juce::Image::RGB);

@@ -17,6 +17,7 @@ recording, mono and glide, cut groups for hi-hats.
 | Engine, sampler, slicer, two synths, 12 effects, export | done, tested |
 | VST3 hosting | done, tested with two plugins built from JUCE's examples, none of them commercial |
 | Interface | done, tested with simulated input, tens of thousands of random clicks and drags, screenshots and key presses sent to the real program |
+| Themes | glass (Aero or standard, light or dark) and an optional flat black one; all five drawn in every panel by a test |
 | Real audio device, output muted | 240 s of the demo song: no dropouts, 8 % CPU at 10 ms. The whole program, drawing included, uses about half a processor core while playing |
 | Recording | tested with synthetic input only |
 
@@ -27,10 +28,10 @@ On the development PC, 25 December 2026, Release build. All 11 categories pass:
 | Category | Checks | Category | Checks |
 |---|---|---|---|
 | Commands | 225 | Realtime | 4 |
-| Project | 37 | Session | 933 |
+| Project | 37 | Session | 934 |
 | Midi | 26 | Plugins | 43 |
 | Engine | 491 | Fuzz | 25,710 |
-| Devices | 335 | Ui | 418 |
+| Devices | 335 | Ui | 426 |
 | Render | 44 | | |
 
 - **AddressSanitizer:** the same categories pass without a memory error. The plugin tests skip loading plugins there.

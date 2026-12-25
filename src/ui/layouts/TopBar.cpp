@@ -26,13 +26,18 @@ void OrbButton::paintButton(juce::Graphics& g, bool over, bool down) {
     auto body = lit ? tint : tint.withMultipliedSaturation(t.dark ? 0.75f : 0.85f);
     if (over)
         body = body.brighter(0.18f);
-    if (lit || over) {
+    if ((lit || over) && ! t.black) {
         juce::ColourGradient glow(tint.withAlpha(lit ? 0.75f : 0.4f), r.getCentre(), tint.withAlpha(0.0f), r.getCentre().translated(size * 0.62f, 0.0f), true);
         glow.addColour(0.75, tint.withAlpha(lit ? 0.6f : 0.3f));
         g.setGradientFill(glow);
         g.fillEllipse(r.expanded(1.5f));
     }
-    if (! t.aero) { // softer bubble
+    if (t.black) { // a plain disc; the symbol has the colour until it is on
+        g.setColour(lit ? tint : (over ? t.buttonHover : t.button).top);
+        g.fillEllipse(r);
+        g.setColour(lit ? tint : t.buttonLine);
+        g.drawEllipse(r.reduced(0.5f), 1.0f);
+    } else if (! t.aero) { // softer bubble
         g.setGradientFill(juce::ColourGradient::vertical(body.brighter(0.55f), r.getY(), body.darker(0.08f), r.getBottom()));
         g.fillEllipse(r);
         g.setColour(juce::Colours::white.withAlpha(0.5f));
@@ -67,6 +72,11 @@ void OrbButton::paintButton(juce::Graphics& g, bool over, bool down) {
         symbol.addEllipse(c.x - s, c.y - s, s * 2.0f, s * 2.0f);
     else
         symbol.addRectangle(c.x - s * 0.85f, c.y - s * 0.85f, s * 1.7f, s * 1.7f);
+    if (t.black) {
+        g.setColour(lit ? juce::Colours::white : tint.brighter(0.2f));
+        g.fillPath(symbol);
+        return;
+    }
     g.setColour(juce::Colours::black.withAlpha(0.4f));
     g.fillPath(symbol, juce::AffineTransform::translation(0.0f, 1.0f));
     g.setColour(icon == Icon::record && lit ? juce::Colour(0xffffe3dd) : juce::Colours::white);

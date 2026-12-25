@@ -26,7 +26,8 @@ Control, where it is on, may refuse to start it**. See [known limitations](docs/
 
 **File > Open demo song** shows all of this in use. **Help > Guide** ([docs/GUIDE.md](docs/GUIDE.md)) explains the
 mouse gestures, recording and plugins. F1 lists every shortcut and lets you change it.
-Windows 7 Aero mode is on at first; switch it in the View menu.
+Windows 7 Aero mode is on at first; switch it in the View menu. **View > Black theme** replaces the glass with a flat,
+modern look in black.
 
 ## Build
 

@@ -656,13 +656,16 @@ struct SessionTests : juce::UnitTest {
         {
             {
                 Session s;
+                expect(! s.preferences().black(), "glass unless the user wants it otherwise");
                 s.preferences().setAero(false);
+                s.preferences().setBlack(true);
                 s.preferences().setSampleFolders({ "C:\\One", "C:\\Two" });
             }
             Session s;
-            expect(! s.preferences().aero());
+            expect(! s.preferences().aero() && s.preferences().black());
             expectEquals(s.preferences().sampleFolders().size(), 2);
             s.preferences().setAero(true);
+            s.preferences().setBlack(false);
             s.preferences().setSampleFolders({});
         }
 

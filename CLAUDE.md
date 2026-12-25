@@ -25,7 +25,7 @@ Run `cmake` again (or touch `CMakeLists.txt`) after adding a source file. `docs/
 - **Every visible control works.** No placeholders, no disabled "coming soon" items.
 - `src/` outside `modules/` and `ui/` must not include interface code.
 - Colours, fonts and gradients come from `Theme`; standard controls are drawn by `AeroLookAndFeel`. Check
-  light, dark, Aero and standard with screenshots.
+  light, dark, Aero, standard and black with screenshots.
 - No modal loops: dialogs, menus and file choosers are asynchronous. Guard callbacks with `SafePointer`.
 - Ids in project files are never reused; command and shortcut ids are never renamed or renumbered.
 - A change to the project format needs a new version, a migration and a test, unless it only adds an optional

@@ -311,7 +311,7 @@ void StepGrid::paint(juce::Graphics& g) {
             continue;
         const auto r = cell.toFloat().reduced(1.5f, 3.0f);
         const bool on = velocity[(size_t) i] > 0.0f, alternate = (i / stepsPerBeat) % 2 != 0;
-        const float radius = t.aero ? 2.5f : juce::jmin(6.0f, r.getWidth() * 0.35f);
+        const float radius = t.aero || t.black ? 2.5f : juce::jmin(6.0f, r.getWidth() * 0.35f);
         if (rack.showsVelocities()) {
             g.setColour(alternate ? t.gridShade.darker(0.04f) : t.gridBack);
             g.fillRoundedRectangle(r, radius);
@@ -323,12 +323,21 @@ void StepGrid::paint(juce::Graphics& g) {
             g.drawRoundedRectangle(r.reduced(0.5f), radius, 1.0f);
             continue;
         }
-        const auto off = t.dark ? (alternate ? juce::Colour(0xff27435c) : juce::Colour(0xff1a3046)) : (alternate ? juce::Colour(0xffb7cfe0) : juce::Colour(0xffe2ebf2));
+        const auto off = alternate ? t.stepOffAlternate : t.stepOff;
         auto body = on ? colour.interpolatedWith(juce::Colours::white, t.dark ? 0.05f : 0.10f) : off;
         if (on)
             body = body.withMultipliedSaturation(0.65f + 0.35f * velocity[(size_t) i]);
         if (i == playing)
             body = body.interpolatedWith(on ? juce::Colours::white : t.playhead, on ? 0.55f : 0.30f);
+        if (t.black) {
+            g.setColour(body);
+            g.fillRoundedRectangle(r, radius);
+            if (! on) {
+                g.setColour(t.stepLine);
+                g.drawRoundedRectangle(r.reduced(0.5f), radius, 0.8f);
+            }
+            continue;
+        }
         if (on) { // lit from within
             g.setColour(colour.withAlpha(0.30f));
             g.fillRoundedRectangle(r.expanded(1.2f), radius + 1.0f);
@@ -342,7 +351,7 @@ void StepGrid::paint(juce::Graphics& g) {
         g.fillRoundedRectangle(r, radius);
         g.setColour(juce::Colours::white.withAlpha(t.dark ? 0.12f : 0.6f));
         g.drawRoundedRectangle(r.reduced(1.0f), radius - 0.5f, 0.8f);
-        g.setColour(on ? colour.darker(0.6f) : t.dark ? juce::Colour(0xff45688a) : juce::Colour(0xff8ba6ba));
+        g.setColour(on ? colour.darker(0.6f) : t.stepLine);
         g.drawRoundedRectangle(r, radius, 0.9f);
     }
 }

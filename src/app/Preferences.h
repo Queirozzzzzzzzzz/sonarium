@@ -13,6 +13,9 @@ public:
     void setAero(bool on) { file.setValue("aero", on); }
     bool dark() const { return file.getBoolValue("dark", false); }
     void setDark(bool on) { file.setValue("dark", on); }
+    /** The black look replaces the other two while it is on. */
+    bool black() const { return file.getBoolValue("black", false); }
+    void setBlack(bool on) { file.setValue("black", on); }
     int accentHue() const { return file.getIntValue("accentHue", 200); }
     void setAccentHue(int hue) { file.setValue("accentHue", hue); }
 

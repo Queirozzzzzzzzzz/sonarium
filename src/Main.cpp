@@ -39,8 +39,7 @@ public:
         juce::LookAndFeel::setDefaultLookAndFeel(&look);
         FactoryContent::unpack();
         session = std::make_unique<Session>();
-        auto& prefs = session->preferences();
-        look.setTheme(Theme::create(prefs.dark(), prefs.aero(), prefs.accentHue()));
+        look.setTheme(Theme::from(session->preferences()));
 
         if (options.silent)
             session->audio().setSilent(true);

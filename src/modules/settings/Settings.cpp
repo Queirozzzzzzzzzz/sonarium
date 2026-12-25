@@ -1,6 +1,5 @@
 #include "modules/Panels.h"
 #include "project/FactoryContent.h"
-#include "project/FactoryContent.h"
 #include "ui/components/Controls.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -22,17 +21,18 @@ struct Caption : juce::Label {
 struct AppearancePage : juce::Component {
     explicit AppearancePage(Shell& s) : shell(s) {
         auto& prefs = s.session().preferences();
-        const auto toggle = [&](juce::ToggleButton& b, bool on, int command) {
-            b.setToggleState(on, juce::dontSendNotification);
+        const auto toggle = [&](juce::ToggleButton& b, int command) {
             b.setWantsKeyboardFocus(false);
             b.onClick = [this, command] { shell.commands().invokeDirectly(command, true); };
             addAndMakeVisible(b);
         };
-        toggle(aero, prefs.aero(), app::aeroMode);
-        toggle(dark, prefs.dark(), app::darkMode);
-        toggle(follow, prefs.values().getBoolValue("followPlayback", true), app::followPlayback);
+        toggle(aero, app::aeroMode);
+        toggle(dark, app::darkMode);
+        toggle(black, app::blackMode);
+        toggle(follow, app::followPlayback);
+        follow.setToggleState(prefs.values().getBoolValue("followPlayback", true), juce::dontSendNotification);
         addAndMakeVisible(aeroText);
-        aeroText.setColour(juce::Label::textColourId, Theme::of(shell.component()).textMuted);
+        addAndMakeVisible(blackText);
         for (int minutes : { 1, 2, 5, 10 })
             autosave.addItem("Every " + juce::String(minutes) + (minutes == 1 ? " minute" : " minutes"), minutes);
         autosave.setSelectedId(prefs.autosaveMinutes(), juce::dontSendNotification);
@@ -40,7 +40,17 @@ struct AppearancePage : juce::Component {
         addAndMakeVisible(autosave);
         addAndMakeVisible(autosaveLabel);
         addAndMakeVisible(autosaveText);
-        autosaveText.setColour(juce::Label::textColourId, Theme::of(shell.component()).textMuted);
+        showTheme();
+    }
+    void lookAndFeelChanged() override { showTheme(); }
+    void showTheme() { // one switch can change what the others mean
+        const auto& t = Theme::of(shell.component());
+        aero.setToggleState(t.aero, juce::dontSendNotification);
+        dark.setToggleState(t.dark, juce::dontSendNotification);
+        dark.setEnabled(! t.black);
+        black.setToggleState(t.black, juce::dontSendNotification);
+        for (auto* c : { &aeroText, &blackText, &autosaveText })
+            c->setColour(juce::Label::textColourId, t.textMuted);
     }
     void resized() override {
         auto r = getLocalBounds().reduced(16, 14);
@@ -48,6 +58,9 @@ struct AppearancePage : juce::Component {
         aeroText.setBounds(r.removeFromTop(36).withTrimmedLeft(18));
         r.removeFromTop(6);
         dark.setBounds(r.removeFromTop(24));
+        r.removeFromTop(6);
+        black.setBounds(r.removeFromTop(24));
+        blackText.setBounds(r.removeFromTop(22).withTrimmedLeft(18));
         r.removeFromTop(6);
         follow.setBounds(r.removeFromTop(24));
         r.removeFromTop(14);
@@ -57,8 +70,9 @@ struct AppearancePage : juce::Component {
         autosaveText.setBounds(r.removeFromTop(36));
     }
     Shell& shell;
-    juce::ToggleButton aero { "Windows 7 Aero mode" }, dark { "Dark theme (deep ocean)" }, follow { "Scroll with the playhead" };
+    juce::ToggleButton aero { "Windows 7 Aero mode" }, dark { "Dark theme (deep ocean)" }, black { "Black theme" }, follow { "Scroll with the playhead" };
     Caption aeroText { "Windows 7 title bars, buttons, menus, scroll bars, tabs, sliders and icons. When off, Sonarium uses its own softer glass." };
+    Caption blackText { "A flat, modern look in black and grey instead of glass. It is always dark." };
     Caption autosaveLabel { "Recovery copy" }, autosaveText { "Unsaved work is kept separately from your project file and offered after a crash." };
     juce::ComboBox autosave;
 };

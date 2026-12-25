@@ -69,8 +69,10 @@ void PanelWindow::paint(juce::Graphics& g) {
             g.setColour(juce::Colours::white.withAlpha(t.dark ? 0.05f : 0.15f));
             g.fillPath(streaks);
         }
-        g.setGradientFill(juce::ColourGradient::vertical(juce::Colours::white.withAlpha(t.dark ? 0.14f : 0.55f), 0.0f, juce::Colours::white.withAlpha(0.03f), title.getHeight() * 0.6f));
-        g.fillRect(title.withHeight(title.getHeight() * 0.55f));
+        if (! t.black) {
+            g.setGradientFill(juce::ColourGradient::vertical(juce::Colours::white.withAlpha(t.dark ? 0.14f : 0.55f), 0.0f, juce::Colours::white.withAlpha(0.03f), title.getHeight() * 0.6f));
+            g.fillRect(title.withHeight(title.getHeight() * 0.55f));
+        }
     }
     g.setColour(t.glassEdge);
     g.strokePath(frame, juce::PathStrokeType(1.0f), juce::AffineTransform::scale((r.getWidth() - 2.0f) / r.getWidth(), (r.getHeight() - 2.0f) / r.getHeight()).translated(1.0f, 1.0f));

@@ -581,10 +581,35 @@ struct UiTests : juce::UnitTest {
                 randomInput(seed, setting[0].getIntValue());
         }
 
-        beginTest("Every theme and panel draws at the smallest window size");
-        for (int variant = 0; variant < 4; ++variant) {
+        beginTest("The black theme can be switched on and off");
+        {
             App app;
-            app.look.setTheme(Theme::create((variant & 1) != 0, (variant & 2) != 0, 200));
+            auto& prefs = app.session->preferences();
+            const auto info = [&](int command) {
+                juce::ApplicationCommandInfo i(command);
+                static_cast<Shell&>(app.main()).commands().getTargetForCommand(command, i);
+                return i.flags;
+            };
+            constexpr int ticked = juce::ApplicationCommandInfo::isTicked, disabled = juce::ApplicationCommandInfo::isDisabled;
+            app.main().perform(app::settings);
+            app.main().perform(app::blackMode);
+            expect(app.look.theme().black && app.look.theme().dark && ! app.look.theme().aero);
+            expect((info(app::blackMode) & ticked) != 0 && (info(app::aeroMode) & ticked) == 0);
+            expect((info(app::darkMode) & ticked) != 0 && (info(app::darkMode) & disabled) != 0);
+            app.main().perform(app::blackMode);
+            expect(app.look.theme().aero && ! app.look.theme().dark && ! app.look.theme().black, "back to the look from before");
+
+            prefs.setAero(false);
+            app.main().perform(app::blackMode);
+            app.main().perform(app::aeroMode);
+            expect(app.look.theme().aero && ! prefs.black(), "choosing Aero leaves the black look");
+            expect((info(app::darkMode) & disabled) == 0);
+        }
+
+        beginTest("Every theme and panel draws at the smallest window size");
+        for (int variant = 0; variant < 5; ++variant) {
+            App app;
+            app.look.setTheme(variant == 4 ? Theme::createBlack(200) : Theme::create((variant & 1) != 0, (variant & 2) != 0, 200));
             app.window->setBounds(0, 0, 1120, 600);
             app.session->openDemo();
             for (auto t : { PanelType::browser, PanelType::channelRack, PanelType::pianoRoll, PanelType::playlist, PanelType::mixer })

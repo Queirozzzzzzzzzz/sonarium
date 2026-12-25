@@ -26,7 +26,7 @@ The plugin tests need two small VST3 plugins, which take a few minutes to build 
 ## Screenshots
 
 ```
-SonariumTests.exe --screenshot out.png [--demo | file.sonarium] [--size 1536x820] [--dark] [--aero off]
+SonariumTests.exe --screenshot out.png [--demo | file.sonarium] [--size 1536x820] [--dark] [--aero off] [--black]
                   [--show browser,rack,piano,playlist,mixer,settings,shortcuts,export,about,plugins,clip,slicer,looped,sends,markers,guide,playing] [--edit reverb]
 ```
 

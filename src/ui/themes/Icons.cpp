@@ -113,7 +113,7 @@ void drawIn(juce::Graphics& g, const juce::Drawable* d, juce::Rectangle<float> r
 } // namespace
 
 void draw(juce::Graphics& g, Icon icon, juce::Rectangle<float> r, const Theme& t, float opacity) {
-    drawIn(g, cached(icon, t.aero, t.dark, t.aero ? juce::Colours::black : t.accent), r, opacity);
+    drawIn(g, cached(icon, t.aero, t.dark, t.aero ? juce::Colours::black : t.icon), r, opacity);
 }
 
 void draw(juce::Graphics& g, Icon icon, juce::Rectangle<float> r, juce::Colour colour) {
@@ -121,7 +121,7 @@ void draw(juce::Graphics& g, Icon icon, juce::Rectangle<float> r, juce::Colour c
 }
 
 std::unique_ptr<juce::Drawable> create(Icon icon, const Theme& t) {
-    return juce::Drawable::createFromSVGString(document(icon, t.aero, t.dark, t.accent));
+    return juce::Drawable::createFromSVGString(document(icon, t.aero, t.dark, t.icon));
 }
 
 void drawLogo(juce::Graphics& g, juce::Rectangle<float> r) {

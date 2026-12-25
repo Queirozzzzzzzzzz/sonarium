@@ -23,7 +23,7 @@ bool writeIcon(const juce::String& path) { // assets/icon.png is made with this
 bool takeScreenshot(const juce::StringArray& args) {
     juce::String target, size = "1536x820", edit;
     juce::StringArray show;
-    bool dark = false, aero = true, demo = false;
+    bool dark = false, aero = true, black = false, demo = false;
     juce::File project;
     for (int i = 0; i < args.size(); ++i) {
         const auto next = [&] { return ++i < args.size() ? args[i] : juce::String(); };
@@ -33,13 +33,14 @@ bool takeScreenshot(const juce::StringArray& args) {
         else if (a == "--show") show = juce::StringArray::fromTokens(next(), ",", "");
         else if (a == "--edit") edit = next();
         else if (a == "--dark") dark = true;
+        else if (a == "--black") black = true;
         else if (a == "--aero") aero = next() != "off";
         else if (a == "--demo") demo = true;
         else project = juce::File::getCurrentWorkingDirectory().getChildFile(a);
     }
     AeroLookAndFeel look;
     juce::LookAndFeel::setDefaultLookAndFeel(&look);
-    look.setTheme(Theme::create(dark, aero, 200));
+    look.setTheme(black ? Theme::createBlack(200) : Theme::create(dark, aero, 200));
     bool written = false;
     {
         sonarium::Session session;

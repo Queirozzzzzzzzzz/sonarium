@@ -264,10 +264,9 @@ Rectangle<int> AeroLookAndFeel::getTooltipBounds(const juce::String& text, juce:
 
 void AeroLookAndFeel::drawTooltip(Graphics& g, const juce::String& text, int w, int h) {
     const Rectangle<float> r(0.0f, 0.0f, (float) w, (float) h);
-    const auto top = current.dark ? Colour(0xff28435e) : juce::Colours::white, bottom = current.dark ? Colour(0xff172b40) : Colour(0xffe4e9f6);
-    g.setGradientFill(juce::ColourGradient::vertical(top, 0.0f, bottom, (float) h));
+    g.setGradientFill(juce::ColourGradient::vertical(current.tooltipTop, 0.0f, current.tooltipBottom, (float) h));
     g.fillRect(r);
-    g.setColour(current.dark ? current.buttonLine : Colour(0xff767676));
+    g.setColour(current.tooltipLine);
     g.drawRect(r, 1.0f);
     tooltipLayout(text, current.text).draw(g, r.reduced(7.0f, 4.0f));
 }
@@ -291,7 +290,7 @@ void AeroLookAndFeel::drawScrollbar(Graphics& g, juce::ScrollBar&, int x, int y,
     const auto thumb = (vertical ? Rectangle<int>(x, start, w, size) : Rectangle<int>(start, y, size, h)).toFloat().reduced(current.aero ? 0.5f : 2.0f);
     const float radius = current.aero ? 2.0f : juce::jmin(thumb.getWidth(), thumb.getHeight()) * 0.5f;
     if (! current.aero) {
-        g.setColour(current.accent.withAlpha(over || down ? 0.75f : 0.42f));
+        g.setColour(current.black ? (over || down ? current.scrollThumbHover : current.scrollThumb).top : current.accent.withAlpha(over || down ? 0.75f : 0.42f));
         g.fillRoundedRectangle(thumb, radius);
         return;
     }
@@ -336,7 +335,10 @@ void AeroLookAndFeel::drawProgressBar(Graphics& g, juce::ProgressBar&, int w, in
     g.fillRoundedRectangle(r, 3.0f);
     if (progress >= 0.0 && progress <= 1.0) {
         const auto fill = r.reduced(1.5f).withWidth((r.getWidth() - 3.0f) * (float) progress);
-        g.setGradientFill(Gloss { Colour(0xffb6f0b0), Colour(0xff64d564), Colour(0xff1fbd2f), Colour(0xff4fdc5c) }.gradient(fill));
+        if (current.black)
+            g.setColour(current.accent.withAlpha(0.6f));
+        else
+            g.setGradientFill(Gloss { Colour(0xffb6f0b0), Colour(0xff64d564), Colour(0xff1fbd2f), Colour(0xff4fdc5c) }.gradient(fill));
         g.fillRoundedRectangle(fill, 2.0f);
     }
     g.setColour(current.buttonLine);
@@ -391,10 +393,15 @@ void AeroLookAndFeel::drawAlertBox(Graphics& g, juce::AlertWindow& alert, const 
         const auto badge = Rectangle<float>(18.0f, 20.0f, 32.0f, 32.0f);
         const bool warning = alert.getAlertType() == juce::MessageBoxIconType::WarningIcon;
         const auto colour = warning ? t.warning : t.accentBright;
-        g.setGradientFill(juce::ColourGradient::vertical(colour.brighter(0.5f), badge.getY(), colour.darker(0.2f), badge.getBottom()));
-        g.fillEllipse(badge);
-        paint::shine(g, badge.reduced(4.0f, 2.0f), 12.0f, 0.8f);
-        g.setColour(juce::Colours::white);
+        if (t.black) {
+            g.setColour(colour);
+            g.fillEllipse(badge);
+        } else {
+            g.setGradientFill(juce::ColourGradient::vertical(colour.brighter(0.5f), badge.getY(), colour.darker(0.2f), badge.getBottom()));
+            g.fillEllipse(badge);
+            paint::shine(g, badge.reduced(4.0f, 2.0f), 12.0f, 0.8f);
+        }
+        g.setColour(t.black ? t.onAccent : juce::Colours::white);
         g.setFont(Theme::font(20.0f, true));
         g.drawText(alert.getAlertType() == juce::MessageBoxIconType::QuestionIcon ? "?" : warning ? "!" : "i", badge, Justification::centred);
     }
@@ -486,8 +493,10 @@ void AeroLookAndFeel::drawDocumentWindowTitleBar(juce::DocumentWindow& window, G
     const auto& t = current;
     const Rectangle<float> r(0.0f, 0.0f, (float) w, (float) h);
     const bool active = window.isActiveWindow();
-    const auto top = t.aero ? t.skyTop : t.skyTop, bottom = t.aero ? t.skyUpper : t.skyUpper;
-    g.setGradientFill(juce::ColourGradient::vertical(top.brighter(active ? 0.15f : 0.35f), 0.0f, bottom, (float) h));
+    if (t.black)
+        g.setColour(active ? t.toolbar.top : t.surface);
+    else
+        g.setGradientFill(juce::ColourGradient::vertical(t.skyTop.brighter(active ? 0.15f : 0.35f), 0.0f, t.skyUpper, (float) h));
     g.fillRect(r);
     if (t.aero) { // diagonal reflections and the bright top edge of glass
         juce::Path streaks;

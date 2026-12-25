@@ -60,6 +60,7 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 |---|---|---|
 | Frutiger Aero theme, light and dark, accent colour | Done | |
 | Windows 7 Aero mode | Done | On at first; View menu |
+| Black theme: flat and modern, without glass | Done | Optional; View menu or Settings |
 | Guide and shortcut list in the Help menu | Done | |
 | Movable, resizable, snapping internal windows; layout is remembered | Done | Not detachable to another monitor, apart from plugin windows |
 | Customizable shortcuts | Done | |

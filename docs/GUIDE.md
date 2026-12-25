@@ -17,6 +17,7 @@
 - **Lights:** click to mute, right click to solo.
 - **Scrolling:** the wheel moves up and down, with Shift sideways. Ctrl and the wheel zoom, Alt and the wheel change the height of the rows. Drag with the middle button to move the view.
 - **Windows:** drag a title bar to an edge to dock the window there. View > Reset window layout brings everything back.
+- **Look:** the View menu has Windows 7 Aero mode, a dark theme, a flat black theme and accent colours.
 - **Undo:** Ctrl+Z. Right click the undo button to go back several steps at once.
 
 ## Piano roll and playlist

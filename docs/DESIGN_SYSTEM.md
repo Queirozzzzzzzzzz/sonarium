@@ -3,9 +3,9 @@
 Frutiger Aero: glossy glass, water, sky and leaves, applied to a compact workstation. The palette comes from
 Aerium. The scenery is behind the work, never on top of it.
 
-## Four themes, one set of tokens
+## Four glass themes, a black one, one set of tokens
 
-`Theme::create(dark, aero, hue)` in `src/ui/themes/Theme.cpp` returns every colour, gradient and radius.
+`Theme::create(dark, aero, hue)` and `Theme::createBlack(hue)` in `src/ui/themes/Theme.cpp` returns every colour, gradient and radius.
 
 | | Windows 7 Aero (default) | Sonarium standard |
 |---|---|---|
@@ -14,6 +14,12 @@ Aerium. The scenery is behind the work, never on top of it.
 
 The Aero switch changes title bars, borders, buttons, menus, dialogs, tabs, scroll bars, tooltips, sliders,
 knobs, icons and lists together. The accent hue (View > Accent colour) shifts the blues of all four.
+
+**Black** (`theme.black`, off at first) is the modern alternative for people who do not want glass: neutral greys on
+black, flat fills, thin lines, one-colour icons, no scenery, gloss or glow. Colour is left to the accent and to what the
+user has coloured. It counts as `dark` and not `aero`, so code only asks for `black` where something would shine.
+Its neutrals have no hue; keep it that way. While it is on, the Dark switch is off limits and the Aero switch leads
+back to Aero.
 
 ## Rules
 
@@ -46,5 +52,5 @@ knobs, icons and lists together. The accent hue (View > Accent colour) shifts th
 Every control has a tooltip, which also appears in the hint area at the top left.
 Icons are SVG in `Icons.cpp`, with ink placeholders so that one drawing serves both styles.
 
-Check changes with screenshots of all four themes (`docs/TESTING.md`), at 1536×820 and at the smallest
+Check changes with screenshots of all five themes (`docs/TESTING.md`), at 1536×820 and at the smallest
 window size, 1120×600.

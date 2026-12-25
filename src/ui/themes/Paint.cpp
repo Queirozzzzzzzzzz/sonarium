@@ -19,7 +19,9 @@ void button(juce::Graphics& g, Rectangle<float> r, const Theme& t, ButtonState s
     const auto shape = rounded(r, radius, flatLeft, flatRight);
     g.setGradientFill(gloss.gradient(r));
     g.fillPath(shape);
-    if (state == ButtonState::down || state == ButtonState::on) { // pressed in: shadow at the top
+    if (t.black) {
+        // flat: the colour alone shows the state
+    } else if (state == ButtonState::down || state == ButtonState::on) { // pressed in: shadow at the top
         g.setGradientFill(juce::ColourGradient::vertical(juce::Colours::black.withAlpha(0.22f), r.getY(), juce::Colours::transparentBlack, r.getY() + 5.0f));
         g.fillPath(shape);
     } else {
@@ -46,6 +48,11 @@ void lcd(juce::Graphics& g, Rectangle<float> r, const Theme& t) {
     const float radius = t.radius;
     g.setGradientFill(juce::ColourGradient::vertical(t.lcdTop, r.getY(), t.lcdBottom, r.getBottom()));
     g.fillRoundedRectangle(r, radius);
+    if (t.black) {
+        g.setColour(t.buttonLine);
+        g.drawRoundedRectangle(r, radius, 1.0f);
+        return;
+    }
     g.setGradientFill(juce::ColourGradient::vertical(juce::Colours::white.withAlpha(0.20f), r.getY(), juce::Colours::white.withAlpha(0.05f), r.getCentreY()));
     g.fillRoundedRectangle(r.withHeight(r.getHeight() * 0.48f).reduced(1.0f, 0.5f), radius);
     g.setColour(juce::Colours::black.withAlpha(0.55f));
@@ -106,9 +113,8 @@ void knob(juce::Graphics& g, Rectangle<float> r, const Theme& t, float proportio
     const auto cap = r.reduced(ring + radius * 0.10f);
     g.setColour(juce::Colours::black.withAlpha(t.dark ? 0.5f : 0.25f));
     g.fillEllipse(cap.translated(0.0f, radius * 0.08f).expanded(0.6f));
-    const Colour top = t.dark ? Colour(0xff4d6d8a) : Colour(0xfffdfeff), bottom = t.dark ? Colour(0xff162a3e) : Colour(0xffb4c5d4);
-    g.setGradientFill(juce::ColourGradient(hovered ? top.interpolatedWith(t.accentBright, 0.15f) : top, centre.x, cap.getY(),
-                                           hovered ? bottom.interpolatedWith(t.accentBright, 0.25f) : bottom, centre.x, cap.getBottom(), false));
+    g.setGradientFill(juce::ColourGradient(hovered ? t.knobTop.interpolatedWith(t.accentBright, 0.15f) : t.knobTop, centre.x, cap.getY(),
+                                           hovered ? t.knobBottom.interpolatedWith(t.accentBright, 0.25f) : t.knobBottom, centre.x, cap.getBottom(), false));
     g.fillEllipse(cap);
     if (t.aero) {
         g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(t.dark ? 0.32f : 0.9f), centre.x, cap.getY(),
@@ -151,6 +157,13 @@ void block(juce::Graphics& g, Rectangle<float> r, Colour colour, const Theme& t,
         g.fillRect(r);
         return;
     }
+    if (t.black) {
+        g.setColour(colour);
+        g.fillRoundedRectangle(r, radius);
+        g.setColour(selected ? juce::Colours::white : colour.darker(0.55f));
+        g.drawRoundedRectangle(r, radius, 1.0f);
+        return;
+    }
     const auto light = colour.interpolatedWith(juce::Colours::white, t.dark ? 0.12f : 0.32f);
     if (t.aero) {
         juce::ColourGradient fill(light, 0.0f, r.getY(), colour.darker(0.12f), 0.0f, r.getBottom(), false);
@@ -169,11 +182,16 @@ void block(juce::Graphics& g, Rectangle<float> r, Colour colour, const Theme& t,
 
 void led(juce::Graphics& g, Rectangle<float> r, Colour colour, bool on, const Theme& t) {
     r = r.reduced(1.0f);
+    if (t.black) {
+        g.setColour(on ? colour : t.ledOff);
+        g.fillEllipse(r);
+        return;
+    }
     if (on) {
         g.setColour(colour.withAlpha(0.35f));
         g.fillEllipse(r.expanded(1.8f));
     }
-    const auto body = on ? colour : (t.dark ? Colour(0xff243a50) : Colour(0xffa9b9c6));
+    const auto body = on ? colour : t.ledOff;
     g.setGradientFill(juce::ColourGradient(body.brighter(on ? 0.7f : 0.3f), r.getCentreX(), r.getY(), body.darker(0.25f), r.getCentreX(), r.getBottom(), false));
     g.fillEllipse(r);
     g.setColour(juce::Colours::white.withAlpha(on ? 0.75f : 0.35f));

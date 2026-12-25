@@ -108,8 +108,7 @@ void MainComponent::lookAndFeelChanged() {
 }
 
 void MainComponent::applyTheme() {
-    const auto& prefs = owner.preferences();
-    look.setTheme(Theme::create(prefs.dark(), prefs.aero(), prefs.accentHue()));
+    look.setTheme(Theme::from(owner.preferences()));
     updateBackdrop();
     auto& desktop = juce::Desktop::getInstance();
     for (int i = desktop.getNumComponents(); --i >= 0;)
@@ -587,6 +586,7 @@ const std::vector<CommandSpec>& commandSpecs() {
         { app::closePanel, "Close front window", "Close the window in front", "View", Icon::count, { K('w', ctrl, 0), K(K::escapeKey) } },
         { app::aeroMode, "Windows 7 Aero mode", "Windows 7 styling for the whole interface", "View", Icon::bubble, {} },
         { app::darkMode, "Dark theme", "Deep ocean colours", "View", Icon::moon, { K('d', ctrl | alt, 0) } },
+        { app::blackMode, "Black theme", "Flat, modern look in black and grey instead of glass", "View", Icon::count, {} },
         { app::resetLayout, "Reset window layout", "Arrange the windows as on the first start", "View", Icon::count, { K(K::F5Key, ctrl, 0) } },
         { app::fullScreen, "Full screen", "Use the whole display", "View", Icon::count, { K(K::F11Key) } },
         { app::settings, "Settings...", "Appearance, audio, MIDI, folders and shortcuts", "Options", Icon::settings, { K(K::F10Key) } },
@@ -653,8 +653,12 @@ void MainComponent::getCommandInfo(juce::CommandID id, juce::ApplicationCommandI
         case app::showPianoRoll: info.setTicked(visible(PanelType::pianoRoll)); break;
         case app::showMixer: info.setTicked(visible(PanelType::mixer)); break;
         case app::showBrowser: info.setTicked(browserVisible); break;
-        case app::aeroMode: info.setTicked(owner.preferences().aero()); break;
-        case app::darkMode: info.setTicked(owner.preferences().dark()); break;
+        case app::aeroMode: info.setTicked(look.theme().aero); break;
+        case app::darkMode:
+            info.setTicked(look.theme().dark);
+            info.setActive(! look.theme().black); // always dark
+            break;
+        case app::blackMode: info.setTicked(look.theme().black); break;
         default: break;
     }
     if (const auto action = editActionFor(id)) {
@@ -703,7 +707,7 @@ juce::PopupMenu MainComponent::getMenuForIndex(int index, const juce::String&) {
             break;
         }
         case 3: {
-            add({ app::showPlaylist, app::showChannelRack, app::showPianoRoll, app::showBrowser, app::showMixer, 0, app::closePanel, app::resetLayout, app::fullScreen, 0, app::aeroMode, app::darkMode });
+            add({ app::showPlaylist, app::showChannelRack, app::showPianoRoll, app::showBrowser, app::showMixer, 0, app::closePanel, app::resetLayout, app::fullScreen, 0, app::aeroMode, app::darkMode, app::blackMode });
             juce::PopupMenu accents;
             const std::pair<const char*, int> hues[] = { { "Sky", 200 }, { "Lagoon", 182 }, { "Ocean", 215 }, { "Leaf", 140 }, { "Twilight", 260 }, { "Coral", 12 } };
             for (const auto& [name, hue] : hues)
@@ -850,8 +854,13 @@ bool MainComponent::perform(const InvocationInfo& info) {
             if (auto* front = workspace.front(); front != nullptr && front->isVisible() && front->onClose)
                 front->onClose();
             break;
-        case app::aeroMode: prefs.setAero(! prefs.aero()); applyTheme(); break;
+        case app::aeroMode: // from the black look this goes back to Aero
+            prefs.setAero(prefs.black() || ! prefs.aero());
+            prefs.setBlack(false);
+            applyTheme();
+            break;
         case app::darkMode: prefs.setDark(! prefs.dark()); applyTheme(); break;
+        case app::blackMode: prefs.setBlack(! prefs.black()); applyTheme(); break;
         case app::resetLayout: applyDefaultLayout(); saveLayout(); workspace.repaint(); break;
         case app::fullScreen:
             if (auto* window = findParentComponentOfClass<juce::ResizableWindow>()) {

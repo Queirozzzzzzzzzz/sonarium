@@ -1,5 +1,6 @@
 #include "ui/themes/Theme.h"
 
+#include "app/Preferences.h"
 #include "ui/themes/AeroLookAndFeel.h"
 
 namespace sonarium {
@@ -76,6 +77,16 @@ Theme Theme::create(bool dark, bool aero, int hue) {
         t.meterBack = Colour(0xffd3dde5);
         t.lcdTop = Colour(0xff123b57);
         t.lcdBottom = Colour(0xff1b567c);
+
+        t.knobTop = Colour(0xfffdfeff);
+        t.knobBottom = Colour(0xffb4c5d4);
+        t.ledOff = Colour(0xffa9b9c6);
+        t.tooltipTop = juce::Colours::white;
+        t.tooltipBottom = Colour(0xffe4e9f6);
+        t.tooltipLine = Colour(0xff767676);
+        t.stepOff = Colour(0xffe2ebf2);
+        t.stepOffAlternate = Colour(0xffb7cfe0);
+        t.stepLine = Colour(0xff8ba6ba);
     } else {
         t.leaf = aero ? Colour(0xff7fd873) : Colour(0xff6fd49a);
         t.danger = Colour(0xffff7b8d);
@@ -123,7 +134,18 @@ Theme Theme::create(bool dark, bool aero, int hue) {
         t.meterBack = Colour(0xff0a1725);
         t.lcdTop = Colour(0xff030d17);
         t.lcdBottom = Colour(0xff082036);
+
+        t.knobTop = Colour(0xff4d6d8a);
+        t.knobBottom = Colour(0xff162a3e);
+        t.ledOff = Colour(0xff243a50);
+        t.tooltipTop = Colour(0xff28435e);
+        t.tooltipBottom = Colour(0xff172b40);
+        t.tooltipLine = t.buttonLine;
+        t.stepOff = Colour(0xff1a3046);
+        t.stepOffAlternate = Colour(0xff27435c);
+        t.stepLine = Colour(0xff45688a);
     }
+    t.icon = t.accent;
     t.closeButton = { Colour(0xffe6b0a6), Colour(0xffcf7564), Colour(0xffb23f2b), Colour(0xffc8604a) };
     t.closeButtonHover = { Colour(0xfffbc4b4), Colour(0xffee7a5c), Colour(0xffd5300f), Colour(0xfff5803c) };
     t.keyWhite = dark ? Colour(0xffc9dbe8) : Colour(0xffffffff);
@@ -141,6 +163,74 @@ Theme Theme::create(bool dark, bool aero, int hue) {
     }
     return t;
 }
+
+/** Neutral greys on black. Colour is left to the accent and to what the user has coloured. */
+Theme Theme::createBlack(int hue) {
+    const auto flat = [](Colour c) { return Gloss { c, c, c, c }; };
+    auto t = create(true, false, hue);
+    t.black = true;
+    t.leaf = Colour(0xff5fd08a);
+    t.danger = Colour(0xffff6b74);
+    t.text = Colour(0xffececee);
+    t.textMuted = Colour(0xffa6a6ad);
+    t.textFaint = Colour(0xff7c7c84);
+    t.onAccent = Colour(0xff0a0a0b);
+    t.icon = Colour(0xffcfcfd4);
+    t.surface = Colour(0xff121214);
+    t.surfaceSunken = Colour(0xff0b0b0c);
+    t.line = white(0.09f);
+    t.glass = Colour(0xff1b1b1e);
+    t.glassStrong = Colour(0xff151517);
+    t.glassEdge = juce::Colours::transparentBlack;
+    t.frameLine = Colour(0xff34343a);
+    t.titleGlow = juce::Colours::transparentBlack;
+    t.shadow = juce::Colours::black.withAlpha(0.7f);
+
+    t.button = flat(Colour(0xff232327));
+    t.buttonHover = flat(Colour(0xff313137));
+    t.buttonDown = flat(hsl(hue, 0.55f, 0.27f));
+    t.buttonLine = Colour(0xff3d3d44);
+    t.toolbar = flat(Colour(0xff18181b));
+    t.select = flat(hsl(hue, 0.45f, 0.22f));
+    t.selectLine = hsl(hue, 0.60f, 0.50f);
+    t.hover = flat(Colour(0xff26262a));
+    t.hoverLine = Colour(0xff3d3d44);
+    t.scrollTrack = juce::Colours::transparentBlack;
+    t.scrollThumb = flat(Colour(0xff404047));
+    t.scrollThumbHover = flat(Colour(0xff63636c));
+
+    t.skyTop = t.skyUpper = t.skyMiddle = t.skyLower = t.skyBottom = Colour(0xff050506);
+    t.caustic = juce::Colours::transparentBlack;
+    t.sceneOpacity = 0.0f;
+
+    t.gridBack = Colour(0xff141416);
+    t.gridShade = Colour(0xff0e0e10);
+    t.gridStep = Colour(0xff1f1f23);
+    t.gridBeat = Colour(0xff2e2e34);
+    t.gridBar = Colour(0xff50505a);
+    t.keyWhite = Colour(0xffd9d9dc);
+    t.keyBlack = Colour(0xff1c1c1f);
+    t.meterBack = Colour(0xff0a0a0b);
+    t.lcdTop = t.lcdBottom = Colour(0xff0a0a0b);
+    t.lcdText = Colour(0xfff2f2f4);
+    t.lcdDim = Colour(0xff8e8e96);
+
+    t.knobTop = Colour(0xff38383e);
+    t.knobBottom = Colour(0xff2a2a2f);
+    t.ledOff = Colour(0xff34343a);
+    t.tooltipTop = t.tooltipBottom = Colour(0xff242428);
+    t.tooltipLine = Colour(0xff4a4a52);
+    t.stepOff = Colour(0xff1f1f23);
+    t.stepOffAlternate = Colour(0xff303036);
+    t.stepLine = Colour(0xff45454d);
+
+    t.radiusSmall = 3.0f;
+    t.radius = 4.0f;
+    t.radiusLarge = 7.0f;
+    return t;
+}
+
+Theme Theme::from(const Preferences& p) { return p.black() ? createBlack(p.accentHue()) : create(p.dark(), p.aero(), p.accentHue()); }
 
 const Theme& Theme::of(const juce::Component& c) {
     if (auto* laf = dynamic_cast<AeroLookAndFeel*>(&c.getLookAndFeel()))

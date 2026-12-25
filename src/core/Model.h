@@ -1,0 +1,185 @@
+#pragma once
+
+#include "core/DeviceTypes.h"
+#include "shared/Cow.h"
+#include "shared/Units.h"
+
+#include <map>
+#include <vector>
+
+/** The project: plain values with no behaviour beyond lookups. Change it through commands
+    (`commands/`), which validate and record undo steps in the `ProjectStore`. */
+namespace sonarium {
+
+struct Note {
+    Id id = 0;
+    int start = 0, length = ticksPerStep;
+    int key = 60;
+    float velocity = 0.8f;
+    int end() const { return start + length; }
+    bool operator==(const Note&) const = default;
+};
+using NoteList = std::vector<Note>;
+
+struct Pattern {
+    Id id = 0;
+    juce::String name;
+    juce::uint32 colour = 0;
+    int steps = 16;
+    std::map<Id, Cow<NoteList>> notes; // by channel; sorted by start, then key
+
+    const NoteList& notesFor(Id channel) const;
+    /** The loop length: `steps`, extended to the end of the bar that holds the last note. */
+    int lengthInTicks(int beatsPerBar) const;
+    bool operator==(const Pattern&) const = default;
+};
+
+/** An instance of an instrument or effect. `params` follows the order of its `DeviceType`. */
+struct Device {
+    Id id = 0;
+    juce::String type;
+    bool enabled = true;
+    std::vector<float> params;
+    // Hosted plugins only (type "plugin").
+    juce::String pluginId, pluginName, pluginState;
+
+    bool isPlugin() const { return type == "plugin"; }
+    juce::String displayName() const;
+    bool operator==(const Device&) const = default;
+};
+
+struct Channel {
+    Id id = 0;
+    juce::String name;
+    juce::uint32 colour = 0;
+    Device instrument;
+    Id sample = 0;
+    float volume = 0.8f, pan = 0.0f;
+    bool mute = false, solo = false;
+    Id mixerTrack = 0;
+    bool operator==(const Channel&) const = default;
+};
+
+/** An audio file used by samplers or audio clips. `path` is absolute, or "factory:<name>". */
+struct Sample {
+    Id id = 0;
+    juce::String name, path;
+    bool operator==(const Sample&) const = default;
+};
+
+struct MixerTrack {
+    Id id = 0;
+    juce::String name;
+    juce::uint32 colour = 0;
+    float volume = 0.8f, pan = 0.0f;
+    bool mute = false, solo = false;
+    Id output = 0; // another mixer track; 0 for the master
+    std::vector<Device> effects;
+    bool operator==(const MixerTrack&) const = default;
+};
+constexpr int maxEffects = 10;
+
+struct PlaylistTrack {
+    Id id = 0;
+    juce::String name;
+    juce::uint32 colour = 0;
+    bool mute = false, solo = false;
+    Id mixerTrack = 0; // where the audio clips of this track go
+    bool operator==(const PlaylistTrack&) const = default;
+};
+
+enum class ClipKind { pattern, audio, automation };
+
+struct Clip {
+    Id id = 0;
+    ClipKind kind = ClipKind::pattern;
+    Id track = 0;
+    Id source = 0; // pattern, sample or automation
+    int start = 0, length = ticksPerBeat * 4;
+    int offset = 0;             // ticks skipped at the start of a pattern or automation
+    double audioOffset = 0.0;   // seconds skipped at the start of an audio file
+    float gain = 1.0f;          // audio clips
+    bool mute = false;
+    int end() const { return start + length; }
+    bool operator==(const Clip&) const = default;
+};
+
+struct AutomationPoint {
+    int tick = 0;
+    float value = 0.0f; // proportion of the parameter's range
+    float curve = 0.0f; // bend towards the next point, -1..1
+    bool operator==(const AutomationPoint&) const = default;
+};
+
+struct Automation {
+    Id id = 0;
+    juce::String name;
+    juce::uint32 colour = 0;
+    Id target = 0; // channel, mixer track or device; 0 for the project
+    juce::String param;
+    Cow<std::vector<AutomationPoint>> points; // sorted by tick
+    float valueAt(double tick) const;
+    bool operator==(const Automation&) const = default;
+};
+
+struct Project {
+    juce::String title, author;
+    double bpm = 120.0;
+    int beatsPerBar = 4;
+    float swing = 0.0f;
+    bool loopEnabled = false;
+    int loopStart = 0, loopEnd = 0;
+
+    std::vector<Sample> samples;
+    std::vector<Channel> channels;
+    std::vector<Pattern> patterns;
+    std::vector<MixerTrack> mixer; // the first one is the master
+    std::vector<PlaylistTrack> tracks;
+    std::vector<Automation> automations;
+    Cow<std::vector<Clip>> clips; // sorted by start
+
+    Id nextId = 1;
+    Id newId() { return nextId++; }
+
+    int ticksPerBar() const { return beatsPerBar * ticksPerBeat; }
+    int songLength() const; // end of the last clip, rounded up to a bar; 0 when empty
+    const MixerTrack& master() const { return mixer.front(); }
+
+    const Channel* findChannel(Id) const;
+    const Pattern* findPattern(Id) const;
+    const Sample* findSample(Id) const;
+    const MixerTrack* findMixerTrack(Id) const;
+    const PlaylistTrack* findTrack(Id) const;
+    const Automation* findAutomation(Id) const;
+    const Clip* findClip(Id) const;
+    const Device* findDevice(Id) const; // instruments and effects
+
+    /** The parameter that automation of `target` and `param` controls, or nullptr. */
+    const ParamSpec* findParam(Id target, const juce::String& param) const;
+    float paramValue(Id target, const juce::String& param) const;
+    juce::String describeTarget(Id target, const juce::String& param) const;
+
+    bool operator==(const Project&) const = default;
+};
+
+/** A new project: a drum kit, a synth, one empty pattern, mixer and playlist tracks. */
+Project createDefaultProject();
+/** The smallest valid project: a master track, one pattern and a few playlist tracks. */
+Project createEmptyProject();
+
+/** Friendly colours assigned in turn to new items. */
+juce::uint32 paletteColour(int index);
+
+template <typename T>
+T* findById(std::vector<T>& items, Id id) {
+    for (auto& item : items)
+        if (item.id == id)
+            return &item;
+    return nullptr;
+}
+template <typename T>
+const T* findById(const std::vector<T>& items, Id id) {
+    return findById(const_cast<std::vector<T>&>(items), id);
+}
+
+} // namespace sonarium

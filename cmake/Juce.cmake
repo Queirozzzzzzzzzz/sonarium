@@ -1,0 +1,57 @@
+# Fetches the pinned JUCE release once into .deps/ and wraps the modules we use in one static
+# library, so that they compile a single time for the app, the CLI and the tests.
+set(SONARIUM_JUCE_TAG 9.0.7)
+set(SONARIUM_JUCE_COMMIT ae9ad0d7bc5f7a96d11c69b23c1560132aadb99a)
+set(SONARIUM_JUCE_DIR "${CMAKE_SOURCE_DIR}/.deps/juce-src" CACHE PATH "JUCE source folder")
+
+if(NOT EXISTS "${SONARIUM_JUCE_DIR}/CMakeLists.txt")
+    find_package(Git REQUIRED)
+    message(STATUS "Downloading JUCE ${SONARIUM_JUCE_TAG}")
+    execute_process(
+        COMMAND "${GIT_EXECUTABLE}" -c advice.detachedHead=false clone --depth 1
+                --branch ${SONARIUM_JUCE_TAG} https://github.com/juce-framework/JUCE.git "${SONARIUM_JUCE_DIR}"
+        COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(
+        COMMAND "${GIT_EXECUTABLE}" -C "${SONARIUM_JUCE_DIR}" rev-parse HEAD
+        OUTPUT_VARIABLE juce_head OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    if(NOT juce_head STREQUAL SONARIUM_JUCE_COMMIT)
+        message(FATAL_ERROR "JUCE tag ${SONARIUM_JUCE_TAG} is ${juce_head}, expected ${SONARIUM_JUCE_COMMIT}")
+    endif()
+endif()
+
+add_subdirectory("${SONARIUM_JUCE_DIR}" "${CMAKE_BINARY_DIR}/juce" EXCLUDE_FROM_ALL)
+
+add_library(sonarium_juce STATIC)
+target_link_libraries(sonarium_juce
+    PRIVATE
+        juce::juce_audio_basics
+        juce::juce_audio_devices
+        juce::juce_audio_formats
+        juce::juce_audio_processors
+        juce::juce_audio_utils
+        juce::juce_core
+        juce::juce_data_structures
+        juce::juce_dsp
+        juce::juce_events
+        juce::juce_graphics
+        juce::juce_gui_basics
+        juce::juce_gui_extra
+    PUBLIC
+        juce::juce_recommended_config_flags)
+target_compile_definitions(sonarium_juce
+    PUBLIC
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_ASIO=1
+        JUCE_PLUGINHOST_VST3=1
+        JUCE_VST3_CAN_REPLACE_VST2=0
+        JUCE_STRICT_REFCOUNTEDPOINTER=1
+        JUCE_MODAL_LOOPS_PERMITTED=0
+        JUCE_STANDALONE_APPLICATION=1
+        JUCE_REPORT_APP_USAGE=0
+        _CRT_SECURE_NO_WARNINGS
+        NOMINMAX
+    INTERFACE
+        $<TARGET_PROPERTY:sonarium_juce,COMPILE_DEFINITIONS>)
+target_include_directories(sonarium_juce INTERFACE $<TARGET_PROPERTY:sonarium_juce,INCLUDE_DIRECTORIES>)
+set_target_properties(sonarium_juce PROPERTIES POSITION_INDEPENDENT_CODE ON)

@@ -1,0 +1,110 @@
+#include "commands/Commands.h"
+
+namespace sonarium {
+
+static juce::Result readPoints(const Args& a, Automation& automation) {
+    std::vector<AutomationPoint> points;
+    for (const auto& item : a.list("points")) {
+        const Args point(item);
+        points.push_back({ point.integer("tick"), point.number("value"), point.number("curve") });
+    }
+    if (points.empty())
+        return juce::Result::fail("Automation needs at least one point");
+    std::stable_sort(points.begin(), points.end(), [](const auto& x, const auto& y) { return x.tick < y.tick; });
+    automation.points = std::move(points);
+    return juce::Result::ok();
+}
+
+void registerProjectCommands(CommandRegistry& r) {
+    constexpr int maxTick = 1 << 28;
+    const auto pointsParam = listParam("points", "Curve points in ticks from the clip start.", {
+        integerParam("tick", "Position in ticks.", 0, maxTick).asRequired(),
+        numberParam("value", "Proportion of the parameter's range.", 0, 1).asRequired(),
+        numberParam("curve", "Bend towards the next point; positive starts slowly.", -1, 1) });
+
+    r.add({ "project.set", "Change project settings", "Changes the title, tempo, meter, swing or loop region.", {
+        stringParam("title", "Project title."), stringParam("author", "Author."),
+        numberParam("bpm", "Tempo in beats per minute.", 20, 400),
+        integerParam("beatsPerBar", "Beats in a bar.", 1, 16),
+        numberParam("swing", "Delays every second step.", 0, 1),
+        booleanParam("loopEnabled", "Loop the region in song mode."),
+        integerParam("loopStart", "Loop start in ticks.", 0, maxTick), integerParam("loopEnd", "Loop end in ticks.", 0, maxTick) },
+        [](Project& p, const Args& a, juce::var&) {
+            a.update("title", p.title);
+            a.update("author", p.author);
+            a.update("bpm", p.bpm);
+            a.update("beatsPerBar", p.beatsPerBar);
+            a.update("swing", p.swing);
+            a.update("loopEnabled", p.loopEnabled);
+            a.update("loopStart", p.loopStart);
+            a.update("loopEnd", p.loopEnd);
+            if (p.loopEnabled && p.loopEnd - p.loopStart < ticksPerStep)
+                return juce::Result::fail("The loop must be at least one step long");
+            return juce::Result::ok();
+        } });
+
+    r.add({ "sample.add", "Add sample", "Registers an audio file so that audio clips can use it.", {
+        stringParam("path", "Absolute path, or factory:<name>.").asRequired() },
+        [](Project& p, const Args& a, juce::var& out) {
+            out = makeArgs({ { "id", edit::addSample(p, a.text("path")) } });
+            return juce::Result::ok();
+        } });
+
+    r.add({ "sample.relink", "Relink sample", "Points a sample to another file.", {
+        idParam("sample", "Sample id.").asRequired(), stringParam("path", "Absolute path.").asRequired() },
+        [](Project& p, const Args& a, juce::var&) {
+            auto* s = findById(p.samples, a.id("sample"));
+            if (s == nullptr)
+                return edit::missing("sample", a.id("sample"));
+            s->path = a.text("path");
+            return juce::Result::ok();
+        } });
+
+    r.add({ "automation.add", "Add automation", "Creates an automation curve for a parameter. Place it with clips.add.", {
+        idParam("target", "Channel, mixer track or device id; 0 for the project.").asRequired(),
+        stringParam("param", "volume, pan, bpm (project) or a device parameter id.").asRequired(),
+        stringParam("name", "Name; defaults to the parameter."), colourParam(), pointsParam },
+        [](Project& p, const Args& a, juce::var& out) {
+            Automation automation;
+            automation.target = a.id("target");
+            automation.param = a.text("param");
+            const auto* spec = p.findParam(automation.target, automation.param);
+            if (spec == nullptr)
+                return juce::Result::fail("Nothing to automate: id " + juce::String(automation.target) + " has no parameter '" + automation.param + "'");
+            automation.id = p.newId();
+            automation.name = a.text("name", p.describeTarget(automation.target, automation.param));
+            automation.colour = paletteColour((int) p.automations.size() + 3);
+            a.updateColour(automation.colour);
+            const auto value = spec->normalise(p.paramValue(automation.target, automation.param));
+            automation.points = std::vector<AutomationPoint> { { 0, value, 0 }, { p.ticksPerBar() * 4, value, 0 } };
+            if (a.has("points"))
+                if (const auto result = readPoints(a, automation); result.failed())
+                    return result;
+            out = makeArgs({ { "id", automation.id } });
+            p.automations.push_back(std::move(automation));
+            return juce::Result::ok();
+        } });
+
+    r.add({ "automation.set", "Edit automation", "Renames an automation curve or replaces its points.", {
+        idParam("automation", "Automation id.").asRequired(), stringParam("name", "Name."), colourParam(), pointsParam },
+        [](Project& p, const Args& a, juce::var&) {
+            auto* automation = findById(p.automations, a.id("automation"));
+            if (automation == nullptr)
+                return edit::missing("automation", a.id("automation"));
+            a.update("name", automation->name);
+            a.updateColour(automation->colour);
+            return a.has("points") ? readPoints(a, *automation) : juce::Result::ok();
+        } });
+
+    r.add({ "automation.remove", "Delete automation", "Deletes an automation curve and its clips.", {
+        idParam("automation", "Automation id.").asRequired() },
+        [](Project& p, const Args& a, juce::var&) {
+            const auto id = a.id("automation");
+            if (std::erase_if(p.automations, [&](const auto& x) { return x.id == id; }) == 0)
+                return edit::missing("automation", id);
+            std::erase_if(p.clips.edit(), [&](const Clip& c) { return c.kind == ClipKind::automation && c.source == id; });
+            return juce::Result::ok();
+        } });
+}
+
+} // namespace sonarium

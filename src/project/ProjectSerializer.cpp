@@ -1,0 +1,347 @@
+#include "project/ProjectSerializer.h"
+
+#include "commands/Commands.h"
+
+#include <algorithm>
+#include <set>
+
+namespace sonarium::ProjectSerializer {
+
+using juce::var;
+
+namespace {
+
+const char* const clipKinds[] = { "pattern", "audio", "automation" };
+
+template <typename T, typename Fn>
+var listOf(const std::vector<T>& items, Fn&& convert) {
+    juce::Array<var> list;
+    for (const auto& item : items)
+        list.add(convert(item));
+    return list;
+}
+
+template <typename T, typename Fn>
+void readList(const var& source, std::vector<T>& target, Fn&& convert) {
+    if (const auto* list = source.getArray())
+        for (const auto& item : *list)
+            target.push_back(convert(Args(item)));
+}
+
+var deviceToVar(const Device& d) {
+    auto v = makeArgs({ { "id", d.id }, { "type", d.type }, { "enabled", d.enabled } });
+    auto* object = v.getDynamicObject();
+    if (const auto* type = findDeviceType(d.type)) {
+        auto* params = new juce::DynamicObject();
+        object->setProperty("params", var(params));
+        for (size_t i = 0; i < type->params.size(); ++i)
+            params->setProperty(type->params[i].id, d.params[i]);
+    }
+    if (d.isPlugin()) {
+        object->setProperty("pluginId", d.pluginId);
+        object->setProperty("pluginName", d.pluginName);
+        object->setProperty("pluginState", d.pluginState);
+    }
+    return v;
+}
+
+Device deviceFromVar(const Args& a) {
+    Device d;
+    d.id = a.id("id");
+    d.type = a.text("type");
+    d.enabled = a.flag("enabled", true);
+    d.pluginId = a.text("pluginId");
+    d.pluginName = a.text("pluginName");
+    d.pluginState = a.text("pluginState");
+    if (const auto* type = findDeviceType(d.type)) {
+        d.params = type->defaults(); // parameters added since the file was written keep their default
+        for (size_t i = 0; i < type->params.size(); ++i)
+            if (const auto& value = a["params"][juce::Identifier(type->params[i].id)]; ! value.isVoid())
+                d.params[i] = type->params[i].constrain((float) (double) value);
+    }
+    return d;
+}
+
+var notesToVar(const NoteList& notes) {
+    return listOf(notes, [](const Note& n) {
+        return makeArgs({ { "id", n.id }, { "start", n.start }, { "length", n.length }, { "key", n.key }, { "velocity", n.velocity } });
+    });
+}
+
+Note noteFromVar(const Args& a) {
+    return { a.id("id"), std::max(0, a.integer("start")), std::max(1, a.integer("length", ticksPerStep)),
+             juce::jlimit(0, 127, a.integer("key", 60)), juce::jlimit(0.0f, 1.0f, a.number("velocity", 0.8f)) };
+}
+
+var patternToVar(const Pattern& p) {
+    juce::Array<var> parts;
+    for (const auto& [channel, notes] : p.notes)
+        parts.add(makeArgs({ { "channel", channel }, { "notes", notesToVar(*notes) } }));
+    return makeArgs({ { "id", p.id }, { "name", p.name }, { "colour", colourToText(p.colour) }, { "steps", p.steps }, { "parts", parts } });
+}
+
+Pattern patternFromVar(const Args& a) {
+    Pattern p;
+    p.id = a.id("id");
+    p.name = a.text("name");
+    a.updateColour(p.colour);
+    p.steps = juce::jlimit(1, 1024, a.integer("steps", 16));
+    for (const auto& item : a.list("parts")) {
+        const Args part(item);
+        NoteList notes;
+        readList(part["notes"], notes, noteFromVar);
+        edit::sortNotes(notes);
+        if (! notes.empty())
+            p.notes[part.id("channel")] = std::move(notes);
+    }
+    return p;
+}
+
+var clipToVar(const Clip& c) {
+    auto v = makeArgs({ { "id", c.id }, { "kind", clipKinds[(int) c.kind] }, { "track", c.track }, { "source", c.source },
+                        { "start", c.start }, { "length", c.length }, { "mute", c.mute } });
+    auto* o = v.getDynamicObject();
+    if (c.kind == ClipKind::audio) {
+        o->setProperty("audioOffset", c.audioOffset);
+        o->setProperty("gain", c.gain);
+    } else {
+        o->setProperty("offset", c.offset);
+    }
+    return v;
+}
+
+Clip clipFromVar(const Args& a) {
+    Clip c;
+    c.id = a.id("id");
+    const auto kind = a.text("kind");
+    c.kind = kind == clipKinds[1] ? ClipKind::audio : kind == clipKinds[2] ? ClipKind::automation : ClipKind::pattern;
+    c.track = a.id("track");
+    c.source = a.id("source");
+    c.start = std::max(0, a.integer("start"));
+    c.length = std::max(1, a.integer("length", ticksPerBeat));
+    c.offset = std::max(0, a.integer("offset"));
+    a.update("audioOffset", c.audioOffset);
+    a.update("gain", c.gain);
+    a.update("mute", c.mute);
+    return c;
+}
+
+Automation automationFromVar(const Args& a) {
+    Automation x;
+    x.id = a.id("id");
+    x.name = a.text("name");
+    a.updateColour(x.colour);
+    x.target = a.id("target");
+    x.param = a.text("param");
+    std::vector<AutomationPoint> points;
+    readList(a["points"], points, [](const Args& p) {
+        return AutomationPoint { std::max(0, p.integer("tick")), juce::jlimit(0.0f, 1.0f, p.number("value")), juce::jlimit(-1.0f, 1.0f, p.number("curve")) };
+    });
+    std::stable_sort(points.begin(), points.end(), [](const auto& l, const auto& r) { return l.tick < r.tick; });
+    x.points = std::move(points);
+    return x;
+}
+
+/** Upgrades older documents one version at a time: add `if (version < 2) { ... }` and so on.
+    Version 1 is the first, so there is nothing to upgrade yet. */
+juce::Result migrate(var& document, int version) {
+    juce::ignoreUnused(document);
+    return version >= 1 ? juce::Result::ok() : juce::Result::fail("Unsupported project version " + juce::String(version));
+}
+
+/** Ensures ids are unique and references resolve, whatever the file contained. */
+void repair(Project& p) {
+    std::set<Id> seen;
+    int highest = 0;
+    const auto claim = [&](Id id) {
+        highest = std::max(highest, id);
+        return id > 0 && seen.insert(id).second;
+    };
+    const auto keepUnique = [&](auto& items) { std::erase_if(items, [&](const auto& item) { return ! claim(item.id); }); };
+
+    keepUnique(p.mixer);
+    keepUnique(p.samples);
+    keepUnique(p.channels);
+    keepUnique(p.patterns);
+    keepUnique(p.tracks);
+    keepUnique(p.automations);
+    keepUnique(p.clips.edit());
+    if (p.mixer.empty() || p.patterns.empty() || p.tracks.empty()) {
+        p.nextId = std::max(p.nextId, highest + 1);
+        if (p.mixer.empty())
+            p.mixer.push_back({ p.newId(), "Master", 0xff4a90c0, 1.0f, 0.0f, false, false, 0, {} });
+        if (p.patterns.empty()) {
+            p.patterns.emplace_back();
+            p.patterns.back().id = p.newId();
+            p.patterns.back().name = "Pattern 1";
+        }
+        if (p.tracks.empty())
+            p.tracks.push_back({ p.newId(), "Track 1", paletteColour(0), false, false, 0 });
+        highest = std::max(highest, p.nextId - 1);
+    }
+
+    std::vector<Id*> reassign;
+    for (auto& c : p.channels)
+        if (! claim(c.instrument.id))
+            reassign.push_back(&c.instrument.id);
+    for (auto& t : p.mixer)
+        for (auto& e : t.effects)
+            if (! claim(e.id))
+                reassign.push_back(&e.id);
+    for (auto& pattern : p.patterns) {
+        std::erase_if(pattern.notes, [&](const auto& entry) { return p.findChannel(entry.first) == nullptr; });
+        for (auto& [channel, notes] : pattern.notes)
+            if (std::any_of(notes->begin(), notes->end(), [&](const Note& n) { return ! claim(n.id); })) {
+                for (auto& n : notes.edit())
+                    n.id = 0; // renumbered below
+            }
+    }
+    p.nextId = std::max(p.nextId, highest + 1);
+    for (auto* id : reassign)
+        *id = p.newId();
+    for (auto& pattern : p.patterns)
+        for (auto& [channel, notes] : pattern.notes)
+            if (notes->front().id == 0)
+                for (auto& n : notes.edit())
+                    n.id = p.newId();
+
+    const auto master = p.master().id;
+    p.mixer.front().output = 0;
+    for (size_t i = 1; i < p.mixer.size(); ++i) {
+        auto& t = p.mixer[i];
+        if (p.findMixerTrack(t.output) == nullptr || edit::createsFeedback(p, t.id, t.output))
+            t.output = master;
+    }
+    std::erase_if(p.channels, [](const Channel& c) { return findDeviceType(c.instrument.type) == nullptr && ! c.instrument.isPlugin(); });
+    for (auto& c : p.channels) {
+        if (p.findMixerTrack(c.mixerTrack) == nullptr)
+            c.mixerTrack = master;
+        if (p.findSample(c.sample) == nullptr)
+            c.sample = 0;
+    }
+    for (auto& t : p.tracks)
+        if (p.findMixerTrack(t.mixerTrack) == nullptr)
+            t.mixerTrack = master;
+    std::erase_if(p.automations, [&](const Automation& a) { return a.points->empty() || p.findParam(a.target, a.param) == nullptr; });
+    std::erase_if(p.clips.edit(), [&](const Clip& c) {
+        return p.findTrack(c.track) == nullptr
+            || (c.kind == ClipKind::pattern && p.findPattern(c.source) == nullptr)
+            || (c.kind == ClipKind::audio && p.findSample(c.source) == nullptr)
+            || (c.kind == ClipKind::automation && p.findAutomation(c.source) == nullptr);
+    });
+    edit::sortClips(p);
+}
+
+} // namespace
+
+var toVar(const Project& p) {
+    const auto channels = listOf(p.channels, [](const Channel& c) {
+        return makeArgs({ { "id", c.id }, { "name", c.name }, { "colour", colourToText(c.colour) }, { "volume", c.volume }, { "pan", c.pan },
+                          { "mute", c.mute }, { "solo", c.solo }, { "mixerTrack", c.mixerTrack }, { "sample", c.sample },
+                          { "instrument", deviceToVar(c.instrument) } });
+    });
+    const auto mixer = listOf(p.mixer, [](const MixerTrack& t) {
+        return makeArgs({ { "id", t.id }, { "name", t.name }, { "colour", colourToText(t.colour) }, { "volume", t.volume }, { "pan", t.pan },
+                          { "mute", t.mute }, { "solo", t.solo }, { "output", t.output }, { "effects", listOf(t.effects, deviceToVar) } });
+    });
+    const auto automations = listOf(p.automations, [](const Automation& a) {
+        return makeArgs({ { "id", a.id }, { "name", a.name }, { "colour", colourToText(a.colour) }, { "target", a.target }, { "param", a.param },
+                          { "points", listOf(*a.points, [](const AutomationPoint& x) {
+                              return makeArgs({ { "tick", x.tick }, { "value", x.value }, { "curve", x.curve } });
+                          }) } });
+    });
+    return makeArgs({
+        { "format", "sonarium-project" }, { "version", currentVersion }, { "app", SONARIUM_VERSION },
+        { "title", p.title }, { "author", p.author }, { "bpm", p.bpm }, { "beatsPerBar", p.beatsPerBar }, { "ticksPerBeat", ticksPerBeat },
+        { "swing", p.swing }, { "loop", makeArgs({ { "enabled", p.loopEnabled }, { "start", p.loopStart }, { "end", p.loopEnd } }) },
+        { "nextId", p.nextId },
+        { "samples", listOf(p.samples, [](const Sample& s) { return makeArgs({ { "id", s.id }, { "name", s.name }, { "path", s.path } }); }) },
+        { "channels", channels }, { "patterns", listOf(p.patterns, patternToVar) }, { "mixer", mixer },
+        { "tracks", listOf(p.tracks, [](const PlaylistTrack& t) {
+            return makeArgs({ { "id", t.id }, { "name", t.name }, { "colour", colourToText(t.colour) }, { "mute", t.mute }, { "solo", t.solo },
+                              { "mixerTrack", t.mixerTrack } });
+        }) },
+        { "automations", automations }, { "clips", listOf(*p.clips, clipToVar) } });
+}
+
+juce::Result fromVar(const var& source, Project& result) {
+    if (source["format"].toString() != "sonarium-project")
+        return juce::Result::fail("This is not a Sonarium project");
+    const int version = source["version"];
+    if (version > currentVersion)
+        return juce::Result::fail("This project was saved by a newer version of Sonarium");
+    auto document = source;
+    if (const auto migrated = migrate(document, version); migrated.failed())
+        return migrated;
+
+    const Args a(document);
+    Project p;
+    a.update("title", p.title);
+    a.update("author", p.author);
+    p.bpm = juce::jlimit(20.0, 400.0, (double) a.number("bpm", 120.0f));
+    if (a.has("bpm"))
+        p.bpm = juce::jlimit(20.0, 400.0, (double) a["bpm"]);
+    p.beatsPerBar = juce::jlimit(1, 16, a.integer("beatsPerBar", 4));
+    p.swing = juce::jlimit(0.0f, 1.0f, a.number("swing"));
+    const Args loop(a["loop"]);
+    p.loopStart = std::max(0, loop.integer("start"));
+    p.loopEnd = std::max(0, loop.integer("end"));
+    p.loopEnabled = loop.flag("enabled") && p.loopEnd - p.loopStart >= ticksPerStep;
+    p.nextId = std::max(1, a.integer("nextId", 1));
+
+    readList(a["samples"], p.samples, [](const Args& x) { return Sample { x.id("id"), x.text("name"), x.text("path") }; });
+    readList(a["channels"], p.channels, [](const Args& x) {
+        Channel c;
+        c.id = x.id("id");
+        c.name = x.text("name");
+        x.updateColour(c.colour);
+        c.volume = volumeSpec().constrain(x.number("volume", 0.8f));
+        c.pan = panSpec().constrain(x.number("pan"));
+        c.mute = x.flag("mute");
+        c.solo = x.flag("solo");
+        c.mixerTrack = x.id("mixerTrack");
+        c.sample = x.id("sample");
+        c.instrument = deviceFromVar(Args(x["instrument"]));
+        return c;
+    });
+    readList(a["patterns"], p.patterns, patternFromVar);
+    readList(a["mixer"], p.mixer, [](const Args& x) {
+        MixerTrack t;
+        t.id = x.id("id");
+        t.name = x.text("name");
+        x.updateColour(t.colour);
+        t.volume = volumeSpec().constrain(x.number("volume", 0.8f));
+        t.pan = panSpec().constrain(x.number("pan"));
+        t.mute = x.flag("mute");
+        t.solo = x.flag("solo");
+        t.output = x.id("output");
+        readList(x["effects"], t.effects, deviceFromVar);
+        std::erase_if(t.effects, [](const Device& d) { return findDeviceType(d.type) == nullptr && ! d.isPlugin(); });
+        if (t.effects.size() > (size_t) maxEffects)
+            t.effects.resize((size_t) maxEffects);
+        return t;
+    });
+    readList(a["tracks"], p.tracks, [](const Args& x) {
+        PlaylistTrack t { x.id("id"), x.text("name"), 0, x.flag("mute"), x.flag("solo"), x.id("mixerTrack") };
+        x.updateColour(t.colour);
+        return t;
+    });
+    readList(a["automations"], p.automations, automationFromVar);
+    readList(a["clips"], p.clips.edit(), clipFromVar);
+    repair(p);
+    result = std::move(p);
+    return juce::Result::ok();
+}
+
+juce::String toJson(const Project& p) {
+    return juce::JSON::toString(toVar(p), juce::JSON::FormatOptions().withSpacing(juce::JSON::Spacing::singleLine).withMaxDecimalPlaces(12));
+}
+
+juce::Result fromJson(const juce::String& text, Project& result) {
+    var document;
+    if (const auto parsed = juce::JSON::parse(text, document); parsed.failed())
+        return juce::Result::fail("The project file is damaged: " + parsed.getErrorMessage());
+    return fromVar(document, result);
+}
+
+} // namespace sonarium::ProjectSerializer

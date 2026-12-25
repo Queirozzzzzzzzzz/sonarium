@@ -1,0 +1,131 @@
+#include "commands/Commands.h"
+
+#include <algorithm>
+
+namespace sonarium {
+
+void registerMixerCommands(CommandRegistry& r) {
+    juce::StringArray effectTypes;
+    for (const auto& t : deviceTypes())
+        if (t.kind == DeviceType::Kind::effect)
+            effectTypes.add(t.id);
+    effectTypes.add("plugin");
+
+    const auto track = idParam("track", "Mixer track id.").asRequired();
+
+    r.add({ "mixer.add", "Add mixer track", "Adds a mixer track routed to the master.", { stringParam("name", "Name."), colourParam() },
+        [](Project& p, const Args& a, juce::var& out) {
+            MixerTrack t;
+            t.id = p.newId();
+            t.name = a.text("name", "Insert " + juce::String((int) p.mixer.size()));
+            t.colour = paletteColour((int) p.mixer.size() - 1);
+            a.updateColour(t.colour);
+            t.output = p.master().id;
+            out = makeArgs({ { "id", t.id } });
+            p.mixer.push_back(std::move(t));
+            return juce::Result::ok();
+        } });
+
+    r.add({ "mixer.set", "Change mixer track", "Changes level, panning, routing or name of a mixer track.", {
+        track, stringParam("name", "Name."), colourParam(), numberParam("volume", "Linear gain.", 0, maxVolume),
+        numberParam("pan", "-1 left to 1 right.", -1, 1), booleanParam("mute", "Silence the track."),
+        booleanParam("solo", "Silence all other tracks."), idParam("output", "Mixer track that receives this one.") },
+        [](Project& p, const Args& a, juce::var&) {
+            auto* t = findById(p.mixer, a.id("track"));
+            if (t == nullptr)
+                return edit::missing("mixer track", a.id("track"));
+            a.update("name", t->name);
+            a.updateColour(t->colour);
+            a.update("volume", t->volume);
+            a.update("pan", t->pan);
+            a.update("mute", t->mute);
+            a.update("solo", t->solo);
+            if (a.has("output")) {
+                const auto output = a.id("output");
+                if (t->id == p.master().id)
+                    return juce::Result::fail("The master track always goes to the audio device");
+                if (p.findMixerTrack(output) == nullptr)
+                    return edit::missing("mixer track", output);
+                if (edit::createsFeedback(p, t->id, output))
+                    return juce::Result::fail("That routing would feed the track back into itself");
+                t->output = output;
+            }
+            return juce::Result::ok();
+        } });
+
+    r.add({ "mixer.remove", "Delete mixer track", "Deletes a mixer track; whatever fed it goes to the master.", { track },
+        [](Project& p, const Args& a, juce::var&) {
+            const auto id = a.id("track");
+            const auto master = p.master().id;
+            const auto* t = p.findMixerTrack(id);
+            if (t == nullptr)
+                return edit::missing("mixer track", id);
+            if (id == master)
+                return juce::Result::fail("The master track cannot be deleted");
+            std::vector<Id> targets { id };
+            for (const auto& e : t->effects)
+                targets.push_back(e.id);
+            edit::removeAutomationsOf(p, targets);
+            std::erase_if(p.mixer, [&](const MixerTrack& x) { return x.id == id; });
+            for (auto& x : p.mixer)
+                if (x.output == id)
+                    x.output = master;
+            for (auto& c : p.channels)
+                if (c.mixerTrack == id)
+                    c.mixerTrack = master;
+            for (auto& x : p.tracks)
+                if (x.mixerTrack == id)
+                    x.mixerTrack = master;
+            return juce::Result::ok();
+        } });
+
+    r.add({ "effect.add", "Add effect", "Adds an effect to a mixer track.", {
+        track, stringParam("type", "Effect type.").oneOf(effectTypes).asRequired(),
+        integerParam("index", "Slot position; the end when omitted.", 0, maxEffects - 1),
+        objectParam("params", "Parameter values by id."), stringParam("pluginId", "Identifier of a scanned plugin (type plugin)."),
+        stringParam("pluginName", "Display name of the plugin."), stringParam("pluginState", "Base64 state of the plugin.") },
+        [](Project& p, const Args& a, juce::var& out) {
+            auto* t = findById(p.mixer, a.id("track"));
+            if (t == nullptr)
+                return edit::missing("mixer track", a.id("track"));
+            if ((int) t->effects.size() >= maxEffects)
+                return juce::Result::fail("This mixer track already has " + juce::String(maxEffects) + " effects");
+            auto effect = edit::makeDevice(p, a.text("type"));
+            a.update("pluginId", effect.pluginId);
+            a.update("pluginName", effect.pluginName);
+            a.update("pluginState", effect.pluginState);
+            if (const auto result = edit::applyParams(effect, a["params"]); result.failed())
+                return result;
+            out = makeArgs({ { "id", effect.id } });
+            t->effects.insert(t->effects.begin() + std::min(a.integer("index", maxEffects), (int) t->effects.size()), std::move(effect));
+            return juce::Result::ok();
+        } });
+
+    r.add({ "effect.remove", "Remove effect", "Removes an effect and its automation.", { idParam("device", "Effect id.").asRequired() },
+        [](Project& p, const Args& a, juce::var&) {
+            const auto id = a.id("device");
+            for (auto& t : p.mixer)
+                if (std::erase_if(t.effects, [&](const Device& d) { return d.id == id; }) > 0) {
+                    edit::removeAutomationsOf(p, { id });
+                    return juce::Result::ok();
+                }
+            return edit::missing("effect", id);
+        } });
+
+    r.add({ "effect.move", "Move effect", "Changes an effect's position within its mixer track.", {
+        idParam("device", "Effect id.").asRequired(), integerParam("index", "New position from 0.", 0, maxEffects - 1).asRequired() },
+        [](Project& p, const Args& a, juce::var&) {
+            for (auto& t : p.mixer) {
+                const auto found = std::find_if(t.effects.begin(), t.effects.end(), [&](const Device& d) { return d.id == a.id("device"); });
+                if (found == t.effects.end())
+                    continue;
+                auto moved = std::move(*found);
+                t.effects.erase(found);
+                t.effects.insert(t.effects.begin() + std::min(a.integer("index"), (int) t.effects.size()), std::move(moved));
+                return juce::Result::ok();
+            }
+            return edit::missing("effect", a.id("device"));
+        } });
+}
+
+} // namespace sonarium

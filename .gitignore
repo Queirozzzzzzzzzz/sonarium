@@ -1,0 +1,8 @@
+/.deps/
+/build/
+/dist/
+/.vs/
+*.user
+CMakeUserPresets.json
+/.claude/settings.local.json
+*.log

@@ -36,11 +36,11 @@ CommandResult Session::run(const juce::String& name, const juce::var& args, cons
     return result;
 }
 
-void Session::storePluginStates() {
+void Session::storePluginStates(bool immediately) {
     if (store.inTransaction())
         return;
     const auto now = juce::Time::getMillisecondCounter();
-    for (const auto& [device, state] : pluginHost.takeChangedStates()) {
+    for (const auto& [device, state] : pluginHost.takeChangedStates(immediately)) {
         if (now - lastPluginChange > 1500)
             pluginGesture = newGesture();
         lastPluginChange = now;
@@ -49,12 +49,14 @@ void Session::storePluginStates() {
 }
 
 void Session::undo() {
+    storePluginStates();
     const auto label = store.undoLabel();
     if (store.undo())
         post("Undid: " + label);
 }
 
 void Session::redo() {
+    storePluginStates();
     const auto label = store.redoLabel();
     if (store.redo())
         post("Redid: " + label);
@@ -310,7 +312,7 @@ void Session::timerCallback() {
     collectRecordedNotes();
     if (juce::Time::getMillisecondCounter() - lastPluginCheck > 250) {
         lastPluginCheck = juce::Time::getMillisecondCounter();
-        storePluginStates();
+        storePluginStates(false);
         if (const int latency = pluginHost.totalLatency(); latency != pluginLatency) {
             pluginLatency = latency;
             engine.refresh();

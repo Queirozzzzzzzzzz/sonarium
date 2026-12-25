@@ -92,6 +92,52 @@ struct PluginTests : juce::UnitTest {
         expect(s.plugins().find(effect) != nullptr);
         expectWithinAbsoluteError(peakOf(s), loud * 0.5f, 0.01f);
 
+        // Automation of a plugin's own parameter
+        {
+            const auto parameters = live->automatableParameters();
+            expect(! parameters.empty() && parameters.front().name == "Level" && live->lastMoved() == parameters.front().index);
+            const auto point = [](int tick, float value) { return makeArgs({ { "tick", tick }, { "value", value } }); };
+            const auto curve = s.run("automation.add", makeArgs({ { "target", device }, { "param", parameters.front().id }, { "points", juce::Array<juce::var> { point(0, 0.25f), point(3840, 0.25f) } } }));
+            expect(curve.ok(), curve.error());
+            expect(! s.projectStore().project().findParam(device, "level"), "only with the prefix");
+            const auto track = s.project().tracks[0].id, other = s.project().tracks[1].id;
+            s.run("clips.add", makeArgs({ { "clips", juce::Array<juce::var> {
+                makeArgs({ { "kind", "pattern" }, { "source", s.currentPattern() }, { "track", track }, { "start", 0 } }),
+                makeArgs({ { "kind", "automation" }, { "source", curve.id() }, { "track", other }, { "start", 0 } }) } } }));
+            RenderOptions options;
+            OfflineRenderer renderer(s.project(), options, s.samples(), &s.plugins().offline());
+            const auto buffer = renderer.renderToBuffer();
+            // Loud is level 1 through the gain effect's 0.5; the first block may still use the old value
+            expectWithinAbsoluteError(buffer.getMagnitude(2048, 8192), loud * 0.5f * 0.25f, 0.01f);
+            // Playing the automation live does not create undo steps
+            auto& engine = s.audioEngine();
+            engine.prepare(48000.0);
+            s.setSongMode(true);
+            engine.seek(0);
+            engine.play();
+            juce::AudioBuffer<float> out(2, 512);
+            const auto label = s.projectStore().undoLabel();
+            const auto revision = s.projectStore().currentRevision();
+            for (int i = 0; i < 40; ++i) {
+                engine.process(out.getArrayOfWritePointers(), 2, 512);
+                test::runMessages(20);
+            }
+            expectWithinAbsoluteError(live->parameterValue(0), 0.25f, 0.01f);
+            expect(s.projectStore().currentRevision() == revision && s.projectStore().undoLabel() == label, "automation is not an edit");
+            engine.stop();
+            s.setSongMode(false);
+            s.run("automation.remove", makeArgs({ { "automation", curve.id() } }));
+            live->processor().getParameters()[0]->setValueNotifyingHost(1.0f);
+            engine.process(out.getArrayOfWritePointers(), 2, 512);
+            test::runMessages(700);
+        }
+
+        const auto stateBefore = s.project().findDevice(device)->pluginState;
+        live->processor().getParameters()[0]->setValueNotifyingHost(0.9f);
+        s.undo(); // at once: takes back the knob, not the step before it
+        expectEquals(s.project().findDevice(device)->pluginState, stateBefore);
+        test::runMessages(700);
+
         const test::TemporaryFolder folder;
         expect(s.save(folder.file("P.sonarium")).wasOk());
         s.newProject(true);

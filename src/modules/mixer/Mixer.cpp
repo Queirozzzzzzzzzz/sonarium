@@ -1,4 +1,5 @@
 #include "modules/Panels.h"
+#include "modules/plugins/PluginParameters.h"
 #include "ui/components/Controls.h"
 #include "ui/components/DragItem.h"
 
@@ -475,6 +476,9 @@ void EffectRack::mouseDown(const juce::MouseEvent& e) {
     menu.addSectionHeader(effect.displayName());
     menu.addItem("Edit", [this, effect] { desk.mainShell().editDevice(effect.id); });
     menu.addItem(effect.enabled ? "Bypass" : "Turn on", toggle);
+    if (effect.isPlugin())
+        if (auto parameters = pluginParameterMenu(desk.mainShell(), effect.id); parameters.getNumItems() > 0)
+            menu.addSubMenu("Automate", parameters);
     menu.addSubMenu("Insert before", desk.effectMenu(m->id, i), (int) m->effects.size() < maxEffects);
     menu.addItem("Move up", i > 0, false, [&s, effect, i] { s.run("effect.move", makeArgs({ { "device", effect.id }, { "index", i - 1 } })); });
     menu.addItem("Move down", i + 1 < (int) m->effects.size(), false, [&s, effect, i] { s.run("effect.move", makeArgs({ { "device", effect.id }, { "index", i + 1 } })); });

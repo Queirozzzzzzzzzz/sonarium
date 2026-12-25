@@ -8,7 +8,7 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 | Feature | State | Notes |
 |---|---|---|
 | Create, open, save, save as, recent projects | Done | Versioned JSON, atomic writes |
-| Undo and redo | Done | 200 steps; one gesture is one step |
+| Undo and redo | Done | 500 steps; one gesture is one step |
 | Autosave and recovery after a crash | Done | Tested by killing a process |
 | Save with samples (portable project folder) | Done | |
 | Missing samples and plugins are reported, samples can be located again | Done | |

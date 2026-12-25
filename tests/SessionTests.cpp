@@ -193,9 +193,9 @@ struct SessionTests : juce::UnitTest {
             s.sliceFile("factory:Nature/Wind Chimes.wav");
             expectEquals((int) s.project().patterns.size(), (int) before.patterns.size() + 1);
             expectEquals(s.project().patterns.back().name, juce::String("Wind Chimes"));
-            const auto& channel = s.project().channels.back();
+            const auto channel = s.project().channels.back(); // copies, since edits replace the project
             expect(channel.instrument.type == "slicer" && s.currentChannel() == channel.id);
-            const auto& notes = s.project().findPattern(s.currentPattern())->notesFor(channel.id);
+            const auto notes = s.project().findPattern(s.currentPattern())->notesFor(channel.id);
             expect(! notes.empty() && notes.front().start == 0 && notes.front().key == 60);
             expectEquals(notes.back().end() % ticksPerBeat, 0, "the loop ends on a beat");
             s.sliceToPattern(channel.id);

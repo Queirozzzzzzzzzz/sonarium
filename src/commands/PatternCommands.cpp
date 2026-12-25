@@ -1,4 +1,5 @@
 #include "commands/Commands.h"
+#include "commands/NoteTools.h"
 
 #include <algorithm>
 #include <set>
@@ -170,6 +171,40 @@ void registerPatternCommands(CommandRegistry& r) {
                     }
                 return juce::Result::ok();
             });
+        } });
+
+    r.add({ "notes.transform", "Transform notes", "Changes notes as a group: joins them (legato), plays them backwards (reverse), "
+            "spreads chords (strum, arpeggiate), cuts them into grid steps (chop) or adds small variations (humanizeTiming, "
+            "humanizeVelocity). Returns the ids of the notes afterwards.", {
+        pattern, channel, stringParam("action", "What to do.").oneOf(NoteTools::actions()).asRequired(),
+        listParam("ids", "Notes to change; all when omitted."), integerParam("grid", "Step in ticks, for chop and arpeggiate.", 1, maxPatternTicks),
+        numberParam("amount", "Strength of strum and humanize.", 0, 1), integerParam("seed", "Start of the random numbers, for repeatable results.", 0, 1 << 30) },
+        [](Project& p, const Args& a, juce::var& out) {
+            std::vector<Id> after;
+            const auto result = editNotes(p, a, [&](NoteList& notes) {
+                const auto ids = idSet(a, "ids");
+                NoteList chosen, rest;
+                for (const auto& n : notes)
+                    (! a.has("ids") || ids.contains(n.id) ? chosen : rest).push_back(n);
+                if (chosen.empty())
+                    return juce::Result::fail("There are no notes to change");
+                NoteTools::Options options;
+                a.update("grid", options.grid);
+                a.update("amount", options.amount);
+                a.update("seed", options.seed);
+                if (const auto done = NoteTools::apply(a.text("action"), chosen, options); done.failed())
+                    return done;
+                for (auto& n : chosen) {
+                    if (n.id == 0)
+                        n.id = p.newId();
+                    after.push_back(n.id);
+                    rest.push_back(n);
+                }
+                notes = std::move(rest);
+                return juce::Result::ok();
+            });
+            out = makeArgs({ { "ids", makeIdList(after) } });
+            return result;
         } });
 
     r.add({ "step.set", "Edit steps", "Switches one step-sequencer step on or off. Steps are ordinary notes.", {

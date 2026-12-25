@@ -6,7 +6,10 @@ namespace sonarium {
 
 // ---- HostedPlugin ---------------------------------------------------------------------------
 
-HostedPlugin::HostedPlugin(std::unique_ptr<juce::AudioPluginInstance> p, const juce::String& savedState, bool offline) : instance(std::move(p)) {
+HostedPlugin::HostedPlugin(std::unique_ptr<juce::AudioPluginInstance> p, const juce::String& savedState, bool offline)
+    : instance(std::move(p)), automated((size_t) instance->getParameters().size()) {
+    for (auto& value : automated)
+        value = -1.0f;
     // Stereo in and out; other busses off where the plugin allows it
     auto layout = instance->getBusesLayout();
     for (auto* busses : { &layout.inputBuses, &layout.outputBuses })
@@ -49,8 +52,11 @@ void HostedPlugin::prepare(double sampleRate) {
     ignoreChangesUntil = juce::Time::getMillisecondCounter() + 500;
 }
 
-juce::String HostedPlugin::captureState() {
-    if (! changed || juce::Time::getMillisecondCounter() < ignoreChangesUntil)
+juce::String HostedPlugin::captureState(bool immediately) {
+    // A moment of rest first: the plugin's audio side learns of a change with the next block, and
+    // reading the state of a large plugin while a knob turns would be slow.
+    const auto time = juce::Time::getMillisecondCounter();
+    if (! changed || time < ignoreChangesUntil || (! immediately && time - changedAt < 150))
         return state;
     changed = false;
     juce::MemoryBlock data;
@@ -73,6 +79,44 @@ void HostedPlugin::applyState(const juce::String& newState) {
     // Plugins report the change they were just told about, sometimes a little later
     changed = false;
     ignoreChangesUntil = juce::Time::getMillisecondCounter() + 500;
+}
+
+std::vector<HostedPlugin::Parameter> HostedPlugin::automatableParameters() const {
+    std::vector<Parameter> result;
+    for (int i = 0; i < instance->getParameters().size(); ++i)
+        if (const auto* p = instance->getHostedParameter(i); p != nullptr && p->isAutomatable() && p->getName(64).isNotEmpty())
+            result.push_back({ i, pluginParamPrefix + p->getParameterID(), p->getName(64) });
+    return result;
+}
+
+int HostedPlugin::parameterIndex(const juce::String& id) const {
+    for (int i = 0; i < instance->getParameters().size(); ++i)
+        if (const auto* p = instance->getHostedParameter(i); p != nullptr && p->getParameterID() == id)
+            return i;
+    return -1;
+}
+
+float HostedPlugin::parameterValue(int index) const {
+    const auto* p = instance->getHostedParameter(index);
+    return p != nullptr ? p->getValue() : 0.0f;
+}
+
+void HostedPlugin::setParameter(int index, float value) noexcept {
+    auto& last = automated[(size_t) index];
+    if (juce::exactlyEqual(last.load(std::memory_order_relaxed), value))
+        return;
+    last = value;
+    instance->getParameters().getUnchecked(index)->setValue(value);
+}
+
+void HostedPlugin::audioProcessorParameterChanged(juce::AudioProcessor*, int index, float value) {
+    // Plugins echo automation; only what the user moves belongs in the project.
+    if (index >= 0 && index < (int) automated.size()) {
+        if (const float last = automated[(size_t) index]; last >= 0.0f && std::abs(last - value) < 0.02f)
+            return;
+        moved = index;
+    }
+    noteChange();
 }
 
 void HostedPlugin::process(juce::AudioBuffer<float>& audio, int numSamples, std::span<const NoteEvent> events, const ProcessContext& context) noexcept {
@@ -136,6 +180,8 @@ struct PluginInstrument : Instrument {
             output.addFrom(c, 0, sound, c, 0, numSamples);
     }
     void stopNotes(bool) override { plugin->stopNotes(); }
+    int parameterIndex(const juce::String& id) const override { return plugin->parameterIndex(id); }
+    void setParameter(int index, float value) noexcept override { plugin->setParameter(index, value); }
     int latency() const override { return plugin->processor().getLatencySamples(); }
     std::shared_ptr<HostedPlugin> plugin;
     juce::AudioBuffer<float> sound { 2, maxBlockSize };
@@ -146,6 +192,8 @@ struct PluginEffect : Effect {
     void prepare(double sampleRate) override { plugin->prepare(sampleRate); }
     void process(juce::AudioBuffer<float>& audio, int numSamples, const ProcessContext& context) override { plugin->process(audio, numSamples, {}, context); }
     void reset() override { plugin->stopNotes(); }
+    int parameterIndex(const juce::String& id) const override { return plugin->parameterIndex(id); }
+    void setParameter(int index, float value) noexcept override { plugin->setParameter(index, value); }
     int latency() const override { return plugin->processor().getLatencySamples(); }
     std::shared_ptr<HostedPlugin> plugin;
 };
@@ -382,11 +430,11 @@ int PluginHost::totalLatency() const {
     return total;
 }
 
-std::vector<std::pair<Id, juce::String>> PluginHost::takeChangedStates() {
+std::vector<std::pair<Id, juce::String>> PluginHost::takeChangedStates(bool immediately) {
     std::vector<std::pair<Id, juce::String>> result;
     for (const auto& [id, plugin] : loaded) {
         const auto before = plugin->knownState();
-        if (auto now = plugin->captureState(); now != before)
+        if (auto now = plugin->captureState(immediately); now != before)
             result.emplace_back(id, std::move(now));
     }
     return result;

@@ -1,5 +1,7 @@
 #include "modules/plugins/PluginWindow.h"
 
+#include <windows.h>
+
 namespace sonarium {
 
 PluginWindow::PluginWindow(const juce::String& title, std::shared_ptr<HostedPlugin> p, juce::Colour background, juce::Component& centreOn)
@@ -15,8 +17,10 @@ PluginWindow::PluginWindow(const juce::String& title, std::shared_ptr<HostedPlug
     setResizable(editor->isResizable(), false);
     setContentOwned(editor.release(), true);
     centreAroundComponent(&centreOn, getWidth(), getHeight());
-    setAlwaysOnTop(true); // above the main window, which would cover it at the first click
     setVisible(true);
+    // Windows keeps an owned window above its owner, but not above other programs.
+    if (auto* owner = centreOn.getPeer(); owner != nullptr && getPeer() != nullptr)
+        SetWindowLongPtrW((HWND) getPeer()->getNativeHandle(), GWLP_HWNDPARENT, (LONG_PTR) owner->getNativeHandle());
 }
 
 } // namespace sonarium

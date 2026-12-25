@@ -17,18 +17,27 @@ public:
     // ---- Message thread ----
     void prepare(double sampleRate);
     /** The state as text, or the last known one while nothing changed. */
-    juce::String captureState();
+    juce::String captureState(bool immediately);
     void applyState(const juce::String&);
     const juce::String& knownState() const { return state; }
+
+    struct Parameter { int index; juce::String id, name; };
+    std::vector<Parameter> automatableParameters() const; // `id` as used by automation
+    /** The parameter that was moved last in the plugin's window, or -1. */
+    int lastMoved() const { return moved; }
+    int parameterIndex(const juce::String& id) const;
+    float parameterValue(int index) const;
 
     // ---- Audio thread ----
     /** Runs the plugin in place on a stereo signal. */
     void process(juce::AudioBuffer<float>& audio, int numSamples, std::span<const NoteEvent>, const ProcessContext&) noexcept;
+    void setParameter(int index, float value) noexcept;
     void stopNotes() noexcept { stopRequested = true; }
 
 private:
-    void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override { changed = true; }
-    void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override { changed = true; }
+    void audioProcessorParameterChanged(juce::AudioProcessor*, int index, float) override;
+    void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override { noteChange(); }
+    void noteChange() { changedAt = juce::Time::getMillisecondCounter(); changed = true; }
 
     struct PlayHead : juce::AudioPlayHead {
         juce::Optional<PositionInfo> getPosition() const override { return position; }
@@ -38,6 +47,7 @@ private:
     std::unique_ptr<juce::AudioPluginInstance> instance;
     juce::String state, initialState;
     std::atomic<bool> changed { false };
+    std::atomic<juce::uint32> changedAt { 0 };
     juce::uint32 ignoreChangesUntil = 0;
 
     juce::SpinLock lock; // the audio thread only ever tries it
@@ -47,6 +57,8 @@ private:
     std::array<int, 128> activeTag {}; // 0 when the key is up
     double rate = 44100.0;
     std::atomic<bool> stopRequested { false };
+    std::atomic<int> moved { -1 };
+    std::vector<std::atomic<float>> automated; // by parameter: the value automation set last, or -1
 };
 
 /** Finds, loads and keeps VST3 plugins.
@@ -81,7 +93,7 @@ public:
     /** Unloads everything, before another project opens. */
     void unloadAll() { loaded.clear(); }
     /** Devices whose plugin changed since the last call, with their new state. */
-    std::vector<std::pair<Id, juce::String>> takeChangedStates();
+    std::vector<std::pair<Id, juce::String>> takeChangedStates(bool immediately);
     /** Changes when a plugin becomes faster or slower, which asks for a new render plan. */
     int totalLatency() const;
     /** Names of the plugins a project uses that could not be loaded. */

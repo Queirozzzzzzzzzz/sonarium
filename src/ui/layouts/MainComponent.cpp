@@ -357,8 +357,17 @@ std::vector<Shell::PluginChoice> MainComponent::plugins(bool instruments) {
 
 void MainComponent::automate(Id target, const juce::String& param) {
     auto& store = owner.projectStore();
+    auto args = makeArgs({ { "target", target }, { "param", param } });
+    if (const auto plugin = param.startsWith(pluginParamPrefix) ? owner.plugins().find(target) : nullptr)
+        for (const auto& p : plugin->automatableParameters())
+            if (p.id == param) { // the project does not know plugin parameters, so describe it here
+                const auto name = owner.project().describeTarget(target, p.name);
+                const auto point = [&](int tick) { return makeArgs({ { "tick", tick }, { "value", juce::jlimit(0.0f, 1.0f, plugin->parameterValue(p.index)) } }); };
+                args.getDynamicObject()->setProperty("name", name);
+                args.getDynamicObject()->setProperty("points", juce::Array<juce::var> { point(0), point(owner.project().ticksPerBar() * 4) });
+            }
     store.beginTransaction("Create automation clip");
-    const auto created = owner.run("automation.add", makeArgs({ { "target", target }, { "param", param } }));
+    const auto created = owner.run("automation.add", args);
     if (! created.ok()) {
         store.rollbackTransaction();
         return;

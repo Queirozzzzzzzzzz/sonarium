@@ -46,6 +46,9 @@ const DeviceType* findDeviceType(const juce::String& id);
 const ParamSpec& volumeSpec();
 const ParamSpec& panSpec();
 const ParamSpec& tempoSpec();
+/** Any parameter of a hosted plugin, addressed as "plugin:<the plugin's own id>"; its values run from 0 to 1. */
+const ParamSpec& pluginParamSpec();
+inline const juce::String pluginParamPrefix = "plugin:";
 
 constexpr float maxVolume = 1.4125375f; // +3 dB
 

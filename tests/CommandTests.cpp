@@ -179,6 +179,76 @@ struct CommandTests : juce::UnitTest {
             expect(! s.run("clip.split", makeArgs({ { "clip", id }, { "at", 960 } })).ok());
         }
 
+        beginTest("Notes are transformed as a group");
+        {
+            test::Session s;
+            const auto channel = s.run("channel.add", makeArgs({ { "instrument", "synth" } })).id();
+            const auto pattern = s.pattern();
+            const auto fill = [&](std::initializer_list<std::array<int, 3>> list) {
+                s.run("notes.remove", makeArgs({ { "pattern", pattern }, { "channel", channel } }));
+                juce::Array<juce::var> notes;
+                for (const auto& [start, length, key] : list)
+                    notes.add(makeArgs({ { "start", start }, { "length", length }, { "key", key } }));
+                return s.run("notes.add", makeArgs({ { "pattern", pattern }, { "channel", channel }, { "notes", notes } })).output["ids"];
+            };
+            const auto transform = [&](const char* action, juce::var ids = {}, double amount = 0.5) {
+                auto args = makeArgs({ { "pattern", pattern }, { "channel", channel }, { "action", action }, { "grid", 240 }, { "amount", amount }, { "seed", 7 } });
+                if (! ids.isVoid())
+                    args.getDynamicObject()->setProperty("ids", ids);
+                return s.run("notes.transform", args);
+            };
+            const auto shape = [&] { // "start+length:key", in order
+                juce::StringArray text;
+                for (const auto& n : s.project().findPattern(pattern)->notesFor(channel))
+                    text.add(juce::String(n.start) + "+" + juce::String(n.length) + ":" + juce::String(n.key));
+                return text.joinIntoString(" ");
+            };
+            fill({ { 0, 100, 60 }, { 480, 100, 62 }, { 960, 100, 64 } });
+            expect(transform("legato").ok());
+            expectEquals(shape(), juce::String("0+480:60 480+480:62 960+100:64"));
+            transform("reverse");
+            expectEquals(shape(), juce::String("0+100:64 100+480:62 580+480:60"));
+
+            fill({ { 0, 960, 60 }, { 0, 960, 64 }, { 0, 960, 67 }, { 960, 480, 72 } });
+            const auto ids = transform("arpeggiate").output["ids"];
+            expectEquals(shape(), juce::String("0+240:60 240+240:64 480+240:67 720+240:60 960+480:72"));
+            std::set<Id> unique;
+            for (const auto& n : s.project().findPattern(pattern)->notesFor(channel))
+                unique.insert(n.id);
+            expect(unique.size() == 5 && ! unique.contains(0) && ids.size() == 5);
+
+            fill({ { 0, 600, 60 } });
+            transform("chop");
+            expectEquals(shape(), juce::String("0+240:60 240+240:60 480+120:60"));
+
+            fill({ { 0, 960, 60 }, { 0, 960, 64 }, { 0, 960, 67 } });
+            transform("strum");
+            expectEquals(shape(), juce::String("0+960:60 24+936:64 48+912:67"));
+
+            const auto two = fill({ { 480, 240, 60 }, { 960, 240, 62 } });
+            transform("humanizeTiming", juce::Array<juce::var> { two[1] }, 1.0);
+            auto notes = s.project().findPattern(pattern)->notesFor(channel);
+            expect(notes[0].start == 480 && notes[1].start != 960 && std::abs(notes[1].start - 960) <= 48, "only the chosen note moves");
+            transform("humanizeVelocity", {}, 1.0);
+            notes = s.project().findPattern(pattern)->notesFor(channel);
+            expect(notes[0].velocity != 0.8f && notes[0].velocity <= 1.0f);
+            fill({});
+            expect(! transform("legato").ok(), "nothing to change");
+        }
+
+        beginTest("Removing a sample removes its clips and frees channels");
+        {
+            test::Session s;
+            const auto channel = s.run("channel.add", makeArgs({ { "instrument", "sampler" }, { "sample", "C:/a.wav" } })).id();
+            const auto sample = s.project().findChannel(channel)->sample;
+            s.addClip("audio", sample, s.track(), 0, 960);
+            expect(s.run("sample.set", makeArgs({ { "sample", sample }, { "name", "Loop" } })).ok() && s.project().findSample(sample)->name == "Loop");
+            const auto clips = s.project().clips->size();
+            expect(s.run("sample.remove", makeArgs({ { "sample", sample } })).ok());
+            expect(s.project().findSample(sample) == nullptr && s.project().findChannel(channel)->sample == 0 && s.project().clips->size() == clips - 1);
+            expect(! s.run("sample.remove", makeArgs({ { "sample", sample } })).ok());
+        }
+
         beginTest("Scripts resolve names and apply all or nothing");
         {
             test::Session s;

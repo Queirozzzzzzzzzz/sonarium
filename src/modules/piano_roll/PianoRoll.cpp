@@ -55,6 +55,7 @@ private:
     void audition(int key, float velocity);
     void stopAudition();
     void showTools();
+    void apply(const juce::String& action, float amount = 0.5f);
     void updateScrollBars();
     void axisChanged();
     void centreOnNotes();
@@ -569,6 +570,21 @@ void Roll::transform(const std::function<void(std::vector<Note>&)>& change) {
     setNotes(list, session.newGesture());
 }
 
+void Roll::apply(const juce::String& action, float amount) {
+    auto args = makeArgs({ { "pattern", session.currentPattern() }, { "channel", session.currentChannel() }, { "action", action }, { "amount", amount },
+                           { "grid", juce::jlimit(ticksPerStep / 4, ticksPerBeat, snap.grid(axis)) }, { "seed", juce::Random::getSystemRandom().nextInt(1 << 30) } });
+    const bool some = ! selection.empty();
+    if (some)
+        args.getDynamicObject()->setProperty("ids", makeIdList({ selection.begin(), selection.end() }));
+    const auto result = session.run("notes.transform", args);
+    if (const auto* ids = result.output["ids"].getArray(); some && result.ok() && ids != nullptr) {
+        selection.clear();
+        for (const auto& id : *ids)
+            selection.insert((int) id);
+        repaint();
+    }
+}
+
 void Roll::audition(int key, float velocity) {
     if (session.isPlaying() && session.isRecording())
         return;
@@ -681,24 +697,18 @@ void Roll::showTools() {
             args.getDynamicObject()->setProperty("ids", makeIdList({ selection.begin(), selection.end() }));
         session.run("notes.quantize", args);
     });
-    menu.addItem("Legato", any, false, [this] {
-        transform([](std::vector<Note>& list) {
-            std::sort(list.begin(), list.end(), [](const Note& a, const Note& b) { return a.start < b.start; });
-            for (auto& n : list) {
-                const auto next = std::find_if(list.begin(), list.end(), [&](const Note& other) { return other.start > n.start; });
-                if (next != list.end())
-                    n.length = next->start - n.start;
-            }
-        });
-    });
+    menu.addItem("Legato", any, false, [this] { apply("legato"); });
+    menu.addItem("Chop into grid steps", any, false, [this] { apply("chop"); });
+    menu.addItem("Arpeggiate chords", any, false, [this] { apply("arpeggiate"); });
+    menu.addItem("Strum chords", any, false, [this] { apply("strum"); });
+    menu.addItem("Reverse in time", any, false, [this] { apply("reverse"); });
     menu.addSeparator();
     menu.addItem("Octave up", any, false, [this] { transform([](auto& list) { for (auto& n : list) n.key += n.key + 12 <= 127 ? 12 : 0; }); });
     menu.addItem("Octave down", any, false, [this] { transform([](auto& list) { for (auto& n : list) n.key -= n.key >= 12 ? 12 : 0; }); });
     menu.addItem("Move into the scale", any && scaleBox.getSelectedId() > 1, false, [this] { transform([this](auto& list) { for (auto& n : list) n.key = nearestInScale(n.key, root(), scale()); }); });
     menu.addSeparator();
-    menu.addItem("Humanize velocities", any, false, [this] {
-        transform([](auto& list) { juce::Random random; for (auto& n : list) n.velocity += (random.nextFloat() - 0.5f) * 0.2f; });
-    });
+    menu.addItem("Humanize velocities", any, false, [this] { apply("humanizeVelocity", 0.25f); });
+    menu.addItem("Humanize timing", any, false, [this] { apply("humanizeTiming", 0.25f); });
     menu.addItem("Reset velocities", any, false, [this] { transform([](auto& list) { for (auto& n : list) n.velocity = 0.8f; }); });
     menu.addSeparator();
     menu.addCommandItem(&shell.commands(), app::importMidi, "Import MIDI file...", icons::create(Icon::midiFile, t));

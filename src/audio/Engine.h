@@ -108,6 +108,7 @@ private:
     void addEvent(int channel, NoteEvent) noexcept;
     int offsetOf(int tick, int numSamples) const noexcept;
     void renderChannels(int numSamples) noexcept;
+    void applyPluginParams(ExternalParameters&, const std::vector<RenderPlan::PluginParam>&) const noexcept;
     void renderAudioClips(double tick, int numSamples) noexcept;
     void renderMixer(int numSamples) noexcept;
     void renderPreview(int numSamples) noexcept;

@@ -77,10 +77,13 @@ const ParamSpec* Project::findParam(Id target, const juce::String& param) const 
         return param == tempoSpec().id ? &tempoSpec() : nullptr;
     if (findChannel(target) != nullptr || findMixerTrack(target) != nullptr)
         return param == volumeSpec().id ? &volumeSpec() : param == panSpec().id ? &panSpec() : nullptr;
-    if (const auto* device = findDevice(target))
+    if (const auto* device = findDevice(target)) {
+        if (device->isPlugin())
+            return param.startsWith(pluginParamPrefix) ? &pluginParamSpec() : nullptr;
         if (const auto* type = findDeviceType(device->type))
             if (const int index = type->indexOf(param); index >= 0)
                 return &type->params[(size_t) index];
+    }
     return nullptr;
 }
 

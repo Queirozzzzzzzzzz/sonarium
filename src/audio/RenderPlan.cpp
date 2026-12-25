@@ -149,7 +149,7 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
                     effect->effect->prepare(sampleRate);
             }
             usedEffects[e.id] = effect;
-            node.effects.push_back({ effect, addDevice(e), e.enabled && effect->effect != nullptr });
+            node.effects.push_back({ effect, addDevice(e), e.enabled && effect->effect != nullptr, {} });
         }
         trackIndex[t.id] = (int) plan->tracks.size();
         plan->tracks.push_back(std::move(node));
@@ -190,7 +190,7 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
         slots[{ c.id, panSpec().id }] = volume + 1;
         channelIndex[c.id] = (int) plan->channels.size();
         plan->channels.push_back({ c.id, state, volume, addDevice(c.instrument), ! c.mute && (! channelSolo || c.solo),
-                                   trackOrMaster(c.mixerTrack), sampleOf(c.sample), {} });
+                                   trackOrMaster(c.mixerTrack), sampleOf(c.sample), {}, {} });
     }
 
     // Patterns
@@ -222,6 +222,23 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
             automationClips[automation->id].push_back({ clip.start, clip.end(), clip.offset, *automation });
         }
     }
+    const auto addPluginParam = [&](Id device, const juce::String& param) {
+        const auto attach = [&](const ExternalParameters* processor, std::vector<RenderPlan::PluginParam>& to) {
+            const int index = processor != nullptr ? processor->parameterIndex(param) : -1;
+            if (index < 0)
+                return -1;
+            to.push_back({ addSlots({ RenderPlan::notAutomated }), index });
+            return to.back().slot;
+        };
+        for (size_t i = 0; i < project.channels.size(); ++i)
+            if (project.channels[i].instrument.id == device)
+                return attach(plan->channels[i].state->instrument.get(), plan->channels[i].pluginParams);
+        for (auto& t : plan->tracks)
+            for (size_t i = 0; i < t.effects.size(); ++i)
+                if (project.findMixerTrack(t.id)->effects[i].id == device)
+                    return attach(t.effects[i].state->effect.get(), t.effects[i].pluginParams);
+        return -1;
+    };
     for (auto& [id, clips] : automationClips) {
         const auto& a = clips.front().curve;
         const auto* spec = project.findParam(a.target, a.param);
@@ -230,6 +247,8 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
             slot = RenderPlan::tempoSlot;
         else if (const auto found = slots.find({ a.target, a.param }); found != slots.end())
             slot = found->second;
+        else if (a.param.startsWith(pluginParamPrefix))
+            slot = addPluginParam(a.target, a.param.substring(pluginParamPrefix.length()));
         else if (const auto device = deviceSlots.find(a.target); device != deviceSlots.end())
             slot = device->second + findDeviceType(project.findDevice(a.target)->type)->indexOf(a.param);
         if (spec != nullptr && slot >= 0)

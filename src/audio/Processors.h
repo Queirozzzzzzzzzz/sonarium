@@ -29,11 +29,20 @@ struct ProcessContext {
     bool playing = false;
 };
 
+/** Parameters that are not in the device tables, which means those of hosted plugins. */
+class ExternalParameters {
+public:
+    virtual ~ExternalParameters() = default;
+    /** The position of a parameter, or -1. Message thread. */
+    virtual int parameterIndex(const juce::String&) const { return -1; }
+    /** Sets a parameter from automation. Audio thread. */
+    virtual void setParameter(int, float) noexcept {}
+};
+
 /** Base of all DSP units. Created and prepared on the message thread; `process` and `reset` run on
     the audio thread and must not lock, allocate or do I/O. */
-class Instrument {
+class Instrument : public ExternalParameters {
 public:
-    virtual ~Instrument() = default;
     virtual void prepare(double sampleRate) = 0;
     /** Adds to `output`, which has two channels. Events are sorted by offset. */
     virtual void process(juce::AudioBuffer<float>& output, int numSamples, std::span<const NoteEvent>, const ProcessContext&) = 0;
@@ -43,9 +52,8 @@ public:
     virtual int latency() const { return 0; }
 };
 
-class Effect {
+class Effect : public ExternalParameters {
 public:
-    virtual ~Effect() = default;
     virtual void prepare(double sampleRate) = 0;
     /** Processes two channels in place. */
     virtual void process(juce::AudioBuffer<float>& audio, int numSamples, const ProcessContext&) = 0;

@@ -45,7 +45,7 @@ public:
     /** A new merge key, for the duration of one mouse drag. */
     juce::String newGesture() { return "gesture" + juce::String(++gestureCounter); }
     /** Takes over what was changed in plugin windows. Happens by itself a few times a second. */
-    void storePluginStates();
+    void storePluginStates(bool immediately = true);
     void undo();
     void redo();
     void post(const juce::String& message, bool isError = false);

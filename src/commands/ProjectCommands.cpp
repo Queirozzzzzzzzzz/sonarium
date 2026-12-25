@@ -60,6 +60,29 @@ void registerProjectCommands(CommandRegistry& r) {
             return juce::Result::ok();
         } });
 
+    r.add({ "sample.set", "Rename sample", "Changes the name shown for a sample.", {
+        idParam("sample", "Sample id.").asRequired(), stringParam("name", "Name.").asRequired() },
+        [](Project& p, const Args& a, juce::var&) {
+            auto* s = findById(p.samples, a.id("sample"));
+            if (s == nullptr)
+                return edit::missing("sample", a.id("sample"));
+            s->name = a.text("name");
+            return juce::Result::ok();
+        } });
+
+    r.add({ "sample.remove", "Remove sample", "Removes a sample from the project with its audio clips. The file stays on the disk.", {
+        idParam("sample", "Sample id.").asRequired() },
+        [](Project& p, const Args& a, juce::var&) {
+            const auto id = a.id("sample");
+            if (std::erase_if(p.samples, [&](const Sample& s) { return s.id == id; }) == 0)
+                return edit::missing("sample", id);
+            std::erase_if(p.clips.edit(), [&](const Clip& c) { return c.kind == ClipKind::audio && c.source == id; });
+            for (auto& c : p.channels)
+                if (c.sample == id)
+                    c.sample = 0;
+            return juce::Result::ok();
+        } });
+
     r.add({ "automation.add", "Add automation", "Creates an automation curve for a parameter. Place it with clips.add.", {
         idParam("target", "Channel, mixer track or device id; 0 for the project.").asRequired(),
         stringParam("param", "volume, pan, bpm (project) or a device parameter id.").asRequired(),

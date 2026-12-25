@@ -307,6 +307,12 @@ void Engine::addWithGain(juce::AudioBuffer<float>& target, const juce::AudioBuff
     gain.right = right;
 }
 
+void Engine::applyPluginParams(ExternalParameters& processor, const std::vector<RenderPlan::PluginParam>& params) const noexcept {
+    for (const auto& p : params)
+        if (const float value = plan->live[(size_t) p.slot]; value >= 0.0f)
+            processor.setParameter(p.index, value);
+}
+
 void Engine::renderChannels(int numSamples) noexcept {
     std::array<NoteEvent, 256> own;
     int next = 0;
@@ -318,6 +324,7 @@ void Engine::renderChannels(int numSamples) noexcept {
                 own[count++] = events[(size_t) next].event;
         if (c.state->instrument == nullptr)
             continue;
+        applyPluginParams(*c.state->instrument, c.pluginParams);
         scratch.clear();
         c.state->instrument->process(scratch, numSamples, { own.data(), count }, contextFor(c.params, c.sample.get()));
         if (c.delay != nullptr)
@@ -385,8 +392,10 @@ void Engine::renderMixer(int numSamples) noexcept {
     for (auto& t : plan->tracks) {
         auto& state = *t.state;
         for (auto& e : t.effects)
-            if (e.enabled)
+            if (e.enabled) {
+                applyPluginParams(*e.state->effect, e.pluginParams);
                 e.state->effect->process(state.buffer, numSamples, contextFor(e.params, nullptr));
+            }
 
         // The fader, leaving the result in the track's own buffer for meters and stems.
         scratch.clear();

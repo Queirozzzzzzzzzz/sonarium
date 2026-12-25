@@ -1,4 +1,5 @@
 #include "modules/Panels.h"
+#include "modules/plugins/PluginParameters.h"
 #include "project/FactoryContent.h"
 #include "ui/components/Controls.h"
 #include "ui/components/DragItem.h"
@@ -513,6 +514,9 @@ void ChannelRow::showMenu() {
     };
     item("Open " + c->instrument.displayName(), Icon::synth, [this, device = c->instrument.id] { rack.mainShell().editDevice(device); });
     item("Piano roll", Icon::pianoRoll, [this] { rack.mainShell().showPanel(PanelType::pianoRoll); });
+    if (c->instrument.isPlugin())
+        if (auto parameters = pluginParameterMenu(rack.mainShell(), c->instrument.id); parameters.getNumItems() > 0)
+            menu.addSubMenu("Automate", parameters);
     menu.addSeparator();
     item("Rename...", Icon::pencil, [this, current = c->name] { askForText(name, "Channel name", current, [this](const juce::String& n) { if (n.trim().isNotEmpty()) set("name", n.trim()); }); });
     menu.addSubMenu("Colour", colourMenu(c->colour, [this](juce::uint32 colour) { set("colour", colourToText(colour)); }));

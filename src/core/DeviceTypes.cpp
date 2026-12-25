@@ -219,6 +219,11 @@ const ParamSpec& panSpec() {
     static const auto spec = linear("pan", "Panning", -1, 1, 0);
     return spec;
 }
+const ParamSpec& pluginParamSpec() {
+    static const auto spec = percent("plugin", "Plugin parameter", 0.5f);
+    return spec;
+}
+
 const ParamSpec& tempoSpec() {
     static const auto spec = linear("bpm", "Tempo", 20, 400, 120, "BPM");
     return spec;

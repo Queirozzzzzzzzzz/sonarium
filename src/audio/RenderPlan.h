@@ -59,6 +59,8 @@ struct TrackState {
     space for the audio thread. Every automatable value has a slot in one flat array. */
 struct RenderPlan {
     struct Params { int first = 0, count = 0; };
+    struct PluginParam { int slot, index; };
+    static constexpr float notAutomated = -1.0f; // the value of a plugin parameter where no clip plays
     struct ChannelNode {
         Id id;
         std::shared_ptr<ChannelState> state;
@@ -68,9 +70,10 @@ struct RenderPlan {
         int track;
         SamplePtr sample;
         DelayPtr delay;
+        std::vector<PluginParam> pluginParams;
     };
     struct SendNode { int target; float amount; std::shared_ptr<float> lastAmount; DelayPtr delay; };
-    struct EffectNode { std::shared_ptr<EffectState> state; Params params; bool enabled; };
+    struct EffectNode { std::shared_ptr<EffectState> state; Params params; bool enabled; std::vector<PluginParam> pluginParams; };
     struct TrackNode {
         Id id;
         std::shared_ptr<TrackState> state;

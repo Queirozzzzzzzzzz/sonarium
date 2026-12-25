@@ -193,8 +193,25 @@ struct List::Picker : juce::Component {
     void showMenu(Source source) {
         auto& s = owner.session;
         juce::PopupMenu menu;
-        if (source.kind == ClipKind::audio)
+        if (source.kind == ClipKind::audio) {
+            const auto* sample = s.project().findSample(source.id);
+            if (sample == nullptr)
+                return;
+            menu.addItem("Rename...", [this, source, &s] {
+                askForText(rows, "Name", owner.nameOf(source), [source, &s](const juce::String& n) {
+                    if (n.trim().isNotEmpty())
+                        s.run("sample.set", makeArgs({ { "sample", source.id }, { "name", n.trim() } }));
+                });
+            });
+            menu.addItem("Listen", [&s, path = sample->path] { s.previewSample(path); });
+            menu.addItem("Use as a channel", [&s, path = sample->path] { s.addSampleChannel(path); });
+            menu.addItem("Slice into a pattern", [this, &s, path = sample->path] { s.sliceFile(path); owner.shell.showPanel(PanelType::pianoRoll); });
+            menu.addSeparator();
+            const bool used = std::any_of(s.project().channels.begin(), s.project().channels.end(), [&](const Channel& c) { return c.sample == source.id; });
+            menu.addItem("Remove from the project", ! used, false, [&s, source] { s.run("sample.remove", makeArgs({ { "sample", source.id } })); });
+            menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(rows).withMousePosition());
             return;
+        }
         const bool isPattern = source.kind == ClipKind::pattern;
         const auto set = [this, source, isPattern](const char* name, const juce::var& value) {
             owner.session.run(isPattern ? "pattern.set" : "automation.set", makeArgs({ { isPattern ? "pattern" : "automation", source.id }, { name, value } }));

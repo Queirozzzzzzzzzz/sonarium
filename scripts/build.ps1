@@ -52,6 +52,7 @@ if ($Package) {
     New-Item -ItemType Directory -Force $stage | Out-Null
     Copy-Item "$build\Sonarium_artefacts\Release\Sonarium.exe", "$build\SonariumCli_artefacts\Release\SonariumCli.exe" $stage
     Copy-Item "$root\README.md", "$root\LICENSE" $stage
+    Copy-Item "$root\docs" $stage -Recurse # the README links to it
     $zip = Join-Path $dist "Sonarium-$version-win64.zip"
     Compress-Archive -Path $stage -DestinationPath $zip -Force
     Write-Host "Created $zip"

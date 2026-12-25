@@ -9,20 +9,35 @@ works, [ROADMAP.md](ROADMAP.md) what comes next.
 (`tests/UiTests.cpp`): load a sound and an instrument, compose, edit notes, arrange, play, mix, save,
 reopen, render. Everything the plan marked as essential or important is done. From the optional part:
 VST3 hosting, latency compensation, stretching, pitch, slicing, sidechain, stems, templates, knob
-recording, mono and glide.
+recording, mono and glide, cut groups for hi-hats.
 
 | Area | State |
 |---|---|
 | Model, commands, undo, project files, command-line tool | done, tested |
 | Engine, sampler, slicer, two synths, 12 effects, export | done, tested |
 | VST3 hosting | done, tested with two plugins built from JUCE's examples, none of them commercial |
-| Interface | done, tested with simulated input, screenshots and key presses sent to the real program |
+| Interface | done, tested with simulated input, tens of thousands of random clicks and drags, screenshots and key presses sent to the real program |
 | Real audio device, output muted | 240 s of the demo song: no dropouts, 8 % CPU at 10 ms. The whole program, drawing included, uses about half a processor core while playing |
 | Recording | tested with synthetic input only |
 
 ### Test results
 
-@RESULTS@
+On the development PC, 25 December 2026, Release build. All 11 categories pass:
+
+| Category | Checks | Category | Checks |
+|---|---|---|---|
+| Commands | 225 | Realtime | 4 |
+| Project | 37 | Session | 684 |
+| Midi | 26 | Plugins | 43 |
+| Engine | 491 | Fuzz | 25,710 |
+| Devices | 335 | Ui | 418 |
+| Render | 44 | | |
+
+- **AddressSanitizer:** the same categories pass without a memory error. The plugin tests skip loading plugins there.
+- **Longer runs:** 69,000 checks of random commands, and 54,000 random clicks, drags and keys in all panels, without a fault.
+- **Session** was repeated 40 times in a row without a failure.
+- **Seen once, not explained:** under AddressSanitizer the Session tests once stood still inside the Windows DLL loader, in
+  `CopyFileW`, with none of Sonarium's locks involved. It did not come back in later runs, nor in the 40 of the Release build.
 
 ## Checklist for a person
 
@@ -58,4 +73,5 @@ executable is the proper fix for distribution.
 - Peak functions skip NaN, so a level check can pass on broken sound. Use `isFinite` or `Engine::invalidBlocks()`.
   One division by zero in a fade once silenced the demo song after five seconds while every test passed.
 - Do not edit sources while a build runs in the background: a mix of old and new files fails in ways that look like bugs.
+- Ids start again in every project. Whatever a panel remembers by id has to be dropped in `projectClosing()`.
 - On Windows, JUCE forgets the right mouse button before a button's click callback. Use `ButtonWithMenu`.

@@ -31,7 +31,12 @@ target_compile_options(sonarium_core PRIVATE /W4)
 target_compile_definitions(sonarium_core PUBLIC SONARIUM_VERSION="${PROJECT_VERSION}")
 target_link_libraries(sonarium_core PUBLIC sonarium_juce PRIVATE sonarium_assets)
 
-file(GLOB_RECURSE SONARIUM_UI_SOURCES CONFIGURE_DEPENDS src/modules/*.cpp src/ui/*.cpp src/Main.cpp)
+# The interface, as a library so that tests can drive it without a window.
+file(GLOB_RECURSE SONARIUM_UI_SOURCES CONFIGURE_DEPENDS src/modules/*.cpp src/ui/*.cpp)
+add_library(sonarium_ui STATIC ${SONARIUM_UI_SOURCES})
+target_compile_options(sonarium_ui PRIVATE /W4)
+target_link_libraries(sonarium_ui PUBLIC sonarium_core)
+
 if(EXISTS "${CMAKE_SOURCE_DIR}/assets/icon.png")
     set(SONARIUM_ICON ICON_BIG "${CMAKE_SOURCE_DIR}/assets/icon.png")
 endif()
@@ -41,9 +46,9 @@ juce_add_gui_app(Sonarium
     BUNDLE_ID "app.sonarium.desktop"
     VERSION ${PROJECT_VERSION}
     ${SONARIUM_ICON})
-target_sources(Sonarium PRIVATE ${SONARIUM_UI_SOURCES})
+target_sources(Sonarium PRIVATE src/Main.cpp)
 target_compile_options(Sonarium PRIVATE /W4)
-target_link_libraries(Sonarium PRIVATE sonarium_core sonarium_assets)
+target_link_libraries(Sonarium PRIVATE sonarium_ui)
 
 juce_add_console_app(SonariumCli PRODUCT_NAME "SonariumCli" VERSION ${PROJECT_VERSION})
 target_sources(SonariumCli PRIVATE src/cli/Main.cpp)
@@ -53,7 +58,7 @@ enable_testing()
 file(GLOB SONARIUM_TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
 juce_add_console_app(SonariumTests PRODUCT_NAME "SonariumTests")
 target_sources(SonariumTests PRIVATE ${SONARIUM_TEST_SOURCES})
-target_link_libraries(SonariumTests PRIVATE sonarium_core)
+target_link_libraries(SonariumTests PRIVATE sonarium_ui)
 # One entry per category, so that ctest can run them in parallel.
 foreach(category Commands Project Midi Engine Devices Render Realtime)
     add_test(NAME ${category} COMMAND SonariumTests ${category})

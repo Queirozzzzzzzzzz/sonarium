@@ -8,7 +8,8 @@ UTF-8 JSON, written by `src/project/ProjectSerializer.cpp`. `SonariumCli inspect
   "nextId": 57,                     // the next free id
   "title": "Aqua Meadow", "bpm": 102, "beatsPerBar": 4, "swing": 0.1,
   "loop": { "enabled": false, "start": 0, "end": 15360 },
-  "mixer":   [ { "id": 1, "name": "Master", "volume": 1, "pan": 0, "output": 0, "effects": [ … ] } ],  // the first is the master
+  "mixer":   [ { "id": 1, "name": "Master", "volume": 1, "pan": 0, "output": 0, "effects": [ … ],
+                 "sends": [ { "target": 3, "amount": 0.5 } ] } ],  // the first is the master
   "samples": [ { "id": 9, "name": "Kick Deep", "path": "factory:Drums/Kick Deep.wav" } ],
   "channels": [ { "id": 10, "name": "Kick", "volume": 0.9, "pan": 0, "mixerTrack": 2, "sample": 9,
                   "instrument": { "id": 11, "type": "sampler", "params": { "root": 60 } } } ],
@@ -22,7 +23,10 @@ UTF-8 JSON, written by `src/project/ProjectSerializer.cpp`. `SonariumCli inspect
 
 - **Time** is in ticks: 960 per beat, 240 per step. **Keys** are MIDI numbers; 60 is C5. Volumes are linear gain.
 - **Ids** are unique in the file and never reused, even after deletion.
-- Clip `kind`: `pattern` (repeats when longer than the pattern), `audio` (`audioOffset` in seconds, `gain`), `automation`.
+- Clip `kind`: `pattern` (repeats when longer than the pattern), `audio`, `automation`.
+- Audio clips: `audioOffset` (seconds of the file to skip, from its end when reversed) and `gain`; written only when used:
+  `speed`, `tempo` (the file's own BPM; the clip then follows the project), `pitch` (semitones), `keepPitch`, `reverse`,
+  `fadeIn` and `fadeOut` (ticks).
 - Automation values run from 0 to 1 over the parameter's range. Target 0 is the project (`param` "bpm").
 - Hosted plugins have `type` "plugin" with `pluginId`, `pluginName` and `pluginState` (text).
 - Sample paths: `factory:` + name, relative to the project file, or absolute.
@@ -30,5 +34,6 @@ UTF-8 JSON, written by `src/project/ProjectSerializer.cpp`. `SonariumCli inspect
 Readers fill in missing values, clamp numbers and drop dangling references, so a slightly wrong file still
 opens. Files from a newer version are refused.
 
-**To change the format:** raise `currentVersion`, upgrade older documents in `migrate()`, add a test that
+**To change the format:** an optional field whose absence keeps the old meaning can simply be added (and described
+here). For anything else raise `currentVersion`, upgrade older documents in `migrate()`, add a test that
 loads a document of the previous version, and update this page.

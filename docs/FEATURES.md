@@ -1,0 +1,77 @@
+# Features
+
+**Done** means implemented, reachable in the interface and covered by an automated test or, where noted,
+by a checked run. Nothing in the interface is a placeholder: what is missing here is absent there too.
+
+## Core workflow
+
+| Feature | State | Notes |
+|---|---|---|
+| Create, open, save, save as, recent projects | Done | Versioned JSON, atomic writes |
+| Undo and redo | Done | 200 steps; one gesture is one step |
+| Autosave and recovery after a crash | Done | Tested by killing a process |
+| Save with samples (portable project folder) | Done | |
+| Missing samples and plugins are reported, samples can be located again | Done | |
+| Channel rack with step sequencer | Done | Steps are ordinary notes, shared with the piano roll |
+| Piano roll | Done | Chords, scales, ghost notes, velocities, quantize, legato, humanize |
+| Patterns | Done | Add, copy, rename, recolour, any length up to 64 bars |
+| Playlist with pattern, audio and automation clips | Done | Draw, select, slice, mute, snap, make unique |
+| Mixer | Done | Up to 10 effects per track, routing to any track, sends, solo, meters |
+| Transport | Done | Pattern and song mode, loop region, metronome, tempo 20 to 400 BPM |
+| Browser with preview | Done | Factory sounds, own folders, instruments, effects, plugins, presets |
+
+## Sound
+
+| Feature | State | Notes |
+|---|---|---|
+| Sampler, Aqua Synth (2 oscillators, unison, filter, LFO) | Done | |
+| Slicer | Done | Cuts at hits or into equal parts, writes the matching pattern |
+| Equalizer, compressor, limiter, reverb, delay, filter, chorus, saturator | Done | Each measured by a test |
+| Automation of every built-in parameter, volume, panning and tempo | Done | Curved segments |
+| Audio clips: volume, fades, pitch, speed, reverse, follow the tempo | Done | Prepared in the background, never on the audio thread |
+| VST3 instruments and effects | Done | Separate scan process, own window, state in undo and project, latency compensation |
+| Audio recording | Partial | Tested with synthetic input; not yet with a real microphone |
+| MIDI recording from a keyboard | Partial | Tested with simulated notes; no MIDI device was available |
+| Swing | Done | Global |
+
+## Files
+
+| Feature | State | Notes |
+|---|---|---|
+| Export WAV (16, 24, 32-bit), FLAC, MP3, stems | Done | MP3 uses the encoder that is part of Windows |
+| MIDI import and export | Done | Notes and tempo |
+| WAV, AIFF, FLAC, OGG, MP3 as samples | Done | Decoded into memory |
+
+## Interface
+
+| Feature | State | Notes |
+|---|---|---|
+| Frutiger Aero theme, light and dark, accent colour | Done | |
+| Windows 7 Aero mode | Done | On at first; View menu |
+| Movable, resizable, snapping internal windows; layout is remembered | Done | Not detachable to another monitor, apart from plugin windows |
+| Customizable shortcuts | Done | |
+| Screen readers | Partial | Buttons, menus and knobs have names; the note and clip grids do not |
+
+## For AI agents
+
+| Feature | State | Notes |
+|---|---|---|
+| Command API with typed schemas, validation and undo | Done | `SonariumCli describe` |
+| Scripts that apply all or nothing | Done | `SonariumCli run` |
+| Inspecting and rendering without the interface | Done | Includes VST3 plugins |
+| Inference, chat, generation | Not started | Design in [AI_INTEGRATION.md](AI_INTEGRATION.md) |
+
+## Known limitations
+
+- **The executable is not signed.** Smart App Control blocks some unsigned builds, chosen per file, and
+  SmartScreen may warn. Signing is the fix; see the [roadmap](ROADMAP.md).
+- Plugins run inside Sonarium. A plugin that crashes while playing takes the program down; the
+  recovery copy then holds the work.
+- Only 64-bit VST3. No VST2, AU, CLAP or 32-bit plugins.
+- Audio files are kept in memory, so very long recordings need much of it.
+- Clips that follow the tempo use the project's tempo, not tempo automation.
+- Stretching is meant for loops and voices; full mixes at extreme speeds have audible artefacts.
+- One time signature per project. Send levels cannot be automated.
+- The mixer runs on one processor core.
+- Undo history is not saved with the project.
+- Not tested: how it sounds and feels to a person, ASIO, commercial plugins, real microphones and MIDI keyboards.

@@ -28,7 +28,8 @@ Run `cmake` again (or touch `CMakeLists.txt`) after adding a source file. `docs/
   light, dark, Aero and standard with screenshots.
 - No modal loops: dialogs, menus and file choosers are asynchronous. Guard callbacks with `SafePointer`.
 - Ids in project files are never reused; command and shortcut ids are never renamed or renumbered.
-- A change to the project format needs a new version, a migration and a test (`docs/PROJECT_FORMAT.md`).
+- A change to the project format needs a new version, a migration and a test, unless it only adds an optional
+  field whose absence keeps the old meaning (`docs/PROJECT_FORMAT.md`).
 - Only original sounds and artwork. No accounts, telemetry or network access.
 - Match the style around you: `/W4` clean, short comments that say why, simple English in the interface.
 - Update `docs/FEATURES.md` and `docs/PROGRESS.md` with every milestone. Do not push without being asked.

@@ -13,7 +13,7 @@ Aerium. The scenery is behind the work, never on top of it.
 | Dark | deep ocean, dark glass | deep ocean, softer |
 
 The Aero switch changes title bars, borders, buttons, menus, dialogs, tabs, scroll bars, tooltips, sliders,
-knobs, icons and lists together. The accent hue (View > Accent) shifts the blues of all four.
+knobs, icons and lists together. The accent hue (View > Accent colour) shifts the blues of all four.
 
 ## Rules
 

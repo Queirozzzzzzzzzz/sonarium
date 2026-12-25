@@ -186,6 +186,27 @@ std::vector<DeviceType> createTypes() {
             logarithmic("release", "Release", 1, 2000, 20, "ms"),
             choice("gate", "Stop at note end", offOn, 0),
             choice("reverse", "Reverse", offOn, 0) } },
+        { "fm", "Crystal FM", "Bells, electric pianos and glass, from three sines.", Kind::instrument, {
+            choice("algorithm", "Routing", { "B+C > A", "C > B > A", "B > A, C" }, 0),
+            linear("spread", "Spread", 0, 40, 6, "ct"),
+            percent("touch", "Touch", 0.6f),
+            linear("gain", "Gain", -24, 12, 0, "dB"),
+            logarithmic("ratioB", "B ratio", 0.25f, 16, 1, "x"),
+            percent("amountB", "B amount", 0.35f),
+            logarithmic("decayB", "B decay", 1, 20000, 1500, "ms"),
+            percent("sustainB", "B sustain", 0.2f),
+            logarithmic("ratioC", "C ratio", 0.25f, 16, 14, "x"),
+            percent("amountC", "C amount", 0.2f),
+            logarithmic("decayC", "C decay", 1, 20000, 250, "ms"),
+            percent("sustainC", "C sustain", 0),
+            percent("feedback", "Feedback", 0),
+            logarithmic("attack", "Attack", 0.5f, 10000, 1, "ms"),
+            logarithmic("decay", "Decay", 1, 20000, 4000, "ms"),
+            percent("sustain", "Sustain", 0),
+            logarithmic("release", "Release", 1, 10000, 300, "ms"),
+            logarithmic("lfoRate", "LFO rate", 0.05f, 20, 4, "Hz"),
+            linear("lfoPitch", "LFO pitch", 0, 100, 0, "ct"),
+            percent("tremolo", "Tremolo", 0) } },
     };
 
     jassert(types[0].params.size() == sampler::count && types[1].params.size() == synth::count);
@@ -193,7 +214,7 @@ std::vector<DeviceType> createTypes() {
     jassert(types[4].params.size() == limiter::count && types[5].params.size() == reverb::count);
     jassert(types[6].params.size() == delay::count && types[7].params.size() == filter::count);
     jassert(types[8].params.size() == chorus::count && types[9].params.size() == saturator::count);
-    jassert(types[10].params.size() == slicer::count);
+    jassert(types[10].params.size() == slicer::count && types[11].params.size() == fm::count);
     return types;
 }
 

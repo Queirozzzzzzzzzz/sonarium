@@ -1,6 +1,7 @@
 #include "audio/Processors.h"
 
 #include "audio/effects/Effects.h"
+#include "audio/instruments/FmSynth.h"
 #include "audio/instruments/Sampler.h"
 #include "audio/instruments/Slicer.h"
 #include "audio/instruments/Synth.h"
@@ -11,6 +12,7 @@ std::unique_ptr<Instrument> createInstrument(const juce::String& type) {
     if (type == "sampler") return std::make_unique<Sampler>();
     if (type == "slicer") return std::make_unique<Slicer>();
     if (type == "synth") return std::make_unique<Synth>();
+    if (type == "fm") return std::make_unique<FmSynth>();
     return {};
 }
 

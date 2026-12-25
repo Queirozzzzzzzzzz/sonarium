@@ -56,6 +56,10 @@ constexpr float maxVolume = 1.4125375f; // +3 dB
 
 // Parameter positions within each table; the DSP code indexes with these.
 namespace sampler { enum { gain, root, tune, start, attack, decay, sustain, release, oneShot, reverse, cutoff, count }; }
+namespace fm {
+enum { algorithm, spread, touch, gain, ratioB, amountB, decayB, sustainB, ratioC, amountC, decayC, sustainC, feedback,
+       attack, decay, sustain, release, lfoRate, lfoPitch, tremolo, count };
+}
 namespace slicer { enum { gain, mode, sensitivity, parts, tune, attack, release, gate, reverse, count }; }
 namespace synth {
 enum { osc1Wave, osc1Octave, osc2Wave, osc2Octave, osc2Detune, oscMix, noise, unison, spread, cutoff, resonance,

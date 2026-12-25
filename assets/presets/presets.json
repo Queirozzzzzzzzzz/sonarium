@@ -72,7 +72,7 @@
     "drive": 0.25,
     "lfoRate": 5.5,
     "lfoPitch": 6,
-    "gain": -3
+    "gain": 2
    }
   },
   {
@@ -146,7 +146,8 @@
     "attack": 3,
     "decay": 500,
     "sustain": 0.75,
-    "release": 90
+    "release": 90,
+    "gain": 6
    }
   },
   {
@@ -162,7 +163,7 @@
     "decay": 300,
     "sustain": 0.95,
     "release": 110,
-    "gain": 2
+    "gain": 4
    }
   },
   {
@@ -182,7 +183,7 @@
     "sustain": 0.5,
     "release": 60,
     "drive": 0.45,
-    "gain": -4
+    "gain": 3
    }
   },
   {
@@ -495,6 +496,233 @@
    "params": {
     "reverse": "On",
     "oneShot": "On"
+   }
+  }
+ ],
+ "fm": [
+  {
+   "name": "Electric Piano",
+   "params": {
+    "ratioB": 1,
+    "amountB": 0.33,
+    "decayB": 1400,
+    "sustainB": 0.15,
+    "ratioC": 14,
+    "amountC": 0.2,
+    "decayC": 220,
+    "spread": 6,
+    "touch": 0.7,
+    "attack": 1,
+    "decay": 4500,
+    "sustain": 0,
+    "release": 280,
+    "tremolo": 0.35,
+    "lfoRate": 4.5
+   }
+  },
+  {
+   "name": "Crystal Bells",
+   "params": {
+    "ratioB": 3.5,
+    "amountB": 0.42,
+    "decayB": 2600,
+    "sustainB": 0,
+    "ratioC": 7.07,
+    "amountC": 0.22,
+    "decayC": 900,
+    "spread": 9,
+    "touch": 0.5,
+    "decay": 6000,
+    "release": 2500,
+    "gain": -2
+   }
+  },
+  {
+   "name": "Music Box",
+   "params": {
+    "ratioB": 4,
+    "amountB": 0.28,
+    "decayB": 350,
+    "sustainB": 0,
+    "ratioC": 10,
+    "amountC": 0.16,
+    "decayC": 120,
+    "spread": 5,
+    "decay": 1800,
+    "release": 900
+   }
+  },
+  {
+   "name": "Glass Marimba",
+   "params": {
+    "ratioB": 4,
+    "amountB": 0.3,
+    "decayB": 110,
+    "sustainB": 0,
+    "ratioC": 1,
+    "amountC": 0.18,
+    "decayC": 500,
+    "spread": 4,
+    "decay": 900,
+    "release": 350
+   }
+  },
+  {
+   "name": "Water Harp",
+   "params": {
+    "ratioB": 2,
+    "amountB": 0.34,
+    "decayB": 600,
+    "sustainB": 0.05,
+    "ratioC": 5,
+    "amountC": 0.15,
+    "decayC": 200,
+    "spread": 12,
+    "decay": 2600,
+    "release": 1200,
+    "lfoRate": 5,
+    "lfoPitch": 3
+   }
+  },
+  {
+   "name": "Tubular",
+   "params": {
+    "ratioB": 1.41,
+    "amountB": 0.45,
+    "decayB": 3500,
+    "sustainB": 0.1,
+    "ratioC": 3.99,
+    "amountC": 0.2,
+    "decayC": 1500,
+    "spread": 7,
+    "decay": 8000,
+    "release": 3000,
+    "gain": -2
+   }
+  },
+  {
+   "name": "Ice Pad",
+   "params": {
+    "algorithm": "B+C > A",
+    "ratioB": 2,
+    "amountB": 0.28,
+    "decayB": 6000,
+    "sustainB": 0.6,
+    "ratioC": 3.01,
+    "amountC": 0.18,
+    "decayC": 5000,
+    "sustainC": 0.5,
+    "spread": 22,
+    "touch": 0.3,
+    "attack": 600,
+    "decay": 3000,
+    "sustain": 0.8,
+    "release": 2000,
+    "lfoRate": 0.3,
+    "tremolo": 0.3,
+    "gain": -2
+   }
+  },
+  {
+   "name": "Bubble Organ",
+   "params": {
+    "algorithm": "B > A, C",
+    "ratioB": 2,
+    "amountB": 0.2,
+    "decayB": 2000,
+    "sustainB": 0.8,
+    "ratioC": 3,
+    "amountC": 0.35,
+    "decayC": 180,
+    "sustainC": 0.15,
+    "touch": 0.2,
+    "attack": 3,
+    "decay": 500,
+    "sustain": 0.9,
+    "release": 90,
+    "spread": 4
+   }
+  },
+  {
+   "name": "Solid Bass",
+   "params": {
+    "algorithm": "C > B > A",
+    "ratioB": 1,
+    "amountB": 0.42,
+    "decayB": 450,
+    "sustainB": 0.25,
+    "ratioC": 2,
+    "amountC": 0.18,
+    "decayC": 200,
+    "sustainC": 0,
+    "spread": 0,
+    "touch": 0.6,
+    "decay": 1600,
+    "sustain": 0.5,
+    "release": 80,
+    "gain": 5
+   }
+  },
+  {
+   "name": "Growl Bass",
+   "params": {
+    "algorithm": "C > B > A",
+    "ratioB": 1,
+    "amountB": 0.55,
+    "decayB": 900,
+    "sustainB": 0.45,
+    "ratioC": 1,
+    "amountC": 0.4,
+    "decayC": 700,
+    "sustainC": 0.3,
+    "feedback": 0.4,
+    "spread": 5,
+    "decay": 1500,
+    "sustain": 0.7,
+    "release": 100,
+    "gain": 4
+   }
+  },
+  {
+   "name": "Brass Breeze",
+   "params": {
+    "algorithm": "B+C > A",
+    "ratioB": 1,
+    "amountB": 0.4,
+    "decayB": 1500,
+    "sustainB": 0.7,
+    "ratioC": 1,
+    "amountC": 0.12,
+    "decayC": 800,
+    "sustainC": 0.5,
+    "feedback": 0.35,
+    "touch": 0.8,
+    "attack": 45,
+    "decay": 900,
+    "sustain": 0.8,
+    "release": 180,
+    "spread": 8,
+    "lfoRate": 5.2,
+    "lfoPitch": 5,
+    "gain": -3
+   }
+  },
+  {
+   "name": "Metal Tick",
+   "params": {
+    "algorithm": "C > B > A",
+    "ratioB": 5.3,
+    "amountB": 0.6,
+    "decayB": 60,
+    "sustainB": 0,
+    "ratioC": 8.9,
+    "amountC": 0.6,
+    "decayC": 40,
+    "feedback": 0.6,
+    "decay": 130,
+    "sustain": 0,
+    "release": 60,
+    "spread": 10
    }
   }
  ]

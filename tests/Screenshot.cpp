@@ -63,6 +63,8 @@ bool takeScreenshot(const juce::StringArray& args) {
         for (const auto& [name, command] : dialogs)
             if (show.contains(name))
                 contents.perform(command);
+        if (const auto* type = findDeviceType(edit); type != nullptr && type->kind == DeviceType::Kind::instrument)
+            session.run("channel.add", makeArgs({ { "instrument", edit }, { "name", edit } }));
         for (const auto& c : session.project().channels)
             if (edit.isNotEmpty() && c.name.containsIgnoreCase(edit))
                 contents.editDevice(c.instrument.id);

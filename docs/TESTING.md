@@ -14,6 +14,7 @@
 | Realtime | no allocation in `Engine::process`; speed |
 | Session | selection, recovery after a killed process, recording from synthetic input, presets, scales |
 | Plugins | VST3 scan, faulty files, playing, state with undo, save and reopen |
+| Fuzz | thousands of random commands and damaged files: the project stays sound, undo is exact, the engine plays it. `SONARIUM_FUZZ="4000 100 8"` runs 4000 steps for 8 seeds from 100 |
 | Ui | the real window with simulated mouse input: step grid, piano roll, playlist, mixer, **the whole workflow from loading to reopening**, layout, all themes |
 
 Tests keep their settings in a temporary folder and never open an audio device or a microphone.
@@ -29,7 +30,7 @@ SonariumTests.exe --screenshot out.png [--demo | file.sonarium] [--size 1536x820
                   [--show browser,rack,piano,playlist,mixer,settings,shortcuts,export,about,plugins,clip,slicer,sends,markers,playing] [--edit reverb]
 ```
 
-`!` after a panel name maximises it. `playing` lets the engine run for three seconds, so that meters move. `--edit` opens the editor of a channel (by name) or effect (by type).
+`!` after a panel name maximises it. `playing` lets the engine run for three seconds, so that meters move. `--edit` opens the editor of a channel (by name), an effect or a new instrument (by type).
 `--write-icon file.png` draws the application icon.
 
 ## The real program

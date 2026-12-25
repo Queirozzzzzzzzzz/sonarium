@@ -22,6 +22,9 @@ const std::map<juce::String, std::vector<Group>>& layouts() {
                      { "Unison", { "unison", "spread" } }, { "Filter", { "cutoff", "resonance", "envAmount", "drive" } },
                      { "Filter envelope", { "filterAttack", "filterDecay", "filterSustain", "filterRelease" } },
                      { "Volume envelope", { "attack", "decay", "sustain", "release" } }, { "LFO", { "lfoRate", "lfoPitch", "lfoCutoff" } }, { "Output", { "gain" } } } },
+        { "fm", { { "Sound", { "algorithm", "spread", "touch", "gain" } }, { "Oscillator B", { "ratioB", "amountB", "decayB", "sustainB" } },
+                  { "Oscillator C", { "ratioC", "amountC", "decayC", "sustainC", "feedback" } }, { "Volume envelope", { "attack", "decay", "sustain", "release" } },
+                  { "LFO", { "lfoRate", "lfoPitch", "tremolo" } } } },
         { "eq", { { "Low", { "lowCut", "lowFreq", "lowGain" } }, { "Mid", { "midFreq", "midGain", "midQ" } }, { "High mid", { "highMidFreq", "highMidGain", "highMidQ" } }, { "High", { "highFreq", "highGain", "highCut" } } } },
     };
     return all;
@@ -467,7 +470,7 @@ private:
                 all.params.push_back(p.id.toRawUTF8());
             groups.push_back(all);
         }
-        const int maxWidth = type->id == "synth" ? 640 : 760, top = headerHeight + 6;
+        const int maxWidth = type->id == "synth" || type->id == "fm" ? 640 : 760, top = headerHeight + 6;
         int x = 6, y = top, width = 0;
         if (display.isVisible() && display.getParentComponent() != nullptr)
             y += 96;

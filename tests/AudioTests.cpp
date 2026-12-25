@@ -694,6 +694,67 @@ struct DeviceTests : juce::UnitTest {
             expect(audio.getMagnitude(0, 24000) < 1.0f, "no clipping");
         }
 
+        beginTest("The FM synthesizer plays in tune, adds overtones and does not alias");
+        {
+            const auto play = [&](int key, std::initializer_list<std::pair<int, float>> values) {
+                auto synthesizer = createInstrument("fm");
+                synthesizer->prepare(rate);
+                auto params = findDeviceType("fm")->defaults();
+                params[fm::spread] = 0;
+                params[fm::sustain] = params[fm::sustainB] = params[fm::sustainC] = 1;
+                params[fm::amountB] = params[fm::amountC] = 0;
+                for (const auto& [index, value] : values)
+                    params[(size_t) index] = value;
+                juce::AudioBuffer<float> audio(2, maxBlockSize * 96), block(2, maxBlockSize);
+                const NoteEvent on { 0, true, key, 1.0f, 1 };
+                for (int start = 0; start < audio.getNumSamples(); start += maxBlockSize) {
+                    block.clear();
+                    synthesizer->process(block, maxBlockSize, start == 0 ? std::span(&on, 1) : std::span<const NoteEvent>(), { params, nullptr, 120.0, 0.0, true });
+                    for (int c = 0; c < 2; ++c)
+                        audio.copyFrom(c, start, block, c, 0, maxBlockSize);
+                }
+                return audio;
+            };
+            const auto level = [&](const juce::AudioBuffer<float>& audio, double hz) { return levelAt(audio, 4000, 20000, hz, rate); };
+            const auto pure = play(69, {});
+            const float a4 = level(pure, 440.0);
+            expect(a4 > 0.15f && level(pure, 880.0) < a4 * 0.001f, "one sine without modulation");
+            const auto coloured = play(69, { { fm::amountB, 0.4f }, { fm::ratioB, 1.0f } });
+            expect(level(coloured, 880.0) > a4 * 0.1f && level(coloured, 660.0) < a4 * 0.01f, "whole ratios give a harmonic sound");
+            const auto bell = play(69, { { fm::amountB, 0.4f }, { fm::ratioB, 3.5f } });
+            expect(level(bell, 440.0 * 4.5) > a4 * 0.1f && level(bell, 440.0 * 2.5) > a4 * 0.1f, "others do not");
+            for (int routing = 0; routing < 3; ++routing) {
+                const auto high = play(93, { { fm::algorithm, (float) routing }, { fm::amountB, 1.0f }, { fm::ratioB, 3.0f }, { fm::amountC, 0.5f }, { fm::ratioC, 5.0f } }); // 1760 Hz
+                float folded = 0.0f;
+                for (int k = 0; k < 13; ++k)
+                    folded = std::max(folded, level(high, 1760.0 * (k + 0.5)));
+                for (int k = 1; k < 13; ++k) // where partials above half the sample rate would come back
+                    folded = std::max(folded, level(high, 48000.0 - 1760.0 * (k + 14)));
+                expect(folded < a4 * 0.04f, "routing " + juce::String(routing) + ": " + juce::String(folded / a4));
+            }
+            juce::Random random(5);
+            for (int i = 0; i < 40; ++i) {
+                auto synthesizer = createInstrument("fm");
+                synthesizer->prepare(rate);
+                const auto& type = *findDeviceType("fm");
+                auto params = type.defaults();
+                for (size_t k = 0; k < params.size(); ++k)
+                    params[k] = type.params[k].denormalise(random.nextInt(3) == 0 ? (float) random.nextInt(2) : random.nextFloat());
+                params[fm::gain] = 0;
+                juce::AudioBuffer<float> block(2, maxBlockSize);
+                const NoteEvent on { 7, true, random.nextInt(128), 1.0f, 1 };
+                float peak = 0.0f;
+                bool finite = true;
+                for (int n = 0; n < 60; ++n) {
+                    block.clear();
+                    synthesizer->process(block, maxBlockSize, n == 0 ? std::span(&on, 1) : std::span<const NoteEvent>(), { params, nullptr, 120.0, 0.0, true });
+                    finite = finite && isFinite(block, maxBlockSize);
+                    peak = std::max(peak, block.getMagnitude(0, maxBlockSize));
+                }
+                expect(finite && peak < 1.0f, juce::String(peak));
+            }
+        }
+
         beginTest("The sampler transposes by key");
         {
             auto sine = std::make_shared<SampleData>();

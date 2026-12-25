@@ -9,19 +9,6 @@
 
 namespace sonarium {
 
-/** The highest level since the display last asked. Written by the audio thread. */
-class PeakMeter {
-public:
-    void add(float peak) noexcept {
-        if (peak > value.load(std::memory_order_relaxed))
-            value.store(peak, std::memory_order_relaxed);
-    }
-    float take() noexcept { return value.exchange(0.0f, std::memory_order_relaxed); }
-
-private:
-    std::atomic<float> value { 0.0f };
-};
-
 // DSP state that outlives a single plan. Touched only by the audio thread, except for the meters.
 struct StereoGain { float left = 0.0f, right = 0.0f; bool started = false; };
 struct ChannelState {
@@ -44,7 +31,7 @@ struct DelayLine {
 };
 using DelayPtr = std::shared_ptr<DelayLine>; // nullptr when nothing has to wait
 
-struct EffectState { std::unique_ptr<Effect> effect; };
+struct EffectState { std::unique_ptr<Effect> effect; SpectrumTap tap; };
 struct TrackState {
     TrackState() : buffer(2, maxBlockSize) { buffer.clear(); }
     juce::AudioBuffer<float> buffer; // after a block: the track's output, behind its fader
@@ -151,6 +138,7 @@ public:
 
     ChannelState* channelState(Id) const;
     TrackState* trackState(Id) const;
+    EffectState* effectState(Id device) const;
     /** Samples by which a mixer track's output is late in the latest plan. */
     int latencyOf(Id track) const { const auto found = latencies.find(track); return found != latencies.end() ? found->second : 0; }
 

@@ -164,7 +164,7 @@ void HostedPlugin::process(juce::AudioBuffer<float>& audio, int numSamples, std:
     for (int c = 0; c < 2; ++c)
         if (outputs > 0)
             audio.copyFrom(c, 0, work, std::min(c, outputs - 1), 0, numSamples);
-    if (! std::isfinite(audio.getMagnitude(0, numSamples)))
+    if (! isFinite(audio, numSamples))
         audio.clear(0, numSamples); // or it would stay in the filters of the effects behind
 }
 

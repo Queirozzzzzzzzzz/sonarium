@@ -353,6 +353,11 @@ ChannelState* PlanBuilder::channelState(Id channel) const {
     return found != channelStates.end() ? found->second.get() : nullptr;
 }
 
+EffectState* PlanBuilder::effectState(Id device) const {
+    const auto found = effectStates.find(device);
+    return found != effectStates.end() ? found->second.get() : nullptr;
+}
+
 TrackState* PlanBuilder::trackState(Id track) const {
     const auto found = trackStates.find(track);
     return found != trackStates.end() ? found->second.get() : nullptr;

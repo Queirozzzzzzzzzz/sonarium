@@ -29,11 +29,14 @@ public:
             left[i] *= gain;
             right[i] *= gain;
         }
+        meter.add(mix * reduction);
     }
+    PeakMeter* reductionMeter() override { return &meter; }
 
 private:
     float coefficient(float ms) const { return 1.0f - std::exp(-1.0f / (ms * 0.001f * sampleRate)); }
     float sampleRate = 44100.0f, reduction = 0.0f;
+    PeakMeter meter;
 };
 
 class Limiter final : public Effect {
@@ -47,6 +50,7 @@ public:
         const float release = std::exp(-1.0f / (p[limiter::release] * 0.001f * sampleRate));
         auto* left = audio.getWritePointer(0);
         auto* right = audio.getWritePointer(1);
+        float lowest = 1.0f;
         for (int i = 0; i < numSamples; ++i) {
             const float drive = gain.next(input);
             const float l = left[i] * drive, r = right[i] * drive;
@@ -55,12 +59,16 @@ public:
             const float scale = envelope > ceiling ? ceiling / envelope : 1.0f;
             left[i] = l * scale;
             right[i] = r * scale;
+            lowest = std::min(lowest, scale);
         }
+        meter.add(-gainToDb(lowest));
     }
+    PeakMeter* reductionMeter() override { return &meter; }
 
 private:
     float sampleRate = 44100.0f, envelope = 0.0f;
     Smoothed gain;
+    PeakMeter meter;
 };
 
 } // namespace

@@ -95,8 +95,17 @@ bool takeScreenshot(const juce::StringArray& args) {
                     break;
                 }
         runMessages(400); // lists and trees lay themselves out later
-        for (int i = 0; i < 40; ++i) // let scrolling and meters settle
+        auto& engine = session.audioEngine();
+        juce::AudioBuffer<float> block(2, 1024);
+        if (show.contains("playing")) {
+            engine.prepare(48000.0);
+            engine.play();
+        }
+        for (int i = 0; i < (show.contains("playing") ? 150 : 40); ++i) { // let scrolling and meters settle
+            if (show.contains("playing"))
+                engine.process(block.getArrayOfWritePointers(), 2, block.getNumSamples());
             contents.runFrame();
+        }
         written = writePng(window.createComponentSnapshot(window.getLocalBounds(), true, 1.25f), target);
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);

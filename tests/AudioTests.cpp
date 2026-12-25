@@ -184,6 +184,31 @@ struct EngineTests : juce::UnitTest {
             expectOnsets(rig.onsets(960 * 25 * 3), { 480 * 25, 1440 * 25, 2400 * 25 }, "loop region");
         }
 
+        beginTest("A watched effect passes on its output");
+        {
+            ImpulseRig rig(48000.0);
+            const auto eq = rig.session.run("effect.add", makeArgs({ { "track", rig.session.project().master().id }, { "type", "eq" } })).id();
+            rig.session.addNote(rig.pattern, rig.channel, 0);
+            rig.update();
+            auto* state = rig.engine.effectState(eq);
+            expect(state != nullptr && rig.engine.effectState(eq + 1000) == nullptr);
+            if (state != nullptr) {
+                std::vector<float> read((size_t) SpectrumTap::size);
+                juce::AudioBuffer<float> block(2, 1000);
+                rig.engine.play();
+                rig.engine.process(block.getArrayOfWritePointers(), 2, 1000);
+                state->tap.read(read.data());
+                expect(std::all_of(read.begin(), read.end(), [](float v) { return v == 0.0f; }), "not while nobody watches");
+                rig.engine.seek(0);
+                state->tap.watched = true;
+                rig.engine.process(block.getArrayOfWritePointers(), 2, 1000);
+                state->tap.read(read.data());
+                const auto peak = std::max_element(read.begin(), read.end(), [](float a, float b) { return std::abs(a) < std::abs(b); });
+                expect(std::abs(*peak) > 0.1f);
+                expectEquals((int) (peak - read.begin()), SpectrumTap::size - 1000, "oldest first");
+            }
+        }
+
         beginTest("Counting in delays the song by whole beats");
         {
             ImpulseRig rig(48000.0);
@@ -703,6 +728,47 @@ struct DeviceTests : juce::UnitTest {
         expectWithinAbsoluteError(gainDb("compressor", { { compressor::threshold, -30.0f }, { compressor::ratio, 4.0f }, { compressor::attack, 0.1f }, { compressor::release, 500.0f } },
                                          1000, dbToGain(-10)), -15.0f, 0.7f);
         expectWithinAbsoluteError(gainDb("compressor", { { compressor::threshold, -20.0f } }, 1000, dbToGain(-40)), 0.0f, 0.05f);
+
+        beginTest("The compressor and the limiter report how much they turn down");
+        for (const auto& [name, expected] : { std::pair<const char*, float> { "compressor", 12.0f }, { "limiter", 6.0f } }) {
+            auto effect = createEffect(name);
+            effect->prepare(rate);
+            auto params = findDeviceType(name)->defaults();
+            if (juce::String(name) == "compressor") {
+                params[compressor::threshold] = -16;
+                params[compressor::ratio] = 4;
+                params[compressor::attack] = 0.1f;
+                params[compressor::mix] = 1;
+            } else {
+                params[limiter::gain] = 6;
+                params[limiter::ceiling] = 0;
+            }
+            juce::AudioBuffer<float> block(2, maxBlockSize);
+            for (int i = 0; i < 200; ++i) {
+                for (int c = 0; c < 2; ++c)
+                    juce::FloatVectorOperations::fill(block.getWritePointer(c), 1.0f, maxBlockSize);
+                effect->process(block, maxBlockSize, { params, nullptr, 120.0, 0.0, true });
+                if (i == 100)
+                    effect->reductionMeter()->take(); // settled
+            }
+            expectWithinAbsoluteError(effect->reductionMeter()->take(), expected, 0.1f, name);
+            expectEquals(effect->reductionMeter()->take(), 0.0f);
+        }
+        expect(createEffect("reverb")->reductionMeter() == nullptr);
+
+        beginTest("Broken samples are noticed wherever they are");
+        {
+            juce::AudioBuffer<float> block(2, maxBlockSize);
+            block.clear();
+            block.setSample(0, 3, 4.0f);
+            expect(isFinite(block, maxBlockSize));
+            for (const float broken : { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity() })
+                for (int at : { 0, 1, 77, maxBlockSize - 1 }) {
+                    block.setSample(1, at, broken);
+                    expect(! isFinite(block, maxBlockSize));
+                    block.setSample(1, at, 0.0f);
+                }
+        }
 
         beginTest("The limiter never exceeds its ceiling");
         {

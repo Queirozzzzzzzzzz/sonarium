@@ -427,6 +427,8 @@ void Engine::renderMixer(int numSamples) noexcept {
                     context.sidechain = &sidechain;
                 }
                 e.state->effect->process(state.buffer, numSamples, context);
+                if (e.state->tap.watched.load(std::memory_order_relaxed))
+                    e.state->tap.add(state.buffer, numSamples);
             }
 
         // The fader, leaving the result in the track's own buffer for meters and stems.
@@ -458,7 +460,7 @@ void Engine::renderMixer(int numSamples) noexcept {
             target.addFrom(c, 0, *sent, c, 0, numSamples);
     }
     // A faulty plugin must not send NaN or infinity to the speakers.
-    if (! std::isfinite(mixed.getMagnitude(0, numSamples)))
+    if (! isFinite(mixed, numSamples))
         mixed.clear();
 }
 

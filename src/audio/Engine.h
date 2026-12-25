@@ -76,6 +76,7 @@ public:
     void playNote(const LiveNote& note) { uiNotes.push(note); }
     ChannelState* channelState(Id id) const { return builder.channelState(id); }
     TrackState* trackState(Id id) const { return builder.trackState(id); }
+    EffectState* effectState(Id device) const { return builder.effectState(device); }
     /** Samples by which a mixer track is heard late because of its plugins. Paths are kept together. */
     int latencyOf(Id track) const { return builder.latencyOf(track); }
 
@@ -88,12 +89,12 @@ public:
     std::atomic<Id> midiChannel { 0 };
 
     // ---- Audio thread ----
-    /** Fills `numChannels` outputs. */
     /** Where in the next block the song starts to move: 0 while it plays, `numSamples` while it does
         not. Call before `process`. */
     int rollingFrom(int numSamples) const noexcept {
         return playing && playRequested ? 0 : ! playRequested || (countLeft == 0 && countIn > 0) ? numSamples : std::min(countLeft, numSamples);
     }
+    /** Fills `numChannels` outputs. */
     void process(float* const* outputs, int numChannels, int numSamples) noexcept;
 
 private:

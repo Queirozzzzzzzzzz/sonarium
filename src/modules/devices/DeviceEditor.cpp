@@ -92,6 +92,79 @@ private:
     int held = -1;
 };
 
+/** The spectrum of an equalizer's output, in dB for frequencies spaced evenly by ear. */
+class Spectrum {
+public:
+    static constexpr int points = 180;
+    static constexpr float floor = -84.0f;
+    std::array<float, (size_t) points> levels;
+    Spectrum() { levels.fill(floor); }
+
+    /** Takes a new reading. Returns false if nothing visible changed. */
+    bool update(const SpectrumTap& tap, double sampleRate) {
+        tap.read(data.data());
+        std::fill(data.begin() + SpectrumTap::size, data.end(), 0.0f);
+        window.multiplyWithWindowingTable(data.data(), (size_t) SpectrumTap::size);
+        fft.performFrequencyOnlyForwardTransform(data.data(), true);
+        bool changed = false;
+        for (int i = 0; i < points; ++i) {
+            const float from = binAt((float) i - 0.5f, sampleRate), to = binAt((float) i + 0.5f, sampleRate);
+            float peak = at(0.5f * (from + to)); // between two bins in the bass, the highest of many in the treble
+            for (int b = (int) std::ceil(from); (float) b <= to; ++b)
+                peak = juce::jmax(peak, at((float) b));
+            const float db = juce::jmax(floor, juce::Decibels::gainToDecibels(peak * 2.0f / (float) SpectrumTap::size, floor));
+            auto& level = levels[(size_t) i];
+            const float shown = juce::jmax(db, level - 1.6f); // falls slowly, to be readable
+            changed = changed || std::abs(shown - level) > 0.05f;
+            level = shown;
+        }
+        return changed;
+    }
+
+private:
+    static float binAt(float point, double sampleRate) { return (float) (20.0 * std::pow(1000.0, point / (points - 1)) * SpectrumTap::size / sampleRate); }
+    float at(float bin) const {
+        const int b = juce::jlimit(0, SpectrumTap::size / 2 - 1, (int) bin);
+        const float f = juce::jlimit(0.0f, 1.0f, bin - (float) b);
+        return data[(size_t) b] * (1.0f - f) + data[(size_t) b + 1] * f;
+    }
+    juce::dsp::FFT fft { 12 };
+    juce::dsp::WindowingFunction<float> window { (size_t) SpectrumTap::size, juce::dsp::WindowingFunction<float>::hann }; // scaled so that a full sine reads 0 dB
+    std::vector<float> data = std::vector<float>((size_t) SpectrumTap::size * 2);
+};
+
+/** By how much a compressor or limiter turns the sound down. */
+class ReductionMeter : public juce::Component, public juce::SettableTooltipClient {
+public:
+    ReductionMeter() { setTooltip("Gain reduction: how much the sound is turned down now"); }
+    void push(float db) {
+        const float next = juce::jlimit(0.0f, range, juce::jmax(db, shown - 0.5f));
+        if (std::abs(next - shown) > 0.02f || (next == 0.0f && shown > 0.0f)) {
+            shown = next;
+            repaint();
+        }
+    }
+    void paint(juce::Graphics& g) override {
+        const auto& t = Theme::of(*this);
+        const auto r = getLocalBounds().toFloat();
+        paint::lcd(g, r, t);
+        auto inner = r.reduced(4.0f, 3.0f);
+        const auto text = inner.removeFromRight(46.0f);
+        const auto bar = inner.withSizeKeepingCentre(inner.getWidth(), 7.0f);
+        g.setColour(t.lcdDim.withAlpha(0.3f));
+        g.fillRoundedRectangle(bar, 2.0f);
+        g.setColour(t.accentBright);
+        g.fillRoundedRectangle(bar.withTrimmedLeft(bar.getWidth() * (1.0f - shown / range)), 2.0f); // grows from the right, as the sound gets quieter
+        g.setColour(t.lcdText);
+        g.setFont(Theme::font(10.5f));
+        g.drawText((shown > 0.05f ? "-" : "") + juce::String(shown, 1) + " dB", text, juce::Justification::centredRight);
+    }
+
+private:
+    static constexpr float range = 24.0f;
+    float shown = 0.0f;
+};
+
 class Editor : public Panel, public juce::DragAndDropTarget {
 public:
     Editor(Shell& s, Id deviceId) : Panel(s), id(deviceId), type(findDeviceType(device()->type)), keys(session, [this] { const auto* c = channel(); return c != nullptr ? c->id : 0; }) {
@@ -112,6 +185,8 @@ public:
             toPattern.onClick = [this] { if (const auto* c = channel()) session.sliceToPattern(c->id); };
             addAndMakeVisible(toPattern);
         }
+        if (reducesGain())
+            addAndMakeVisible(reduction);
         if (device()->hasSidechain()) {
             listenTo.setTitle("Listen to");
             listenTo.setTooltip("Sidechain: the track whose level controls this compressor, such as a kick that ducks a bass");
@@ -123,6 +198,10 @@ public:
             createControl((int) i);
         layout();
         refresh();
+    }
+    ~Editor() override {
+        if (auto* state = session.audioEngine().effectState(id))
+            state->tap.watched = false;
     }
 
     juce::String panelTitle() const override {
@@ -136,7 +215,19 @@ public:
     }
     void projectChanged(const Project&, const Project&) override { refresh(); }
     void samplesChanged() override { display.repaint(); }
-    void frame() override {}
+    void frame() override {
+        auto* state = session.audioEngine().effectState(id);
+        if (state == nullptr)
+            return;
+        if (reducesGain()) {
+            if (auto* meter = state->effect->reductionMeter())
+                reduction.push(meter->take());
+        } else if (type->id == "eq") {
+            state->tap.watched = true; // set again each time, as the state may be a new one
+            if ((++frames & 1) == 0 && spectrum.update(state->tap, session.audioEngine().sampleRate()))
+                display.repaint();
+        }
+    }
 
     void paint(juce::Graphics& g) override {
         const auto& t = theme();
@@ -144,7 +235,8 @@ public:
         paint::toolbar(g, getLocalBounds().withHeight(headerHeight), t);
         g.setFont(Theme::font(11.5f));
         g.setColour(t.textMuted);
-        g.drawText(type->description, getLocalBounds().withHeight(headerHeight).withTrimmedLeft(type->kind == DeviceType::Kind::effect ? 38 : 10).withTrimmedRight(type->id == "slicer" ? 216 : listenTo.isVisible() ? 260 : 110), juce::Justification::centredLeft);
+        if (! reducesGain()) // the meter takes the space
+            g.drawText(type->description, getLocalBounds().withHeight(headerHeight).withTrimmedLeft(type->kind == DeviceType::Kind::effect ? 38 : 10).withTrimmedRight(type->id == "slicer" ? 216 : 110), juce::Justification::centredLeft);
         for (const auto& box : boxes) {
             const auto r = box.area.toFloat();
             g.setColour(t.surface);
@@ -171,6 +263,7 @@ public:
     }
 
 private:
+    bool reducesGain() const { return type->id == "compressor" || type->id == "limiter"; }
     bool usesSample() const { return type->id == "sampler" || type->id == "slicer"; }
 
     /** The waveform of a sampler or the curve of an equalizer. */
@@ -199,6 +292,15 @@ private:
                 g.setColour(t.lcdDim.withAlpha(db == 0.0f ? 0.6f : 0.25f));
                 g.fillRect(r.getX(), yOf(db), r.getWidth(), 1.0f);
             }
+            juce::Path heard;
+            heard.startNewSubPath(r.getBottomLeft());
+            for (int i = 0; i < Spectrum::points; ++i)
+                heard.lineTo(r.getX() + r.getWidth() * (float) i / (float) (Spectrum::points - 1),
+                             juce::jmap(juce::jmin(0.0f, editor.spectrum.levels[(size_t) i] + 6.0f), Spectrum::floor, 0.0f, r.getBottom(), r.getY()));
+            heard.lineTo(r.getBottomRight());
+            heard.closeSubPath();
+            g.setGradientFill(juce::ColourGradient::vertical(t.lcdText.withAlpha(0.45f), r.getY(), t.lcdText.withAlpha(0.12f), r.getBottom()));
+            g.fillPath(heard);
             juce::Path curve;
             for (float x = r.getX(); x <= r.getRight(); x += 1.5f) {
                 const double hz = 20.0 * std::pow(1000.0, (x - r.getX()) / r.getWidth());
@@ -404,6 +506,7 @@ private:
         presets.setBounds(width - 96, 3, 90, 23);
         toPattern.setBounds(width - 206, 3, 106, 23);
         listenTo.setBounds(width - 250, 3, 150, 23);
+        reduction.setBounds(36, 5, (listenTo.getParentComponent() != nullptr ? width - 256 : width - 102) - 36, 19);
         setSize(width, y);
     }
 
@@ -465,6 +568,9 @@ private:
     ToolButton power { "Power", Icon::power, "Turn the effect on or off" };
     juce::TextButton presets { "Presets" }, toPattern { "Add to pattern" };
     juce::ComboBox listenTo;
+    Spectrum spectrum;
+    int frames = 0;
+    ReductionMeter reduction;
     Display display { *this };
     PianoKeys keys;
     std::vector<Control> controls;

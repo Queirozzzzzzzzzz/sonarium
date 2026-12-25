@@ -1,0 +1,82 @@
+#include "TestSupport.h"
+
+#include "ui/layouts/MainWindow.h"
+
+/** SonariumTests --screenshot <png> [options] draws the real window to a file; see docs/TESTING.md. */
+namespace sonarium::test {
+
+static bool writePng(const juce::Image& image, const juce::String& path) {
+    const auto target = juce::File::getCurrentWorkingDirectory().getChildFile(path);
+    target.deleteFile();
+    juce::FileOutputStream stream(target);
+    return stream.openedOk() && juce::PNGImageFormat().writeImageToStream(image, stream);
+}
+
+bool writeIcon(const juce::String& path) { // assets/icon.png is made with this
+    juce::Image image(juce::Image::ARGB, 512, 512, true);
+    juce::Graphics g(image);
+    icons::drawLogo(g, { 0.0f, 0.0f, 512.0f, 512.0f });
+    return writePng(image, path);
+}
+
+bool takeScreenshot(const juce::StringArray& args) {
+    juce::String target, size = "1536x820", edit;
+    juce::StringArray show;
+    bool dark = false, aero = true, demo = false;
+    juce::File project;
+    for (int i = 0; i < args.size(); ++i) {
+        const auto next = [&] { return ++i < args.size() ? args[i] : juce::String(); };
+        const auto a = args[i];
+        if (a == "--screenshot") target = next();
+        else if (a == "--size") size = next();
+        else if (a == "--show") show = juce::StringArray::fromTokens(next(), ",", "");
+        else if (a == "--edit") edit = next();
+        else if (a == "--dark") dark = true;
+        else if (a == "--aero") aero = next() != "off";
+        else if (a == "--demo") demo = true;
+        else project = juce::File::getCurrentWorkingDirectory().getChildFile(a);
+    }
+    AeroLookAndFeel look;
+    juce::LookAndFeel::setDefaultLookAndFeel(&look);
+    look.setTheme(Theme::create(dark, aero, 200));
+    bool written = false;
+    {
+        sonarium::Session session;
+        if (demo)
+            session.openDemo();
+        else if (project.existsAsFile())
+            session.open(project);
+        MainWindow window(session, look, false);
+        window.setBounds(0, 0, size.upToFirstOccurrenceOf("x", false, false).getIntValue(), size.fromFirstOccurrenceOf("x", false, false).getIntValue());
+        auto& contents = window.contents();
+        const std::pair<const char*, PanelType> names[] = { { "browser", PanelType::browser }, { "rack", PanelType::channelRack }, { "piano", PanelType::pianoRoll },
+                                                            { "playlist", PanelType::playlist }, { "mixer", PanelType::mixer } };
+        if (! show.isEmpty())
+            for (const auto& [name, type] : names)
+                contents.setPanelVisible(type, show.contains(name) || show.contains(juce::String(name) + "!"));
+        for (const auto& [name, type] : names)
+            if (show.contains(juce::String(name) + "!"))
+                contents.windowFor(type)->setSnap(PanelWindow::Snap::maximised);
+        const std::pair<const char*, int> dialogs[] = { { "settings", app::settings }, { "shortcuts", app::shortcuts }, { "export", app::exportAudio }, { "about", app::about } };
+        for (const auto& [name, command] : dialogs)
+            if (show.contains(name))
+                contents.perform(command);
+        for (const auto& c : session.project().channels)
+            if (edit.isNotEmpty() && c.name.containsIgnoreCase(edit))
+                contents.editDevice(c.instrument.id);
+        for (const auto& t : session.project().mixer)
+            for (const auto& e : t.effects)
+                if (edit.isNotEmpty() && e.type == edit)
+                    contents.editDevice(e.id);
+        for (const auto& s : session.project().samples)
+            session.samples().getNow(s.path);
+        runMessages(400); // lists and trees lay themselves out later
+        for (int i = 0; i < 40; ++i) // let scrolling and meters settle
+            contents.runFrame();
+        written = writePng(window.createComponentSnapshot(window.getLocalBounds(), true, 1.25f), target);
+    }
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+    return written;
+}
+
+} // namespace sonarium::test

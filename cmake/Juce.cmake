@@ -19,6 +19,19 @@ if(NOT EXISTS "${SONARIUM_JUCE_DIR}/CMakeLists.txt")
     endif()
 endif()
 
+# Opening a WASAPI device asks the driver about every format for up to 64 channels at every sample
+# rate. Some drivers need 7 seconds for that. Sonarium plays stereo, so 8 channels at the device's
+# own rate are plenty.
+set(wasapi "${SONARIUM_JUCE_DIR}/modules/juce_audio_devices/native/juce_WASAPI_windows.cpp")
+file(READ "${wasapi}" wasapi_source)
+string(REPLACE "static_cast<int> (AudioChannelSet::maxChannelsOfNamedLayout);\n        const auto fallbackNumChannels" "8; // Sonarium\n        const auto fallbackNumChannels" wasapi_patched "${wasapi_source}")
+string(REPLACE "            for (auto rate : rates)\n                for (auto const& sampleFormat: formatsToTry)" "            for (auto rate : { defaultSampleRate }) // Sonarium\n                for (auto const& sampleFormat: formatsToTry)" wasapi_patched "${wasapi_patched}")
+if(NOT wasapi_patched STREQUAL wasapi_source)
+    file(WRITE "${wasapi}" "${wasapi_patched}")
+elseif(NOT wasapi_source MATCHES "// Sonarium")
+    message(WARNING "The WASAPI patch no longer applies to this JUCE version")
+endif()
+
 add_subdirectory("${SONARIUM_JUCE_DIR}" "${CMAKE_BINARY_DIR}/juce" EXCLUDE_FROM_ALL)
 
 add_library(sonarium_juce STATIC)

@@ -330,6 +330,10 @@ juce::Result Session::openDemo() {
     if (outcome.status.failed())
         return outcome.status;
     replaceProject(project(), {});
+    const auto channelsUsed = [](const Pattern& p) { return p.notes.size(); };
+    const auto& patterns = project().patterns; // start with the drums, which show the channel rack best
+    if (const auto busiest = std::max_element(patterns.begin(), patterns.end(), [&](const auto& a, const auto& b) { return channelsUsed(a) < channelsUsed(b); }); busiest != patterns.end())
+        selectPattern(busiest->id);
     return juce::Result::ok();
 }
 

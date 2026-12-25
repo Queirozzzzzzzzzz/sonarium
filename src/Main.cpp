@@ -9,14 +9,7 @@ struct Options {
         for (int i = 0; i < args.size(); ++i) {
             const auto a = args[i].unquoted();
             const auto next = [&] { return ++i < args.size() ? args[i].unquoted() : juce::String(); };
-            if (a == "--screenshot") screenshot = next();
-            else if (a == "--size") size = next();
-            else if (a == "--show") show = juce::StringArray::fromTokens(next(), ",", "");
-            else if (a == "--edit") edit = next();
-            else if (a == "--dark") dark = true;
-            else if (a == "--light") dark = false;
-            else if (a == "--aero") aero = next() != "off";
-            else if (a == "--demo") demo = true;
+            if (a == "--demo") demo = true;
             else if (a == "--silent") silent = true;
             else if (a == "--play") play = true;
             else if (a == "--exit-after") exitAfter = next().getIntValue();
@@ -24,9 +17,7 @@ struct Options {
             else if (! a.startsWith("--")) project = juce::File::getCurrentWorkingDirectory().getChildFile(a);
         }
     }
-    juce::String screenshot, size = "1536x820", edit, report;
-    juce::StringArray show;
-    std::optional<bool> dark, aero;
+    juce::String report;
     bool demo = false, silent = false, play = false;
     int exitAfter = 0;
     juce::File project;
@@ -44,16 +35,8 @@ public:
         FactoryContent::unpack();
         session = std::make_unique<Session>();
         auto& prefs = session->preferences();
-        look.setTheme(Theme::create(options.dark.value_or(prefs.dark()), options.aero.value_or(prefs.aero()), prefs.accentHue()));
+        look.setTheme(Theme::create(prefs.dark(), prefs.aero(), prefs.accentHue()));
 
-        if (options.screenshot.isNotEmpty()) {
-            prepareScreenshot(options);
-            juce::Timer::callAfterDelay(400, [this, options] { // lists and trees lay themselves out in the message loop
-                setApplicationReturnValue(takeScreenshot(options) ? 0 : 1);
-                quit();
-            });
-            return;
-        }
         if (options.silent)
             session->audio().setSilent(true);
         window = std::make_unique<MainWindow>(*session, look);
@@ -102,48 +85,6 @@ private:
                                                    + "\ndropouts: " + juce::String(devices.getXRunCount()) + "\ncpu: " + juce::String(devices.getCpuUsage() * 100.0, 2) + "%\nposition: " + juce::String(session->position()) + "\n");
         }
         quit();
-    }
-
-    /** Sets up the real window without showing it. */
-    void prepareScreenshot(const Options& o) {
-        if (o.demo)
-            session->openDemo();
-        else if (o.project.existsAsFile())
-            session->open(o.project);
-        window = std::make_unique<MainWindow>(*session, look, false);
-        const auto parts = juce::StringArray::fromTokens(o.size, "x", "");
-        window->setBounds(0, 0, parts[0].getIntValue(), parts[1].getIntValue());
-        auto& contents = window->contents();
-        const std::pair<const char*, PanelType> names[] = { { "browser", PanelType::browser }, { "rack", PanelType::channelRack }, { "piano", PanelType::pianoRoll }, { "playlist", PanelType::playlist }, { "mixer", PanelType::mixer } };
-        if (! o.show.isEmpty())
-            for (const auto& [name, type] : names)
-                contents.setPanelVisible(type, o.show.contains(name) || o.show.contains(juce::String(name) + "!"));
-        for (const auto& [name, type] : names)
-            if (o.show.contains(juce::String(name) + "!")) // maximised
-                contents.windowFor(type)->setSnap(PanelWindow::Snap::maximised);
-        if (o.show.contains("settings")) contents.perform(app::settings);
-        if (o.show.contains("shortcuts")) contents.perform(app::shortcuts);
-        if (o.show.contains("export")) contents.perform(app::exportAudio);
-        if (o.show.contains("about")) contents.perform(app::about);
-        for (const auto& c : session->project().channels)
-            if (o.edit.isNotEmpty() && c.name.containsIgnoreCase(o.edit))
-                contents.editDevice(c.instrument.id);
-        for (const auto& t : session->project().mixer)
-            for (const auto& e : t.effects)
-                if (o.edit.isNotEmpty() && e.type == o.edit)
-                    contents.editDevice(e.id);
-        for (const auto& s : session->project().samples)
-            session->samples().getNow(s.path);
-    }
-
-    bool takeScreenshot(const Options& o) {
-        for (int i = 0; i < 40; ++i) // let scrolling and meters settle
-            window->contents().runFrame();
-        const auto image = window->createComponentSnapshot(window->getLocalBounds(), true, 1.25f);
-        juce::File target(juce::File::getCurrentWorkingDirectory().getChildFile(o.screenshot));
-        target.deleteFile();
-        juce::FileOutputStream stream(target);
-        return stream.openedOk() && juce::PNGImageFormat().writeImageToStream(image, stream);
     }
 
     AeroLookAndFeel look;

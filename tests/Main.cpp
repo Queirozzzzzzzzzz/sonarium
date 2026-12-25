@@ -11,6 +11,8 @@ void runMessages(int milliseconds) { // JUCE offers no nested loop when modal lo
         for (MSG m; PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE);)
             DispatchMessageW(&m);
 }
+bool takeScreenshot(const juce::StringArray&);
+bool writeIcon(const juce::String&);
 } // namespace sonarium::test
 
 /** Runs all tests, or only the categories given as arguments. */
@@ -29,6 +31,13 @@ int main(int argc, char** argv) {
     const auto data = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("SonariumTestData-" + juce::Uuid().toString());
     _wputenv_s(L"SONARIUM_DATA", data.getFullPathName().toWideCharPointer());
     sonarium::FactoryContent::unpack();
+
+    const juce::StringArray args(argv + 1, argc - 1);
+    if (args.contains("--screenshot") || args[0] == "--write-icon") {
+        const bool written = args[0] == "--write-icon" ? sonarium::test::writeIcon(args[1]) : sonarium::test::takeScreenshot(args);
+        data.deleteRecursively();
+        return written ? 0 : 1;
+    }
 
     int failures = 0, passes = 0;
     const auto collect = [&] {

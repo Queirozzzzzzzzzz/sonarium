@@ -37,6 +37,7 @@
 - **Notes** from a MIDI keyboard, or from the letter keys after Ctrl+T, go into the current pattern.
 - **Audio** goes into the playlist. Choose the input in Options > Settings > Audio and MIDI first.
 - **Knob movements** while the song plays become automation clips. So does the pitch wheel of a MIDI keyboard, for the selected channel.
+  Recording over an older curve replaces just that part.
 
 ## MIDI devices
 

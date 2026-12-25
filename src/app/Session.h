@@ -135,6 +135,8 @@ private:
     void startRecording();
     void finishRecording();
     void finishControls();
+    /** Makes room for a take: the older curves of this control go on before and after it. */
+    void clearAutomation(Id target, const juce::String& param, int start, int end);
     void followControllers();
     void recordPitchWheel();
     void collectRecordedNotes();

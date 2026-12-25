@@ -51,8 +51,8 @@ executable is the proper fix for distribution.
 ## Lessons that cost time
 
 - Values from `session.project()` are stale after any command. Copy what you need first.
-- An `Engine` and a `Session` are large. Tests keep them on the heap or in a function of their own; dozens in one
-  function overflow the stack (exit code 127 without output).
+- An `Engine` and a `Session` are large. The program keeps them on the heap; the tests have a stack of 16 MB for them.
+  A stack overflow shows as exit code 127 without output.
 - A plugin's state is read a moment after its last change, so that the audio side has the new values. Saving
   and undo read it at once.
 - Peak functions skip NaN, so a level check can pass on broken sound. Use `isFinite` or `Engine::invalidBlocks()`.

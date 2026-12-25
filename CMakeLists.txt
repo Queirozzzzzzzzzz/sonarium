@@ -74,6 +74,7 @@ file(GLOB SONARIUM_TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
 juce_add_console_app(SonariumTests PRODUCT_NAME "SonariumTests")
 target_sources(SonariumTests PRIVATE ${SONARIUM_TEST_SOURCES})
 target_link_libraries(SonariumTests PRIVATE sonarium_ui)
+target_link_options(SonariumTests PRIVATE /STACK:16777216) # tests keep many whole sessions as local variables
 # One entry per category, so that ctest can run them in parallel.
 foreach(category Commands Project Midi Engine Devices Render Realtime Session Plugins Fuzz Ui)
     add_test(NAME ${category} COMMAND SonariumTests ${category})

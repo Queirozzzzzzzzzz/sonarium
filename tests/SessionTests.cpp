@@ -74,6 +74,14 @@ struct SessionTests : juce::UnitTest {
         bool broken = false;
     };
 
+    static juce::Array<juce::var> idsOf(const Session& s, ClipKind kind) {
+        juce::Array<juce::var> ids;
+        for (const auto& c : *s.project().clips)
+            if (c.kind == kind)
+                ids.add(c.id);
+        return ids;
+    }
+
     void testDevicesComeAndGo() {
         beginTest("Audio devices come and go");
         {
@@ -519,6 +527,45 @@ struct SessionTests : juce::UnitTest {
             expect(engine.channelState(channel)->meter.take() == 0.0f, "silent although the curve says 0.9, " + juce::String(peak));
             s.stop();
             expectEquals((int) s.project().automations.size(), 4);
+            s.setRecordArmed(false);
+
+            // What is recorded over a curve replaces only that part of it
+            s.run("clips.remove", makeArgs({ { "ids", idsOf(s, ClipKind::automation) } }));
+            const auto line = s.run("automation.add", makeArgs({ { "target", channel }, { "param", "volume" }, { "points", juce::Array<juce::var> {
+                makeArgs({ { "tick", 0 }, { "value", 0.2 } }), makeArgs({ { "tick", 3840 * 4 }, { "value", 0.4 } }) } } })).id();
+            const auto addLine = [&](int start) {
+                s.run("clips.add", makeArgs({ { "clips", juce::Array<juce::var> { makeArgs({ { "kind", "automation" }, { "source", line }, { "track", s.project().tracks[3].id }, { "start", start }, { "length", 3840 * 4 } }) } } }));
+            };
+            for (const int start : { 0, 1920 }) { // the older curve starts before the take, or in the middle of it
+                addLine(start);
+                auto old = s.project();
+                s.setRecordArmed(true);
+                s.seek(960);
+                s.togglePlay();
+                for (int i = 0; i < 12; ++i) {
+                    process(engine, 10);
+                    s.setControl(channel, "volume", 1.0f + 0.01f * (float) i, "over");
+                }
+                s.stop();
+                s.setRecordArmed(false);
+                std::vector<Clip> parts;
+                for (const auto& c : *s.project().clips)
+                    if (c.kind == ClipKind::automation)
+                        parts.push_back(c);
+                std::sort(parts.begin(), parts.end(), [](const auto& a, const auto& b) { return a.start < b.start; });
+                expectEquals((int) parts.size(), start == 0 ? 3 : 2);
+                for (size_t i = 1; i < parts.size(); ++i)
+                    expect(parts[i - 1].end() <= parts[i].start, "no two curves at once");
+                expect(parts.back().source == line && parts.back().end() == start + 3840 * 4 && parts.back().offset == parts.back().start - start, "the rest goes on where it was");
+                const auto& take = parts[parts.size() - 2];
+                expect(take.source != line && take.start < 1920 && take.end() > 1920);
+                s.undo();
+                expect(*s.project().clips == *old.clips && s.project().automations == old.automations, "the curves are back in one step");
+                s.undo();
+                old.nextId = s.project().nextId; // ids are not used again
+                expect(s.project() == old, "and the knob in another");
+                s.run("clips.remove", makeArgs({ { "ids", idsOf(s, ClipKind::automation) } }));
+            }
         }
 
         testPitchWheel();

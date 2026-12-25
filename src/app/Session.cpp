@@ -359,6 +359,24 @@ void Session::startRecording() {
         post(result.getErrorMessage(), true);
 }
 
+void Session::clearAutomation(Id target, const juce::String& param, int start, int end) {
+    const auto& now = project();
+    std::vector<Clip> older;
+    for (const auto& c : *now.clips) {
+        const auto* curve = c.kind == ClipKind::automation && ! c.mute && c.start < end && c.end() > start ? now.findAutomation(c.source) : nullptr;
+        const auto* track = now.findTrack(c.track);
+        if (curve != nullptr && curve->target == target && curve->param == param && track != nullptr && ! track->mute)
+            older.push_back(c);
+    }
+    for (const auto& c : older) {
+        const auto split = [this](Id clip, int at) { return run("clip.split", makeArgs({ { "clip", clip }, { "at", at } })).id(); };
+        const Id covered = c.start < start ? split(c.id, start) : c.id;
+        if (c.end() > end)
+            split(covered, end);
+        run("clips.remove", makeArgs({ { "ids", juce::Array<juce::var> { covered } } }));
+    }
+}
+
 void Session::finishControls() {
     recordingControls = false;
     if (const auto* bent = wheelBend != 0.0f ? project().findChannel(wheelChannel) : nullptr) // do not leave the rest of the song out of tune
@@ -382,6 +400,7 @@ void Session::finishControls() {
         if (! curve.ok())
             continue;
         const int length = (take.points.back().tick / ticksPerBeat + 1) * ticksPerBeat; // afterwards the last value stays
+        clearAutomation(take.target, take.param, take.start, take.start + length);
         run("clips.add", makeArgs({ { "clips", juce::Array<juce::var> { makeArgs({ { "kind", "automation" }, { "source", curve.id() },
             { "track", freeTrack(take.start, length, "Automation") }, { "start", take.start }, { "length", length } }) } } }));
         setControl(take.target, take.param, take.original); // what applies before the first clip

@@ -67,6 +67,13 @@ struct Sample {
     bool operator==(const Sample&) const = default;
 };
 
+/** Part of a track's signal, taken behind its fader, that also goes to another track. */
+struct Send {
+    Id target = 0;
+    float amount = 1.0f; // linear gain
+    bool operator==(const Send&) const = default;
+};
+
 struct MixerTrack {
     Id id = 0;
     juce::String name;
@@ -74,6 +81,7 @@ struct MixerTrack {
     float volume = 0.8f, pan = 0.0f;
     bool mute = false, solo = false;
     Id output = 0; // another mixer track; 0 for the master
+    std::vector<Send> sends; // one per target
     std::vector<Device> effects;
     bool operator==(const MixerTrack&) const = default;
 };

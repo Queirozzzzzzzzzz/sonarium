@@ -207,11 +207,23 @@ void repair(Project& p) {
 
     const auto master = p.master().id;
     p.mixer.front().output = 0;
+    p.mixer.front().sends.clear();
+    // Sends are put back one by one, so that a loop can be told apart
+    std::vector<std::vector<Send>> sends;
+    for (auto& t : p.mixer)
+        sends.push_back(std::exchange(t.sends, {}));
     for (size_t i = 1; i < p.mixer.size(); ++i) {
         auto& t = p.mixer[i];
         if (p.findMixerTrack(t.output) == nullptr || edit::createsFeedback(p, t.id, t.output))
             t.output = master;
     }
+    for (size_t i = 0; i < p.mixer.size(); ++i)
+        for (const auto& s : sends[i]) {
+            auto& own = p.mixer[i].sends;
+            if (p.findMixerTrack(s.target) != nullptr && ! edit::createsFeedback(p, p.mixer[i].id, s.target)
+                && std::none_of(own.begin(), own.end(), [&](const Send& x) { return x.target == s.target; }))
+                own.push_back(s);
+        }
     std::erase_if(p.channels, [](const Channel& c) { return findDeviceType(c.instrument.type) == nullptr && ! c.instrument.isPlugin(); });
     for (auto& c : p.channels) {
         if (p.findMixerTrack(c.mixerTrack) == nullptr)
@@ -242,7 +254,8 @@ var toVar(const Project& p) {
     });
     const auto mixer = listOf(p.mixer, [](const MixerTrack& t) {
         return makeArgs({ { "id", t.id }, { "name", t.name }, { "colour", colourToText(t.colour) }, { "volume", t.volume }, { "pan", t.pan },
-                          { "mute", t.mute }, { "solo", t.solo }, { "output", t.output }, { "effects", listOf(t.effects, deviceToVar) } });
+                          { "mute", t.mute }, { "solo", t.solo }, { "output", t.output },
+                          { "sends", listOf(t.sends, [](const Send& s) { return makeArgs({ { "target", s.target }, { "amount", s.amount } }); }) }, { "effects", listOf(t.effects, deviceToVar) } });
     });
     const auto automations = listOf(p.automations, [](const Automation& a) {
         return makeArgs({ { "id", a.id }, { "name", a.name }, { "colour", colourToText(a.colour) }, { "target", a.target }, { "param", a.param },
@@ -315,6 +328,7 @@ juce::Result fromVar(const var& source, Project& result) {
         t.mute = x.flag("mute");
         t.solo = x.flag("solo");
         t.output = x.id("output");
+        readList(x["sends"], t.sends, [](const Args& s) { return Send { s.id("target"), volumeSpec().constrain(s.number("amount", 0.5f)) }; });
         readList(x["effects"], t.effects, deviceFromVar);
         std::erase_if(t.effects, [](const Device& d) { return findDeviceType(d.type) == nullptr && ! d.isPlugin(); });
         if (t.effects.size() > (size_t) maxEffects)

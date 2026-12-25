@@ -1,6 +1,7 @@
 #include "commands/Commands.h"
 
 #include <algorithm>
+#include <set>
 
 namespace sonarium {
 
@@ -136,11 +137,19 @@ void removeAutomationsOf(Project& p, const std::vector<Id>& targets) {
 }
 
 bool createsFeedback(const Project& p, Id track, Id output) {
-    for (int hops = 0; output != 0 && hops <= (int) p.mixer.size(); ++hops) {
-        if (output == track)
+    std::set<Id> visited;
+    std::vector<Id> next { output };
+    while (! next.empty()) {
+        const auto id = next.back();
+        next.pop_back();
+        if (id == track)
             return true;
-        const auto* next = p.findMixerTrack(output);
-        output = next != nullptr ? next->output : 0;
+        const auto* t = visited.insert(id).second ? p.findMixerTrack(id) : nullptr;
+        if (t == nullptr)
+            continue;
+        next.push_back(t->output);
+        for (const auto& s : t->sends)
+            next.push_back(s.target);
     }
     return false;
 }

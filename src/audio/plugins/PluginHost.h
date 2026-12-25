@@ -82,6 +82,8 @@ public:
     void unloadAll() { loaded.clear(); }
     /** Devices whose plugin changed since the last call, with their new state. */
     std::vector<std::pair<Id, juce::String>> takeChangedStates();
+    /** Changes when a plugin becomes faster or slower, which asks for a new render plan. */
+    int totalLatency() const;
     /** Names of the plugins a project uses that could not be loaded. */
     juce::StringArray missing(const Project&) const;
 

@@ -34,20 +34,27 @@ std::vector<int> PlanBuilder::processingOrder(const Project& project) {
     std::map<Id, int> indexOf;
     for (size_t i = 0; i < project.mixer.size(); ++i)
         indexOf[project.mixer[i].id] = (int) i;
-    // Tracks farther from the master come first.
-    std::vector<std::pair<int, int>> byDepth;
-    for (size_t i = 0; i < project.mixer.size(); ++i) {
-        int depth = 0;
-        for (auto at = (int) i; at != 0 && depth <= (int) project.mixer.size(); ++depth) {
-            const auto next = indexOf.find(project.mixer[(size_t) at].output);
-            at = next != indexOf.end() ? next->second : 0;
-        }
-        byDepth.emplace_back(-depth, (int) i);
-    }
-    std::sort(byDepth.begin(), byDepth.end());
+    // Depth first from the master's point of view: a track is listed after everything it feeds.
     std::vector<int> order;
-    for (const auto& [depth, index] : byDepth)
+    std::vector<bool> visited(project.mixer.size(), false);
+    const std::function<void(int)> visit = [&](int index) {
+        if (visited[(size_t) index])
+            return;
+        visited[(size_t) index] = true;
+        const auto& t = project.mixer[(size_t) index];
+        const auto feed = [&](Id id) {
+            if (const auto found = indexOf.find(id); found != indexOf.end())
+                visit(found->second);
+        };
+        feed(t.output);
+        for (const auto& send : t.sends)
+            feed(send.target);
         order.push_back(index);
+    };
+    visit(0); // the master
+    for (int i = 1; i < (int) project.mixer.size(); ++i)
+        visit(i);
+    std::reverse(order.begin(), order.end());
     return order;
 }
 
@@ -57,17 +64,27 @@ static std::set<Id> audibleTracks(const Project& project) {
     for (const auto& t : project.mixer)
         if (t.solo)
             soloed.insert(t.id);
-    for (const auto& t : project.mixer) {
-        std::vector<Id> path;
-        bool reachesSolo = false;
-        for (const auto* at = &t; at != nullptr && path.size() <= project.mixer.size(); at = project.findMixerTrack(at->output)) {
-            path.push_back(at->id);
-            reachesSolo |= soloed.contains(at->id);
+    // Everything that `id` feeds, directly or not, including itself
+    const auto downstream = [&](Id id) {
+        std::set<Id> found;
+        std::vector<Id> next { id };
+        while (! next.empty()) {
+            const auto* t = project.findMixerTrack(next.back());
+            next.pop_back();
+            if (t == nullptr || ! found.insert(t->id).second)
+                continue;
+            next.push_back(t->output);
+            for (const auto& s : t->sends)
+                next.push_back(s.target);
         }
-        if (soloed.empty() || reachesSolo)
+        return found;
+    };
+    for (const auto& t : project.mixer) {
+        const auto reached = downstream(t.id);
+        if (soloed.empty() || std::any_of(reached.begin(), reached.end(), [&](Id id) { return soloed.contains(id); }))
             audible.insert(t.id);
         if (t.solo)
-            audible.insert(path.begin(), path.end());
+            audible.insert(reached.begin(), reached.end());
     }
     for (const auto& t : project.mixer)
         if (t.mute)
@@ -115,7 +132,7 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
         const int volume = addSlots({ t.volume, t.pan });
         slots[{ t.id, volumeSpec().id }] = volume;
         slots[{ t.id, panSpec().id }] = volume + 1;
-        RenderPlan::TrackNode node { t.id, state, volume, audible.contains(t.id), -1, {} };
+        RenderPlan::TrackNode node { t.id, state, volume, audible.contains(t.id), -1, {}, {}, {}, {} };
         for (const auto& e : t.effects) {
             auto& effect = effectStates[e.id];
             if (effect == nullptr) {
@@ -132,8 +149,19 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
     }
     const int master = trackIndex[project.master().id];
     const auto trackOrMaster = [&](Id id) { const auto found = trackIndex.find(id); return found != trackIndex.end() ? found->second : master; };
-    for (auto& node : plan->tracks)
-        node.output = node.id == project.master().id ? -1 : trackOrMaster(project.findMixerTrack(node.id)->output);
+    std::map<std::pair<Id, Id>, std::shared_ptr<float>> usedSends;
+    for (auto& node : plan->tracks) {
+        const auto& t = *project.findMixerTrack(node.id);
+        node.output = node.id == project.master().id ? -1 : trackOrMaster(t.output);
+        for (const auto& s : t.sends) {
+            auto& last = sendAmounts[{ t.id, s.target }];
+            if (last == nullptr)
+                last = std::make_shared<float>(0.0f);
+            usedSends[{ t.id, s.target }] = last;
+            node.sends.push_back({ trackOrMaster(s.target), s.amount, last, {} });
+        }
+    }
+    sendAmounts = std::move(usedSends);
 
     // Channels
     std::map<Id, int> channelIndex;
@@ -155,7 +183,7 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
         slots[{ c.id, panSpec().id }] = volume + 1;
         channelIndex[c.id] = (int) plan->channels.size();
         plan->channels.push_back({ c.id, state, volume, addDevice(c.instrument), ! c.mute && (! channelSolo || c.solo),
-                                   trackOrMaster(c.mixerTrack), sampleOf(c.sample) });
+                                   trackOrMaster(c.mixerTrack), sampleOf(c.sample), {} });
     }
 
     // Patterns
@@ -201,6 +229,7 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
             plan->automation.push_back({ slot, spec, std::move(clips) });
     }
 
+    compensateLatency(*plan);
     plan->live = plan->base;
     plan->songMode = settings.songMode;
     plan->metronome = settings.metronome;
@@ -224,6 +253,57 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
     sequences = std::move(usedSequences);
     usedSequences.clear();
     return plan;
+}
+
+DelayPtr PlanBuilder::delayFor(Id from, Id to, int samples) {
+    if (samples <= 0)
+        return {};
+    auto& line = delays[{ from, to }];
+    if (line == nullptr || line->ring.getNumSamples() != samples)
+        line = std::make_shared<DelayLine>(samples); // the audio thread may still use the old one
+    usedDelays[{ from, to }] = line;
+    return line;
+}
+
+/** Where sounds meet, the earlier ones wait for the latest. */
+void PlanBuilder::compensateLatency(RenderPlan& plan) {
+    std::vector<int> arrival(plan.tracks.size(), 0); // per track, at its input
+    const auto latencyOfChannel = [](const RenderPlan::ChannelNode& c) { return c.state->instrument != nullptr ? c.state->instrument->latency() : 0; };
+    for (const auto& c : plan.channels)
+        arrival[(size_t) c.track] = std::max(arrival[(size_t) c.track], latencyOfChannel(c));
+
+    std::vector<int> departure(plan.tracks.size(), 0);
+    for (size_t i = 0; i < plan.tracks.size(); ++i) { // sources come before their targets
+        const auto& t = plan.tracks[i];
+        departure[i] = arrival[i];
+        for (const auto& e : t.effects)
+            if (e.enabled)
+                departure[i] += e.state->effect->latency();
+        const auto reach = [&](int target) { arrival[(size_t) target] = std::max(arrival[(size_t) target], departure[i]); };
+        if (t.output >= 0)
+            reach(t.output);
+        for (const auto& s : t.sends)
+            reach(s.target);
+    }
+
+    const auto wait = [&](Id from, int target, int since) { return delayFor(from, plan.tracks[(size_t) target].id, arrival[(size_t) target] - since); };
+    for (auto& c : plan.channels)
+        c.delay = wait(c.id, c.track, latencyOfChannel(c));
+    for (const auto& clip : plan.audioClips)
+        plan.tracks[(size_t) clip.track].clipDelay = wait(0, clip.track, 0);
+    latencies.clear();
+    for (size_t i = 0; i < plan.tracks.size(); ++i) {
+        auto& t = plan.tracks[i];
+        latencies[t.id] = departure[i];
+        if (t.output >= 0)
+            t.outputDelay = wait(t.id, t.output, departure[i]);
+        for (auto& s : t.sends)
+            // Negative, because a track may feed the same target through its output and a send
+            s.delay = delayFor(-t.id, plan.tracks[(size_t) s.target].id, arrival[(size_t) s.target] - departure[i]);
+    }
+    plan.latency = departure.back();
+    delays = std::move(usedDelays);
+    usedDelays.clear();
 }
 
 ChannelState* PlanBuilder::channelState(Id channel) const {

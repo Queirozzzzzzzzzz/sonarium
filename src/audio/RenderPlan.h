@@ -28,6 +28,21 @@ struct ChannelState {
     StereoGain gain;
     PeakMeter meter;
 };
+/** Holds sound back by a fixed time, so that paths with slower processors stay together. */
+struct DelayLine {
+    explicit DelayLine(int samples) : ring(2, samples) { ring.clear(); }
+    void process(juce::AudioBuffer<float>& audio, int numSamples) noexcept {
+        for (int i = 0; i < numSamples; ++i) {
+            for (int c = 0; c < 2; ++c)
+                std::swap(ring.getWritePointer(c)[position], audio.getWritePointer(c)[i]);
+            position = position + 1 < ring.getNumSamples() ? position + 1 : 0;
+        }
+    }
+    juce::AudioBuffer<float> ring;
+    int position = 0;
+};
+using DelayPtr = std::shared_ptr<DelayLine>; // nullptr when nothing has to wait
+
 struct EffectState { std::unique_ptr<Effect> effect; };
 struct TrackState {
     TrackState() : buffer(2, maxBlockSize) { buffer.clear(); }
@@ -51,7 +66,9 @@ struct RenderPlan {
         bool audible;
         int track;
         SamplePtr sample;
+        DelayPtr delay;
     };
+    struct SendNode { int target; float amount; std::shared_ptr<float> lastAmount; DelayPtr delay; };
     struct EffectNode { std::shared_ptr<EffectState> state; Params params; bool enabled; };
     struct TrackNode {
         Id id;
@@ -60,6 +77,8 @@ struct RenderPlan {
         bool audible;
         int output; // index in `tracks`; -1 for the master
         std::vector<EffectNode> effects;
+        std::vector<SendNode> sends;
+        DelayPtr outputDelay, clipDelay;
     };
     struct Event { int tick, length, key; float velocity; };
     using Sequence = std::vector<Event>;
@@ -85,6 +104,7 @@ struct RenderPlan {
     int pattern = 0;                 // played in pattern mode
     int loopStart = 0, loopEnd = 0;  // the region that repeats
     int beatsPerBar = 4;
+    int latency = 0; // samples from an event to the output
 
     SamplePtr preview;
     int previewSerial = 0; // a new number starts the preview
@@ -124,18 +144,25 @@ public:
 
     ChannelState* channelState(Id) const;
     TrackState* trackState(Id) const;
+    /** Samples by which a mixer track's output is late in the latest plan. */
+    int latencyOf(Id track) const { const auto found = latencies.find(track); return found != latencies.end() ? found->second : 0; }
 
 private:
     struct CachedSequence { Cow<NoteList> source; float swing; std::shared_ptr<const RenderPlan::Sequence> events; };
 
     std::shared_ptr<const RenderPlan::Sequence> sequenceFor(const Cow<NoteList>&, float swing);
     static std::vector<int> processingOrder(const Project&);
+    void compensateLatency(RenderPlan&);
+    DelayPtr delayFor(Id from, Id to, int samples);
 
     double sampleRate = 44100.0;
     std::map<Id, std::shared_ptr<ChannelState>> channelStates; // by device id: replacing the instrument starts afresh
     std::map<Id, std::shared_ptr<EffectState>> effectStates;
     std::map<Id, std::shared_ptr<TrackState>> trackStates;
     std::map<Id, Id> deviceOfChannel;
+    std::map<std::pair<Id, Id>, std::shared_ptr<float>> sendAmounts;
+    std::map<std::pair<Id, Id>, DelayPtr> delays, usedDelays;
+    std::map<Id, int> latencies;
     std::map<const void*, CachedSequence> sequences, usedSequences;
 };
 

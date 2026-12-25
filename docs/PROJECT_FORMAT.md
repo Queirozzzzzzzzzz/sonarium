@@ -1,0 +1,34 @@
+# Project format (`.sonarium`), version 1
+
+UTF-8 JSON, written by `src/project/ProjectSerializer.cpp`. `SonariumCli inspect <file>` prints one.
+
+```jsonc
+{
+  "format": "sonarium-project", "version": 1, "app": "0.1.0",
+  "nextId": 57,                     // the next free id
+  "title": "Aqua Meadow", "bpm": 102, "beatsPerBar": 4, "swing": 0.1,
+  "loop": { "enabled": false, "start": 0, "end": 15360 },
+  "mixer":   [ { "id": 1, "name": "Master", "volume": 1, "pan": 0, "output": 0, "effects": [ … ] } ],  // the first is the master
+  "samples": [ { "id": 9, "name": "Kick Deep", "path": "factory:Drums/Kick Deep.wav" } ],
+  "channels": [ { "id": 10, "name": "Kick", "volume": 0.9, "pan": 0, "mixerTrack": 2, "sample": 9,
+                  "instrument": { "id": 11, "type": "sampler", "params": { "root": 60 } } } ],
+  "patterns": [ { "id": 12, "name": "Beat", "steps": 16,
+                  "parts": [ { "channel": 10, "notes": [ { "id": 13, "start": 0, "length": 240, "key": 60, "velocity": 0.8 } ] } ] } ],
+  "tracks":  [ { "id": 14, "name": "Track 1", "mixerTrack": 0 } ],
+  "clips":   [ { "id": 15, "kind": "pattern", "track": 14, "source": 12, "start": 0, "length": 3840, "offset": 0 } ],
+  "automations": [ { "id": 16, "target": 11, "param": "cutoff", "points": [ { "tick": 0, "value": 0.2, "curve": 0 } ] } ]
+}
+```
+
+- **Time** is in ticks: 960 per beat, 240 per step. **Keys** are MIDI numbers; 60 is C5. Volumes are linear gain.
+- **Ids** are unique in the file and never reused, even after deletion.
+- Clip `kind`: `pattern` (repeats when longer than the pattern), `audio` (`audioOffset` in seconds, `gain`), `automation`.
+- Automation values run from 0 to 1 over the parameter's range. Target 0 is the project (`param` "bpm").
+- Hosted plugins have `type` "plugin" with `pluginId`, `pluginName` and `pluginState` (text).
+- Sample paths: `factory:` + name, relative to the project file, or absolute.
+
+Readers fill in missing values, clamp numbers and drop dangling references, so a slightly wrong file still
+opens. Files from a newer version are refused.
+
+**To change the format:** raise `currentVersion`, upgrade older documents in `migrate()`, add a test that
+loads a document of the previous version, and update this page.

@@ -86,8 +86,12 @@ AudioExport::AudioExport(const Project& project, const ExportOptions& o, const j
             used.insert(t->mixerTrack);
     for (size_t hops = 0; hops < project.mixer.size(); ++hops)
         for (const auto& t : project.mixer)
-            if (used.contains(t.id) && t.output != 0)
-                used.insert(t.output);
+            if (used.contains(t.id)) {
+                if (t.output != 0)
+                    used.insert(t.output);
+                for (const auto& s : t.sends)
+                    used.insert(s.target);
+            }
     for (const auto& t : project.mixer) {
         if (! used.contains(t.id))
             continue;

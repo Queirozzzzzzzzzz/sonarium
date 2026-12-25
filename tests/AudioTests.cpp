@@ -210,6 +210,67 @@ struct EngineTests : juce::UnitTest {
             expectEquals(count(), 0, "muted");
         }
 
+        beginTest("Sends, and slow plugins that everything else waits for");
+        {
+            /** Late by 1000 samples, and honest about it. */
+            struct Late : Effect {
+                void prepare(double) override {}
+                void process(juce::AudioBuffer<float>& audio, int n, const ProcessContext&) override { line.process(audio, n); }
+                void reset() override {}
+                int latency() const override { return 1000; }
+                DelayLine line { 1000 };
+            };
+            struct Provider : PluginProvider {
+                std::unique_ptr<Instrument> createPluginInstrument(const Device&, double) override { return {}; }
+                std::unique_ptr<Effect> createPluginEffect(const Device&, double) override { return std::make_unique<Late>(); }
+            } provider;
+            ImpulseRig rig(48000.0);
+            auto& s = rig.session;
+            const auto a = s.project().mixer[1].id, b = s.project().mixer[2].id;
+            for (auto id : { a, b })
+                s.run("mixer.set", makeArgs({ { "track", id }, { "volume", 1.0 } }));
+            s.run("channel.set", makeArgs({ { "channel", rig.channel }, { "mixerTrack", a } }));
+            s.run("mixer.send", makeArgs({ { "track", a }, { "target", b }, { "amount", 0.5 } }));
+            s.addNote(rig.pattern, rig.channel, 240);
+            const auto render = [&] {
+                Engine engine([&](const juce::String&) { return rig.impulse; }, &provider);
+                engine.prepare(48000.0);
+                engine.setProject(s.project());
+                PlaybackSettings settings;
+                settings.pattern = rig.pattern;
+                engine.setPlayback(settings);
+                engine.play();
+                juce::AudioBuffer<float> all(2, 48000), block(2, 480);
+                for (int i = 0; i < 100; ++i) {
+                    engine.process(block.getArrayOfWritePointers(), 2, 480);
+                    for (int c = 0; c < 2; ++c)
+                        all.copyFrom(c, i * 480, block, c, 0, 480);
+                }
+                std::vector<std::pair<int, float>> found;
+                for (int i = 0; i < 48000; ++i)
+                    if (std::abs(all.getSample(0, i)) > 1.0e-3f)
+                        found.emplace_back(i, all.getSample(0, i));
+                return found;
+            };
+            const auto level = [](const std::vector<std::pair<int, float>>& f) { return f.empty() ? 0.0f : f.front().second; };
+            auto found = render();
+            expectEquals((int) found.size(), 1);
+            const int position = found.empty() ? 0 : found.front().first;
+            const float mixed = level(found);
+            s.run("mixer.send", makeArgs({ { "track", a }, { "target", b }, { "remove", true } }));
+            expectWithinAbsoluteError(mixed, level(render()) * 1.5f, 0.001f);
+            s.store.undo();
+
+            s.run("effect.add", makeArgs({ { "track", b }, { "type", "plugin" }, { "pluginId", "late" } }));
+            found = render();
+            expectEquals((int) found.size(), 1, "both paths arrive together");
+            expectEquals(found.empty() ? 0 : found.front().first, position + 1000);
+            expectWithinAbsoluteError(level(found), mixed, 0.001f);
+
+            s.run("mixer.set", makeArgs({ { "track", b }, { "solo", true } }));
+            expect(! render().empty(), "soloing the target keeps what feeds it");
+        }
+
         beginTest("Notes end at their length, also when edited or stopped while sounding");
         {
             test::Session s;

@@ -134,6 +134,7 @@ struct PluginInstrument : Instrument {
             output.addFrom(c, 0, sound, c, 0, numSamples);
     }
     void stopNotes(bool) override { plugin->stopNotes(); }
+    int latency() const override { return plugin->processor().getLatencySamples(); }
     std::shared_ptr<HostedPlugin> plugin;
     juce::AudioBuffer<float> sound { 2, maxBlockSize };
 };
@@ -143,6 +144,7 @@ struct PluginEffect : Effect {
     void prepare(double sampleRate) override { plugin->prepare(sampleRate); }
     void process(juce::AudioBuffer<float>& audio, int numSamples, const ProcessContext& context) override { plugin->process(audio, numSamples, {}, context); }
     void reset() override { plugin->stopNotes(); }
+    int latency() const override { return plugin->processor().getLatencySamples(); }
     std::shared_ptr<HostedPlugin> plugin;
 };
 
@@ -359,6 +361,13 @@ void PluginHost::follow(const Project& project) {
             it->second->applyState(device->pluginState);
         ++it;
     }
+}
+
+int PluginHost::totalLatency() const {
+    int total = 0;
+    for (const auto& [id, plugin] : loaded)
+        total += plugin->processor().getLatencySamples();
+    return total;
 }
 
 std::vector<std::pair<Id, juce::String>> PluginHost::takeChangedStates() {

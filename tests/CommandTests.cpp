@@ -148,6 +148,27 @@ struct CommandTests : juce::UnitTest {
             expect(! s.run("mixer.set", makeArgs({ { "track", b }, { "output", b } })).ok());
         }
 
+        beginTest("Sends: change, refuse feedback, disappear with their target");
+        {
+            test::Session s;
+            const auto a = s.project().mixer[1].id, b = s.project().mixer[2].id;
+            const auto send = [&](Id from, Id to, double amount) { return s.run("mixer.send", makeArgs({ { "track", from }, { "target", to }, { "amount", amount } })); };
+            expect(send(a, b, 0.5).ok() && send(a, b, 0.25).ok());
+            expectEquals((int) s.project().mixer[1].sends.size(), 1);
+            expectEquals(s.project().mixer[1].sends[0].amount, 0.25f);
+            expect(! send(b, a, 0.5).ok(), "a loop through a send");
+            expect(! s.run("mixer.set", makeArgs({ { "track", b }, { "output", a } })).ok(), "a loop through an output");
+            expect(! send(a, a, 0.5).ok());
+            expect(! send(s.project().master().id, a, 0.5).ok());
+            Project loaded;
+            expect(ProjectSerializer::fromJson(ProjectSerializer::toJson(s.project()), loaded).wasOk() && loaded == s.project());
+            s.run("mixer.remove", makeArgs({ { "track", b } }));
+            expect(s.project().mixer[1].sends.empty());
+            s.store.undo();
+            s.run("mixer.send", makeArgs({ { "track", a }, { "target", b }, { "remove", true } }));
+            expect(s.project().mixer[1].sends.empty());
+        }
+
         beginTest("Splitting a clip keeps its content aligned");
         {
             test::Session s;

@@ -136,6 +136,7 @@ private:
     juce::int64 autosavedRevision = 0;
     juce::uint32 lastAutosave = 0, lastPluginCheck = 0, lastPluginChange = 0;
     juce::String pluginGesture;
+    int pluginLatency = 0;
     juce::ListenerList<Listener> listeners;
 };
 

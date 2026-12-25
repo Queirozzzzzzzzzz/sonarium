@@ -73,6 +73,7 @@ juce::Result applyParams(Device&, const juce::var& params);
 Device* findDevice(Project&, Id);
 void removeAutomationsOf(Project&, const std::vector<Id>& targets);
 /** Whether routing `track` to `output` would feed a track back into itself. */
+/** Whether sound from `output` would come back to it if `track` fed it, through outputs or sends. */
 bool createsFeedback(const Project&, Id track, Id output);
 }
 

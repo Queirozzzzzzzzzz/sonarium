@@ -39,6 +39,8 @@ public:
     virtual void process(juce::AudioBuffer<float>& output, int numSamples, std::span<const NoteEvent>, const ProcessContext&) = 0;
     /** Ends all notes; with `immediately`, without their release. */
     virtual void stopNotes(bool immediately) = 0;
+    /** Samples by which the output is late. Message thread. */
+    virtual int latency() const { return 0; }
 };
 
 class Effect {
@@ -48,6 +50,8 @@ public:
     /** Processes two channels in place. */
     virtual void process(juce::AudioBuffer<float>& audio, int numSamples, const ProcessContext&) = 0;
     virtual void reset() = 0;
+    /** Samples by which the output is late. Message thread. */
+    virtual int latency() const { return 0; }
 };
 
 std::unique_ptr<Instrument> createInstrument(const juce::String& type);

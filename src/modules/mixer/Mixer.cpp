@@ -39,11 +39,16 @@ private:
     bool dropping = false;
 };
 
-/** The effects of the selected track. */
+/** The routing, effects and sends of the selected track. */
 class EffectRack : public juce::Component, public juce::DragAndDropTarget, public juce::SettableTooltipClient {
 public:
     explicit EffectRack(Desk&);
     void refresh();
+    /** Fills the view, or grows beyond it when there is more to show. */
+    void fit(juce::Viewport& view) {
+        const int needed = neededHeight(), height = view.getHeight();
+        setSize(juce::jmax(0, view.getWidth() - (needed > height ? view.getScrollBarThickness() : 0)), juce::jmax(needed, height));
+    }
     void paint(juce::Graphics&) override;
     void resized() override;
     void mouseDown(const juce::MouseEvent&) override;
@@ -57,15 +62,23 @@ private:
     juce::Rectangle<int> slotBounds(int i) const { return { 5, 58 + i * slotHeight, getWidth() - 10, slotHeight - 2 }; }
     int slotAt(juce::Point<int> p) const {
         for (int i = 0; i < maxEffects; ++i)
-            if (slotBounds(i).contains(p))
+            if (slotBounds(i).contains(p) && p.y < sendsTop - 4)
                 return i;
         return -1;
     }
     void setHovered(int i) { if (hovered != i) { hovered = i; repaint(); } }
+    /** The height that shows every effect and send. */
+    int neededHeight() const;
+    void layoutSends();
+    void showSendMenu();
 
     Desk& desk;
     juce::ComboBox output;
-    int hovered = -1;
+    struct SendRow { Id target; juce::String name; std::unique_ptr<ValueControl> amount; };
+    std::vector<SendRow> sends;
+    ToolButton addSend { "Add send...", Icon::plus, "Also send this track to another one, such as a shared reverb", true };
+    int hovered = -1, sendsTop = 0;
+    Id shownTrack = 0;
 };
 
 class Desk : public Panel {
@@ -75,7 +88,9 @@ public:
         view.setViewedComponent(&list, false);
         view.setScrollBarsShown(false, true);
         addAndMakeVisible(view);
-        addAndMakeVisible(rack);
+        rackView.setViewedComponent(&rack, false);
+        rackView.setScrollBarsShown(true, false);
+        addAndMakeVisible(rackView);
         add.onClick = [this] { shell.commands().invokeDirectly(app::addMixerTrack, true); };
         list.addAndMakeVisible(add);
         setSize(900, 280);
@@ -104,7 +119,8 @@ public:
     void paint(juce::Graphics& g) override { g.fillAll(theme().surfaceSunken); }
     void resized() override {
         auto r = getLocalBounds();
-        rack.setBounds(r.removeFromRight(getWidth() > 420 ? rackWidth : 0));
+        rackView.setBounds(r.removeFromRight(getWidth() > 420 ? rackWidth : 0));
+        rack.fit(rackView);
         view.setBounds(r);
         layoutStrips();
     }
@@ -153,6 +169,7 @@ private:
         for (auto& s : strips)
             s->refresh();
         rack.refresh();
+        rack.fit(rackView);
     }
     void layoutStrips() {
         const int width = (int) strips.size() * stripWidth + 44;
@@ -171,6 +188,7 @@ private:
     std::vector<std::unique_ptr<Strip>> strips;
     ToolButton add { "Add mixer track", Icon::plus, "Add a mixer track" };
     EffectRack rack;
+    juce::Viewport rackView;
 };
 
 // ---- Strip ----
@@ -274,16 +292,6 @@ void Strip::rename() {
     askForText(*this, "Track name", track()->name, [this](const juce::String& n) { if (n.trim().isNotEmpty()) set("name", n.trim()); });
 }
 
-static bool feedsInto(const Project& p, Id from, Id target) { // follows the outputs
-    for (int i = 0; i < (int) p.mixer.size() && from != 0; ++i) {
-        if (from == target)
-            return true;
-        const auto* t = p.findMixerTrack(from);
-        from = t != nullptr ? t->output : 0;
-    }
-    return false;
-}
-
 void Strip::showMenu() {
     const auto& p = desk.current().project();
     const auto* m = track();
@@ -317,6 +325,8 @@ EffectRack::EffectRack(Desk& d) : desk(d) {
     output.setWantsKeyboardFocus(false);
     output.onChange = [this] { if (output.getSelectedId() > 0) desk.current().run("mixer.set", makeArgs({ { "track", desk.current().currentMixerTrack() }, { "output", output.getSelectedId() } })); };
     addAndMakeVisible(output);
+    addSend.onClick = [this] { showSendMenu(); };
+    addAndMakeVisible(addSend);
     setTooltip("Click a name to edit the effect, its light to bypass it, right click for more");
 }
 
@@ -329,17 +339,73 @@ void EffectRack::refresh() {
     if (t != nullptr) {
         const bool master = t->id == p.master().id;
         for (const auto& m : p.mixer)
-            if (m.id != t->id && ! feedsInto(p, m.id, t->id))
+            if (m.id != t->id && ! edit::createsFeedback(p, t->id, m.id))
                 output.addItem("To " + m.name, m.id);
         output.setEnabled(! master);
         output.setTextWhenNothingSelected(master ? "To the audio device" : "");
         if (! master)
             output.setSelectedId(t->output != 0 ? t->output : p.master().id, juce::dontSendNotification);
     }
+    // Rows are kept while the targets stay the same, so that a drag is not interrupted
+    const auto& wanted = t != nullptr ? t->sends : std::vector<Send> {};
+    const auto source = t != nullptr ? t->id : 0;
+    if (source != shownTrack || ! std::equal(wanted.begin(), wanted.end(), sends.begin(), sends.end(), [](const Send& a, const SendRow& b) { return a.target == b.target; })) {
+        shownTrack = source;
+        sends.clear();
+        for (const auto& s : wanted) {
+            auto amount = std::make_unique<ValueControl>(ValueControl::Style::slider, volumeSpec());
+            amount->setTooltip("How much of this track goes there. Right click to remove");
+            amount->onChange = [this, source, target = s.target](float v, const juce::String& key) { desk.current().run("mixer.send", makeArgs({ { "track", source }, { "target", target }, { "amount", v } }), key); };
+            amount->onMenu = [this, source, target = s.target](juce::PopupMenu& m) {
+                m.addSeparator();
+                m.addItem("Remove send", [this, source, target] { desk.current().run("mixer.send", makeArgs({ { "track", source }, { "target", target }, { "remove", true } })); });
+            };
+            addAndMakeVisible(*amount);
+            sends.push_back({ s.target, {}, std::move(amount) });
+        }
+        layoutSends();
+    }
+    for (size_t i = 0; i < sends.size(); ++i) {
+        const auto* target = p.findMixerTrack(sends[i].target);
+        sends[i].name = target != nullptr ? target->name : juce::String();
+        sends[i].amount->setValue(t->sends[i].amount);
+    }
+    addSend.setVisible(t != nullptr && t->id != p.master().id);
     repaint();
 }
 
-void EffectRack::resized() { output.setBounds(5, 29, getWidth() - 10, 23); }
+int EffectRack::neededHeight() const {
+    const auto* t = track();
+    const int effects = t != nullptr ? juce::jmin(maxEffects, (int) t->effects.size() + 1) : 1;
+    const bool master = t == nullptr || t->id == desk.current().project().master().id;
+    return 58 + effects * slotHeight + 6 + (int) sends.size() * slotHeight + (master ? 0 : 26);
+}
+
+void EffectRack::resized() {
+    output.setBounds(5, 29, getWidth() - 10, 23);
+    layoutSends();
+}
+
+void EffectRack::layoutSends() {
+    const auto* t = track();
+    const bool master = t == nullptr || t->id == desk.current().project().master().id;
+    sendsTop = getHeight() - (int) sends.size() * slotHeight - (master ? 0 : 26);
+    for (size_t i = 0; i < sends.size(); ++i)
+        sends[i].amount->setBounds(getWidth() / 2, sendsTop + (int) i * slotHeight, getWidth() / 2 - 8, slotHeight - 2);
+    addSend.setBounds(5, getHeight() - 25, 110, 22);
+}
+
+void EffectRack::showSendMenu() {
+    const auto& p = desk.current().project();
+    const auto* t = track();
+    juce::PopupMenu menu;
+    for (const auto& m : p.mixer)
+        if (m.id != t->id && m.id != p.master().id && ! edit::createsFeedback(p, t->id, m.id) && std::none_of(t->sends.begin(), t->sends.end(), [&](const Send& s) { return s.target == m.id; }))
+            menu.addItem(m.name, [this, from = t->id, to = m.id] { desk.current().run("mixer.send", makeArgs({ { "track", from }, { "target", to } })); });
+    if (menu.getNumItems() == 0)
+        menu.addItem("There is no other track to send to", false, false, nullptr);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(addSend));
+}
 
 void EffectRack::paint(juce::Graphics& g) {
     const auto& t = Theme::of(*this);
@@ -353,8 +419,18 @@ void EffectRack::paint(juce::Graphics& g) {
     g.setFont(Theme::font(12.0f, true));
     g.setColour(t.text);
     g.drawText("Effects: " + m->name, getLocalBounds().withHeight(26).withTrimmedLeft(9), juce::Justification::centredLeft);
+    if (sendsTop < getHeight()) {
+        g.setColour(t.line);
+        g.fillRect(5, sendsTop - 4, getWidth() - 10, 1);
+        g.setFont(Theme::font(12.0f));
+        g.setColour(t.text);
+        for (size_t i = 0; i < sends.size(); ++i)
+            g.drawText("To " + sends[i].name, 9, sendsTop + (int) i * slotHeight, getWidth() / 2 - 12, slotHeight - 2, juce::Justification::centredLeft);
+    }
     for (int i = 0; i < maxEffects; ++i) {
         const auto r = slotBounds(i).toFloat();
+        if (r.getBottom() > (float) sendsTop - 4.0f)
+            break;
         if (i < (int) m->effects.size()) {
             const auto& e = m->effects[(size_t) i];
             paint::button(g, r, t, i == hovered ? paint::ButtonState::hover : paint::ButtonState::normal);

@@ -53,6 +53,34 @@ void registerMixerCommands(CommandRegistry& r) {
             return juce::Result::ok();
         } });
 
+    r.add({ "mixer.send", "Send to another track", "Sends a copy of a mixer track, taken behind its fader, to another track, for example a shared reverb.", {
+        track, idParam("target", "Mixer track that receives the copy.").asRequired(),
+        numberParam("amount", "Linear gain of the copy.", 0, maxVolume), booleanParam("remove", "Ends the send instead.") },
+        [](Project& p, const Args& a, juce::var&) {
+            auto* t = findById(p.mixer, a.id("track"));
+            const auto target = a.id("target");
+            if (t == nullptr)
+                return edit::missing("mixer track", a.id("track"));
+            const auto found = std::find_if(t->sends.begin(), t->sends.end(), [&](const Send& s) { return s.target == target; });
+            if (a.flag("remove")) {
+                if (found != t->sends.end())
+                    t->sends.erase(found);
+                return juce::Result::ok();
+            }
+            if (found != t->sends.end()) {
+                found->amount = a.number("amount", found->amount);
+                return juce::Result::ok();
+            }
+            if (p.findMixerTrack(target) == nullptr)
+                return edit::missing("mixer track", target);
+            if (t->id == p.master().id)
+                return juce::Result::fail("The master track always goes to the audio device");
+            if (edit::createsFeedback(p, t->id, target))
+                return juce::Result::fail("That send would feed the track back into itself");
+            t->sends.push_back({ target, a.number("amount", 0.5f) });
+            return juce::Result::ok();
+        } });
+
     r.add({ "mixer.remove", "Delete mixer track", "Deletes a mixer track; whatever fed it goes to the master.", { track },
         [](Project& p, const Args& a, juce::var&) {
             const auto id = a.id("track");
@@ -67,9 +95,11 @@ void registerMixerCommands(CommandRegistry& r) {
                 targets.push_back(e.id);
             edit::removeAutomationsOf(p, targets);
             std::erase_if(p.mixer, [&](const MixerTrack& x) { return x.id == id; });
-            for (auto& x : p.mixer)
+            for (auto& x : p.mixer) {
                 if (x.output == id)
                     x.output = master;
+                std::erase_if(x.sends, [&](const Send& s) { return s.target == id; });
+            }
             for (auto& c : p.channels)
                 if (c.mixerTrack == id)
                     c.mixerTrack = master;

@@ -300,6 +300,10 @@ void Session::timerCallback() {
     if (juce::Time::getMillisecondCounter() - lastPluginCheck > 250) {
         lastPluginCheck = juce::Time::getMillisecondCounter();
         storePluginStates();
+        if (const int latency = pluginHost.totalLatency(); latency != pluginLatency) {
+            pluginLatency = latency;
+            engine.refresh();
+        }
     }
     if (armed && isPlaying() && host.takeMidiActivity())
         lastAutosave = juce::Time::getMillisecondCounter(); // never write files in the middle of a take

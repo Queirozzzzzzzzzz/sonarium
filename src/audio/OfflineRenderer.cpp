@@ -24,13 +24,28 @@ juce::Result OfflineRenderer::run(const Sink& master, const std::vector<TrackSin
     if (end <= 0)
         return juce::Result::fail(options.songMode ? "The playlist is empty" : "There is no pattern to render");
 
-    juce::AudioBuffer<float> block(2, maxBlockSize);
+    juce::AudioBuffer<float> block(2, maxBlockSize), rest(2, maxBlockSize);
+    // Slow plugins make everything late; what comes before the first beat is left out.
+    std::vector<int> skip;
+    for (const auto& t : tracks)
+        skip.push_back(engine->latencyOf(t.track));
+    const int latency = engine->latencyOf(project.master().id);
+    int skipMaster = latency;
+    const auto deliver = [&](const juce::AudioBuffer<float>& audio, int& toSkip, const Sink& sink) {
+        const int left = std::min(toSkip, maxBlockSize), count = maxBlockSize - left;
+        toSkip -= left;
+        if (left == 0)
+            return sink(audio, maxBlockSize);
+        for (int c = 0; c < 2 && count > 0; ++c)
+            rest.copyFrom(c, 0, audio, c, left, count);
+        return count == 0 || sink(rest, count);
+    };
     const auto renderBlock = [&]() -> bool {
         engine->process(block.getArrayOfWritePointers(), 2, maxBlockSize);
-        if (master != nullptr && ! master(block, maxBlockSize))
+        if (master != nullptr && ! deliver(block, skipMaster, master))
             return false;
-        for (const auto& t : tracks)
-            if (const auto* state = engine->trackState(t.track); state != nullptr && ! t.sink(state->buffer, maxBlockSize))
+        for (size_t i = 0; i < tracks.size(); ++i)
+            if (const auto* state = engine->trackState(tracks[i].track); state != nullptr && ! deliver(state->buffer, skip[i], tracks[i].sink))
                 return false;
         return true;
     };
@@ -48,7 +63,7 @@ juce::Result OfflineRenderer::run(const Sink& master, const std::vector<TrackSin
     engine->stop();
 
     // Continue until a third of a second stays below -72 dB.
-    const int needed = (int) (options.sampleRate / 3.0);
+    const int needed = (int) (options.sampleRate / 3.0) + latency;
     int quiet = 0;
     for (int tail = 0; tail < options.maxTailSeconds * options.sampleRate && quiet < needed; tail += maxBlockSize) {
         if (! renderBlock())

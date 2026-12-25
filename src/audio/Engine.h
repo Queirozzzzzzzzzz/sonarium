@@ -75,7 +75,8 @@ public:
     void playNote(const LiveNote& note) { uiNotes.push(note); }
     ChannelState* channelState(Id id) const { return builder.channelState(id); }
     TrackState* trackState(Id id) const { return builder.trackState(id); }
-    PlanBuilder& processors() { return builder; }
+    /** Samples by which a mixer track is heard late because of its plugins. Paths are kept together. */
+    int latencyOf(Id track) const { return builder.latencyOf(track); }
 
     /** Notes played while the transport ran, in order. */
     bool nextRecordedNote(RecordedNote& note) { return recordedNotes.pop(note); }

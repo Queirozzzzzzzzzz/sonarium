@@ -165,9 +165,12 @@ void Engine::processChunk(int numSamples) noexcept {
 
     for (auto& t : plan->tracks)
         t.state->buffer.clear();
-    renderChannels(numSamples);
     if (playing && plan->songMode)
         renderAudioClips(tick, numSamples);
+    for (auto& t : plan->tracks)
+        if (t.clipDelay != nullptr)
+            t.clipDelay->process(t.state->buffer, numSamples);
+    renderChannels(numSamples);
     renderMixer(numSamples);
     renderPreview(numSamples);
     renderClick(numSamples);
@@ -215,7 +218,7 @@ void Engine::gatherSequence(juce::Range<int> ticks, int numSamples) noexcept {
         const int beat = (ticks.getStart() + ticksPerBeat - 1) / ticksPerBeat;
         if (beat * ticksPerBeat < ticks.getEnd()) {
             clickSample = 0;
-            clickOffset = offsetOf(beat * ticksPerBeat, numSamples);
+            clickOffset = offsetOf(beat * ticksPerBeat, numSamples) + plan->latency;
             clickAccent = beat % plan->beatsPerBar == 0;
         }
     }
@@ -317,6 +320,8 @@ void Engine::renderChannels(int numSamples) noexcept {
             continue;
         scratch.clear();
         c.state->instrument->process(scratch, numSamples, { own.data(), count }, contextFor(c.params, c.sample.get()));
+        if (c.delay != nullptr)
+            c.delay->process(scratch, numSamples);
         const float volume = plan->live[(size_t) c.volumeSlot], pan = plan->live[(size_t) c.volumeSlot + 1];
         if (c.audible)
             c.state->meter.add(scratch.getMagnitude(0, numSamples) * volume);
@@ -385,9 +390,25 @@ void Engine::renderMixer(int numSamples) noexcept {
         state.left.add(state.buffer.getMagnitude(0, 0, numSamples));
         state.right.add(state.buffer.getMagnitude(1, 0, numSamples));
 
+        for (auto& s : t.sends) {
+            for (int c = 0; c < 2; ++c)
+                scratch.copyFromWithRamp(c, 0, state.buffer.getReadPointer(c), numSamples, *s.lastAmount, s.amount);
+            *s.lastAmount = s.amount;
+            if (s.delay != nullptr)
+                s.delay->process(scratch, numSamples);
+            for (int c = 0; c < 2; ++c)
+                plan->tracks[(size_t) s.target].state->buffer.addFrom(c, 0, scratch, c, 0, numSamples);
+        }
+        const auto* sent = &state.buffer;
+        if (t.outputDelay != nullptr) {
+            for (int c = 0; c < 2; ++c)
+                scratch.copyFrom(c, 0, state.buffer, c, 0, numSamples);
+            t.outputDelay->process(scratch, numSamples);
+            sent = &scratch;
+        }
         auto& target = t.output >= 0 ? plan->tracks[(size_t) t.output].state->buffer : mixed;
         for (int c = 0; c < 2; ++c)
-            target.addFrom(c, 0, state.buffer, c, 0, numSamples);
+            target.addFrom(c, 0, *sent, c, 0, numSamples);
     }
     // A faulty plugin must not send NaN or infinity to the speakers.
     if (! std::isfinite(mixed.getMagnitude(0, numSamples)))
@@ -415,6 +436,10 @@ void Engine::renderPreview(int numSamples) noexcept {
 void Engine::renderClick(int numSamples) noexcept {
     if (clickSample < 0)
         return;
+    if (clickOffset >= numSamples) { // waiting for slower plugins
+        clickOffset -= numSamples;
+        return;
+    }
     const int length = (int) (0.05 * rate);
     const float frequency = clickAccent ? 1760.0f : 1175.0f;
     for (int i = clickOffset; i < numSamples && clickSample < length; ++i, ++clickSample) {

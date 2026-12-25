@@ -1,0 +1,52 @@
+# Testing
+
+`scripts\build.ps1 -Test` builds and runs everything. The test program also runs single categories:
+`SonariumTests.exe Engine Ui`.
+
+| Category | Checks |
+|---|---|
+| Commands | validation, undo, merging, transactions, scripts |
+| Project | save and load give an identical project, repair of damaged files, portable samples |
+| Midi | MIDI files survive a round trip |
+| Engine | exact note timing, loops, tempo changes, swing, automation, mute and solo, clips |
+| Devices | sampler, synth and each effect, measured |
+| Render | WAV, FLAC, MP3, stems |
+| Realtime | no allocation in `Engine::process`; speed |
+| Session | selection, recovery after a killed process, recording from synthetic input, presets, scales |
+| Plugins | VST3 scan, faulty files, playing, state with undo, save and reopen |
+| Ui | the real window with simulated mouse input: step grid, piano roll, playlist, mixer, **the whole workflow from loading to reopening**, layout, all themes |
+
+Tests keep their settings in a temporary folder and never open an audio device or a microphone.
+The plugin tests need two small VST3 plugins, which take a few minutes to build once:
+`cmake -S . -B build\release -DSONARIUM_TEST_PLUGINS=ON`. Without them, loading plugins is not tested, and the test says so.
+
+**AddressSanitizer:** `scripts\build.ps1 -Config Asan -Target SonariumTests -Test`.
+
+## Screenshots
+
+```
+SonariumTests.exe --screenshot out.png [--demo | file.sonarium] [--size 1536x820] [--dark] [--aero off]
+                  [--show browser,rack,piano,playlist,mixer,settings,shortcuts,export,about,plugins] [--edit reverb]
+```
+
+`!` after a panel name maximises it. `--edit` opens the editor of a channel (by name) or effect (by type).
+`--write-icon file.png` draws the application icon.
+
+## The real program
+
+```
+Sonarium.exe --silent --demo --play --exit-after 30 --report report.txt
+```
+
+`--silent` mutes the output. The report holds the device, dropouts, CPU load and position. Set the
+environment variable `SONARIUM_DATA` to a folder to keep a run away from your own settings.
+
+## By hand
+
+Automated tests cannot judge these:
+
+1. Listen to the demo song and to each synth preset. Any clicks, harshness or wrong balance?
+2. Play and edit for ten minutes. Do dragging, scrolling and snapping feel right?
+3. Record a microphone and a MIDI keyboard. Does the take land on the beat?
+4. Select an ASIO driver, if you have one.
+5. Scan and use your own VST3 plugins. Open their windows, save, reopen.

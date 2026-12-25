@@ -631,7 +631,7 @@ struct EngineTests : juce::UnitTest {
                 rig.engine.process(b.getArrayOfWritePointers(), 2, 24000);
                 const float level = rig.engine.trackState(to)->left.take(), source = rig.engine.trackState(from)->left.take();
                 expect(source > 0.1f);
-                expectWithinAbsoluteError(level, heard ? source * maxVolume : 0.0f, 1.0e-4f);
+                expectWithinAbsoluteError(level, heard ? source * maxVolume * 0.8f : 0.0f, 1.0e-4f, "both faders count");
             }
             s.run("mixer.send", makeArgs({ { "track", from }, { "target", to }, { "remove", true } }));
             expect(s.project().automations.empty() && s.project().clips->size() == 1, "the curve goes with the send");

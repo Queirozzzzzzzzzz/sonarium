@@ -1,5 +1,6 @@
 #include "audio/SampleLibrary.h"
 
+#include "audio/Slices.h"
 #include "project/FactoryContent.h"
 
 namespace sonarium {
@@ -8,7 +9,10 @@ namespace sonarium {
 constexpr juce::int64 maxSamples = 90'000'000;
 
 SampleLibrary::SampleLibrary() { formats.registerBasicFormats(); }
-SampleLibrary::~SampleLibrary() { pool.removeAllJobs(true, 10000); }
+SampleLibrary::~SampleLibrary() {
+    keepVariants({});
+    pool.removeAllJobs(true, 10000);
+}
 
 SamplePtr SampleLibrary::decode(const juce::String& path) {
     const auto file = FactoryContent::resolve(path);
@@ -22,13 +26,8 @@ SamplePtr SampleLibrary::decode(const juce::String& path) {
     if (! reader->read(&data->audio, 0, length, 0, true, true))
         return {};
     data->sampleRate = reader->sampleRate;
-    for (int start = 0; start < length; start += SampleData::peakBlock) {
-        const int n = std::min(SampleData::peakBlock, length - start);
-        auto range = data->audio.findMinMax(0, start, n);
-        if (channels > 1)
-            range = range.getUnionWith(data->audio.findMinMax(1, start, n));
-        data->peaks.push_back(range);
-    }
+    data->findPeaks();
+    data->onsets = findOnsets(data->audio, data->sampleRate);
     return data;
 }
 
@@ -59,6 +58,56 @@ SamplePtr SampleLibrary::getNow(const juce::String& path) {
         entry.state = entry.data != nullptr ? State::ready : State::missing;
     }
     return entry.data;
+}
+
+SamplePtr SampleLibrary::get(const juce::String& path, const SampleVariant& variant) {
+    auto source = get(path);
+    if (source == nullptr || variant.original())
+        return source;
+    const VariantKey key { path, variant };
+    if (const auto found = variants.find(key); found != variants.end())
+        return found->second.data;
+    auto cancelled = std::make_shared<std::atomic<bool>>(false);
+    variants[key] = { nullptr, cancelled };
+    pool.addJob([key, source, cancelled, weak = juce::WeakReference<SampleLibrary>(this)] {
+        if (cancelled->load())
+            return;
+        auto data = makeVariant(*source, key.second, cancelled.get());
+        juce::MessageManager::callAsync([weak, key, cancelled, data = std::move(data)] {
+            auto* self = weak.get();
+            if (self == nullptr || cancelled->load())
+                return;
+            self->variants[key].data = data;
+            self->sendChangeMessage();
+        });
+    });
+    return {};
+}
+
+SamplePtr SampleLibrary::getNow(const juce::String& path, const SampleVariant& variant) {
+    const auto source = getNow(path);
+    if (source == nullptr || variant.original())
+        return source;
+    auto& entry = variants[{ path, variant }];
+    if (entry.data == nullptr) {
+        if (entry.cancelled != nullptr)
+            *entry.cancelled = true;
+        entry = { makeVariant(*source, variant), std::make_shared<std::atomic<bool>>(false) };
+    }
+    return entry.data;
+}
+
+void SampleLibrary::keepVariants(const std::set<VariantKey>& wanted) {
+    std::erase_if(variants, [&](const auto& v) {
+        if (wanted.contains(v.first))
+            return false;
+        *v.second.cancelled = true;
+        return true;
+    });
+}
+
+bool SampleLibrary::preparing() const {
+    return std::any_of(variants.begin(), variants.end(), [](const auto& v) { return v.second.data == nullptr; });
 }
 
 SampleLibrary::State SampleLibrary::state(const juce::String& path) const {

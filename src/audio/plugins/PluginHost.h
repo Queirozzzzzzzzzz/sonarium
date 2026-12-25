@@ -86,6 +86,8 @@ public:
     int totalLatency() const;
     /** Names of the plugins a project uses that could not be loaded. */
     juce::StringArray missing(const Project&) const;
+    /** The same for a project that is not open, by what the last scan found. */
+    juce::StringArray notInstalled(const Project&) const;
 
     /** Creates separate instances for rendering to files. */
     PluginProvider& offline() { return offlineProvider; }
@@ -99,6 +101,8 @@ private:
         PluginHost& host;
     };
 
+    /** The installed plugin with this identifier, also when its file has moved. */
+    std::unique_ptr<juce::PluginDescription> describe(const juce::String& pluginId) const;
     std::shared_ptr<HostedPlugin> load(const Device&, double sampleRate, bool offline);
     std::shared_ptr<HostedPlugin> loadLive(const Device&, double sampleRate);
     juce::File listFile() const;

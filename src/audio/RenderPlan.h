@@ -1,6 +1,7 @@
 #pragma once
 
 #include "audio/Processors.h"
+#include "audio/TimeStretch.h"
 #include "core/Model.h"
 
 #include <atomic>
@@ -85,7 +86,7 @@ struct RenderPlan {
     struct Part { int channel; std::shared_ptr<const Sequence> events; };
     struct PatternNode { int length = 0; std::vector<Part> parts; };
     struct PatternClip { int start, end, offset, pattern; };
-    struct AudioClip { Id id; int start, end; double offset; float gain; int track; SamplePtr sample; };
+    struct AudioClip { Id id; int start, end; double offset; float gain; int track, fadeIn, fadeOut; SamplePtr sample; };
     struct AutomationClip { int start, end, offset; Automation curve; };
     struct AutomationLane { int slot; const ParamSpec* spec; std::vector<AutomationClip> clips; };
 
@@ -132,10 +133,13 @@ struct PluginProvider {
     virtual std::unique_ptr<Effect> createPluginEffect(const Device&, double sampleRate) = 0;
 };
 
+/** The version of its file that an audio clip plays. */
+SampleVariant variantFor(const Project&, const Clip&);
+
 /** Compiles plans and keeps the DSP state of channels and tracks alive between them. */
 class PlanBuilder {
 public:
-    using SampleSource = std::function<SamplePtr(const juce::String& path)>;
+    using SampleSource = std::function<SamplePtr(const juce::String& path, const SampleVariant&)>;
 
     /** Drops all DSP state; plans in use keep theirs until they are deleted. */
     void prepare(double newSampleRate);

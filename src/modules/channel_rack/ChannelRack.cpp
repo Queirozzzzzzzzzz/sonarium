@@ -521,7 +521,7 @@ void ChannelRow::showMenu() {
         tracks.addItem(m.name, true, m.id == c->mixerTrack, [this, track = m.id] { set("mixerTrack", track); });
     menu.addSubMenu("Mixer track", tracks, true, icons::create(Icon::mixer, t));
 
-    if (c->instrument.type == "sampler") {
+    if (c->instrument.type == "sampler" || c->instrument.type == "slicer") {
         const auto* sample = p.findSample(c->sample);
         const bool missing = sample != nullptr && ! FactoryContent::resolve(sample->path).existsAsFile();
         item(missing ? "Locate the missing sample..." : "Replace sample...", Icon::audioFile, [this, missing, sampleId = c->sample] {
@@ -536,6 +536,12 @@ void ChannelRow::showMenu() {
             });
         });
     }
+    if (c->instrument.type == "sampler" && c->sample != 0)
+        item("Slice this loop", Icon::slice, [this] {
+            auto& target = rack.current();
+            target.run("channel.setInstrument", makeArgs({ { "channel", id }, { "instrument", "slicer" } }));
+            rack.mainShell().editDevice(target.project().findChannel(id)->instrument.id);
+        });
     juce::PopupMenu fill;
     for (int every : { 1, 2, 4, 8 })
         fill.addItem(every == 1 ? juce::String("Every step") : "Every " + juce::String(every) + " steps", [this, every] {
@@ -575,7 +581,7 @@ void ChannelRow::itemDropped(const SourceDetails& d) {
     s.selectChannel(id);
     if (item->type == DragItem::Type::sample) {
         const auto* c = channel();
-        if (c->instrument.type == "sampler") {
+        if (c->instrument.type == "sampler" || c->instrument.type == "slicer") {
             set("sample", item->value);
         } else {
             s.projectStore().beginTransaction("Replace instrument");

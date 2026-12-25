@@ -1,5 +1,6 @@
 #include "TestSupport.h"
 
+#include "modules/playlist/ClipSettings.h"
 #include "ui/layouts/MainWindow.h"
 
 /** SonariumTests --screenshot <png> [options] draws the real window to a file; see docs/TESTING.md. */
@@ -47,6 +48,7 @@ bool takeScreenshot(const juce::StringArray& args) {
         else if (project.existsAsFile())
             session.open(project);
         MainWindow window(session, look, false);
+        std::unique_ptr<juce::Component> clipSettings;
         window.setBounds(0, 0, size.upToFirstOccurrenceOf("x", false, false).getIntValue(), size.fromFirstOccurrenceOf("x", false, false).getIntValue());
         auto& contents = window.contents();
         const std::pair<const char*, PanelType> names[] = { { "browser", PanelType::browser }, { "rack", PanelType::channelRack }, { "piano", PanelType::pianoRoll },
@@ -70,6 +72,25 @@ bool takeScreenshot(const juce::StringArray& args) {
                     contents.editDevice(e.id);
         for (const auto& s : session.project().samples)
             session.samples().getNow(s.path);
+        if (show.contains("slicer")) {
+            session.sliceFile("factory:Nature/Wind Chimes.wav");
+            contents.editDevice(session.project().channels.back().instrument.id);
+        }
+        if (show.contains("sends")) {
+            const auto& mixer = session.project().mixer;
+            session.selectMixerTrack(mixer[2].id);
+            session.run("mixer.send", makeArgs({ { "track", mixer[2].id }, { "target", mixer[4].id }, { "amount", 0.5 } }));
+        }
+        if (show.contains("clip")) // the settings of the first audio clip, on top of the playlist
+            for (const auto& c : *session.project().clips)
+                if (c.kind == ClipKind::audio) {
+                    juce::Array<juce::var> list { makeArgs({ { "id", c.id }, { "fadeIn", c.length / 6 }, { "fadeOut", c.length / 4 }, { "tempo", 100 } }) };
+                    session.run("clips.set", makeArgs({ { "clips", list } }));
+                    clipSettings = createClipSettings(session, c.id);
+                    contents.addAndMakeVisible(*clipSettings);
+                    clipSettings->setTopLeftPosition(700, 420);
+                    break;
+                }
         runMessages(400); // lists and trees lay themselves out later
         for (int i = 0; i < 40; ++i) // let scrolling and meters settle
             contents.runFrame();

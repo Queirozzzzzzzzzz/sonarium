@@ -353,17 +353,23 @@ void Engine::renderAudioClips(double tick, int numSamples) noexcept {
         if (voice == nullptr)
             continue;
         const double step = clip.sample->sampleRate / rate;
-        if (! voice->used || voice->start != clip.start || voice->offset != clip.offset)
-            *voice = { clip.id, clip.offset * clip.sample->sampleRate + std::max(0.0, from - startSample) * step, clip.start, clip.offset, true, true };
+        if (! voice->used || voice->start != clip.start || voice->offset != clip.offset || voice->sample != clip.sample.get())
+            *voice = { clip.id, clip.offset * clip.sample->sampleRate + std::max(0.0, from - startSample) * step, clip.start, clip.offset, clip.sample.get(), true, true };
         voice->touched = true;
 
         // Short fades at both ends of the clip prevent clicks.
         const double fade = 0.003 * rate;
         const bool stereo = clip.sample->audio.getNumChannels() > 1, fromFileStart = clip.offset <= 0.0;
         auto& target = plan->tracks[(size_t) clip.track].state->buffer;
+        const double fadeIn = clip.fadeIn * samplesPerTick, fadeOut = clip.fadeOut * samplesPerTick;
         for (int i = from; i < to; ++i) {
             const double in = fromFileStart ? 1.0 : (i - startSample) / fade, out = (endSample - i) / fade;
-            const float gain = clip.gain * (float) juce::jlimit(0.0, 1.0, std::min(in, out));
+            float gain = clip.gain * (float) juce::jlimit(0.0, 1.0, std::min(in, out));
+            // The user's fades keep the loudness even when two clips cross.
+            if (i - startSample < fadeIn)
+                gain *= (float) std::sin(juce::MathConstants<double>::halfPi * std::max(0.0, i - startSample) / fadeIn);
+            if (endSample - i < fadeOut)
+                gain *= (float) std::sin(juce::MathConstants<double>::halfPi * std::max(0.0, endSample - i) / fadeOut);
             for (int c = 0; c < 2; ++c)
                 target.addSample(c, i, gain * readInterpolated(clip.sample->audio.getReadPointer(stereo ? c : 0), clip.sample->length(), voice->position));
             voice->position += step;

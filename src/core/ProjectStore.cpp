@@ -45,8 +45,10 @@ void ProjectStore::commitTransaction() {
     auto step = std::move(*transaction);
     transaction.reset();
     lastMergeKey.clear();
-    if (step.revision != revision)
-        pushUndo(std::move(step));
+    if (step.revision == revision)
+        return;
+    pushUndo(std::move(step));
+    listeners.call([&](Listener& l) { l.projectChanged(current, current); }); // there is something to undo now
 }
 
 void ProjectStore::rollbackTransaction() {

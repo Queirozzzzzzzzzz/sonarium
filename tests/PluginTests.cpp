@@ -100,6 +100,13 @@ struct PluginTests : juce::UnitTest {
         expect(s.plugins().missing(s.project()).isEmpty());
         expectWithinAbsoluteError(peakOf(s), loud * 0.5f, 0.01f);
 
+        // A project from another computer, where the file lies elsewhere
+        const auto moved = "VST3-" + synth.name + "-1234abcd-" + juce::String::toHexString(synth.uniqueId);
+        const auto foreign = s.run("channel.add", makeArgs({ { "instrument", "plugin" }, { "pluginId", moved }, { "pluginName", synth.name } })).id();
+        expect(s.plugins().find(s.project().findChannel(foreign)->instrument.id) != nullptr, "found by its own number");
+        expect(s.plugins().notInstalled(s.project()).isEmpty());
+        s.undo();
+
         // Live playback, then a new sample rate
         auto& engine = s.audioEngine();
         for (double rate : { 48000.0, 44100.0 }) {

@@ -24,6 +24,15 @@ static void readClip(const Args& a, Clip& c) {
     a.update("audioOffset", c.audioOffset);
     a.update("gain", c.gain);
     a.update("mute", c.mute);
+    a.update("speed", c.speed);
+    a.update("tempo", c.tempo);
+    a.update("pitch", c.pitch);
+    a.update("keepPitch", c.keepPitch);
+    a.update("reverse", c.reverse);
+    a.update("fadeIn", c.fadeIn);
+    a.update("fadeOut", c.fadeOut);
+    c.fadeIn = std::min(c.fadeIn, c.length);
+    c.fadeOut = std::min(c.fadeOut, c.length - c.fadeIn);
 }
 
 void registerPlaylistCommands(CommandRegistry& r) {
@@ -32,9 +41,19 @@ void registerPlaylistCommands(CommandRegistry& r) {
     const auto start = integerParam("start", "Start in ticks.", 0, maxTick);
     const auto length = integerParam("length", "Length in ticks. Patterns repeat to fill it.", 1, maxTick);
     const auto offset = integerParam("offset", "Ticks skipped at the start of a pattern or automation.", 0, maxTick);
-    const auto audioOffset = numberParam("audioOffset", "Seconds skipped at the start of an audio file.", 0, 100000);
+    const auto audioOffset = numberParam("audioOffset", "Seconds of the audio file skipped at the start; counted from its end when reversed.", 0, 100000);
     const auto gain = numberParam("gain", "Linear gain of an audio clip.", 0, 4);
     const auto mute = booleanParam("mute", "Silence the clip.");
+    const std::vector<Param> audio {
+        audioOffset, gain,
+        numberParam("speed", "How fast an audio file plays; 2 is twice as fast.", minClipSpeed, maxClipSpeed),
+        numberParam("tempo", "The audio file's own tempo in BPM. The clip then follows the project tempo instead of `speed`. 0 turns this off.", 0, 999),
+        numberParam("pitch", "Transposes an audio file, in semitones.", -24, 24),
+        booleanParam("keepPitch", "Whether an audio file keeps its pitch at another speed (default), or changes it as on tape."),
+        booleanParam("reverse", "Play an audio file backwards."),
+        integerParam("fadeIn", "Fade-in of an audio clip in ticks.", 0, maxTick),
+        integerParam("fadeOut", "Fade-out of an audio clip in ticks.", 0, maxTick) };
+    const auto withAudio = [&](std::vector<Param> list) { list.insert(list.end(), audio.begin(), audio.end()); return list; };
 
     r.add({ "track.add", "Add playlist track", "Adds a playlist track.", { stringParam("name", "Name."), colourParam() },
         [](Project& p, const Args& a, juce::var& out) {
@@ -79,10 +98,10 @@ void registerPlaylistCommands(CommandRegistry& r) {
         } });
 
     r.add({ "clips.add", "Add clips", "Places patterns, audio files or automation on the playlist and returns the clip ids.", {
-        listParam("clips", "Clips to add.", {
+        listParam("clips", "Clips to add.", withAudio({
             stringParam("kind", "What the clip plays.").oneOf({ "pattern", "audio", "automation" }).asRequired(),
             idParam("source", "Pattern, sample or automation id.").asRequired(),
-            track.asRequired(), start.asRequired(), length, offset, audioOffset, gain, mute }).asRequired() },
+            track.asRequired(), start.asRequired(), length, offset, mute })).asRequired() },
         [](Project& p, const Args& a, juce::var& out) {
             std::vector<Id> ids;
             for (const auto& item : a.list("clips")) {
@@ -108,8 +127,8 @@ void registerPlaylistCommands(CommandRegistry& r) {
             return juce::Result::ok();
         } });
 
-    r.add({ "clips.set", "Edit clips", "Moves, resizes or mutes clips; omitted fields stay as they are.", {
-        listParam("clips", "Clips by id.", { idParam("id", "Clip id.").asRequired(), track, start, length, offset, audioOffset, gain, mute }).asRequired() },
+    r.add({ "clips.set", "Edit clips", "Moves, resizes or mutes clips and changes how audio clips sound; omitted fields stay as they are.", {
+        listParam("clips", "Clips by id.", withAudio({ idParam("id", "Clip id.").asRequired(), track, start, length, offset, mute })).asRequired() },
         [](Project& p, const Args& a, juce::var&) {
             for (const auto& item : a.list("clips")) {
                 const Args values(item);
@@ -148,10 +167,13 @@ void registerPlaylistCommands(CommandRegistry& r) {
             right.start = at;
             right.length -= cut;
             if (c->kind == ClipKind::audio)
-                right.audioOffset += cut * 60.0 / (p.bpm * ticksPerBeat);
+                right.audioOffset += cut * 60.0 / (p.bpm * ticksPerBeat) * p.speedOf(*c);
             else
                 right.offset += cut;
             c->length = cut;
+            c->fadeIn = std::min(c->fadeIn, cut); // each half keeps the fade at its outer end
+            c->fadeOut = right.fadeIn = 0;
+            right.fadeOut = std::min(right.fadeOut, right.length);
             out = makeArgs({ { "id", right.id } });
             clips.push_back(right);
             edit::sortClips(p);

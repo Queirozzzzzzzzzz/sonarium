@@ -58,6 +58,8 @@ const Sample* Project::findSample(Id id) const { return findById(samples, id); }
 const MixerTrack* Project::findMixerTrack(Id id) const { return findById(mixer, id); }
 const PlaylistTrack* Project::findTrack(Id id) const { return findById(tracks, id); }
 const Automation* Project::findAutomation(Id id) const { return findById(automations, id); }
+double Project::speedOf(const Clip& c) const { return std::clamp(c.tempo > 0.0 ? bpm / c.tempo : c.speed, minClipSpeed, maxClipSpeed); }
+
 const Clip* Project::findClip(Id id) const { return findById(*clips, id); }
 
 const Device* Project::findDevice(Id id) const {

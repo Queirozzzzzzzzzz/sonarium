@@ -1,11 +1,12 @@
 #pragma once
 
-#include "audio/SampleData.h"
+#include "audio/TimeStretch.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_events/juce_events.h>
 
 #include <map>
+#include <set>
 
 namespace sonarium {
 
@@ -26,6 +27,14 @@ public:
     SamplePtr getNow(const juce::String& path);
     State state(const juce::String& path) const;
 
+    /** The same for a stretched, transposed or reversed version of a file. */
+    using VariantKey = std::pair<juce::String, SampleVariant>;
+    SamplePtr get(const juce::String& path, const SampleVariant&);
+    SamplePtr getNow(const juce::String& path, const SampleVariant&);
+    /** Forgets all other variants and cancels those still being made. */
+    void keepVariants(const std::set<VariantKey>&);
+    bool preparing() const;
+
     /** Forgets failures and unused samples, so that they are looked up again. */
     void refresh();
 
@@ -37,10 +46,12 @@ public:
 
 private:
     struct Entry { State state = State::loading; SamplePtr data; };
+    struct Variant { SamplePtr data; std::shared_ptr<std::atomic<bool>> cancelled; };
     SamplePtr decode(const juce::String& path);
 
     juce::AudioFormatManager formats;
     std::map<juce::String, Entry> entries;
+    std::map<VariantKey, Variant> variants;
     juce::ThreadPool pool { juce::ThreadPoolOptions {}.withThreadName("Samples").withNumberOfThreads(2) };
     JUCE_DECLARE_WEAK_REFERENCEABLE(SampleLibrary)
 };

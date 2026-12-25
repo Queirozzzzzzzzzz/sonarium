@@ -1,3 +1,4 @@
+#include "audio/Slices.h"
 #include "audio/effects/EqCurve.h"
 #include "modules/Panels.h"
 #include "modules/browser/Browser.h"
@@ -16,6 +17,7 @@ struct Group { const char* title; std::vector<const char*> params; };
 const std::map<juce::String, std::vector<Group>>& layouts() {
     static const std::map<juce::String, std::vector<Group>> all {
         { "sampler", { { "Sample", { "gain", "root", "tune", "start", "reverse", "oneShot" } }, { "Envelope", { "attack", "decay", "sustain", "release" } }, { "Tone", { "cutoff" } } } },
+        { "slicer", { { "Slices", { "mode", "sensitivity", "parts" } }, { "Sound", { "gain", "tune", "reverse" } }, { "Shape", { "attack", "release", "gate" } } } },
         { "synth", { { "Oscillator 1", { "osc1Wave", "osc1Octave" } }, { "Oscillator 2", { "osc2Wave", "osc2Octave", "osc2Detune" } }, { "Blend", { "oscMix", "noise" } },
                      { "Unison", { "unison", "spread" } }, { "Filter", { "cutoff", "resonance", "envAmount", "drive" } },
                      { "Filter envelope", { "filterAttack", "filterDecay", "filterSustain", "filterRelease" } },
@@ -103,8 +105,13 @@ public:
             addAndMakeVisible(power);
         else
             addAndMakeVisible(keys);
-        if (type->id == "sampler" || type->id == "eq")
+        if (usesSample() || type->id == "eq")
             addAndMakeVisible(display);
+        if (type->id == "slicer") {
+            toPattern.setTooltip("Adds notes that play the loop in the current pattern, in time with the project");
+            toPattern.onClick = [this] { if (const auto* c = channel()) session.sliceToPattern(c->id); };
+            addAndMakeVisible(toPattern);
+        }
         for (size_t i = 0; i < type->params.size(); ++i)
             createControl((int) i);
         layout();
@@ -130,7 +137,7 @@ public:
         paint::toolbar(g, getLocalBounds().withHeight(headerHeight), t);
         g.setFont(Theme::font(11.5f));
         g.setColour(t.textMuted);
-        g.drawText(type->description, getLocalBounds().withHeight(headerHeight).withTrimmedLeft(type->kind == DeviceType::Kind::effect ? 38 : 10).withTrimmedRight(110), juce::Justification::centredLeft);
+        g.drawText(type->description, getLocalBounds().withHeight(headerHeight).withTrimmedLeft(type->kind == DeviceType::Kind::effect ? 38 : 10).withTrimmedRight(type->id == "slicer" ? 216 : 110), juce::Justification::centredLeft);
         for (const auto& box : boxes) {
             const auto r = box.area.toFloat();
             g.setColour(t.surface);
@@ -149,7 +156,7 @@ public:
 
     bool isInterestedInDragSource(const SourceDetails& d) override {
         const auto item = DragItem::from(d);
-        return type->id == "sampler" && item && item->type == DragItem::Type::sample;
+        return usesSample() && item && item->type == DragItem::Type::sample;
     }
     void itemDropped(const SourceDetails& d) override {
         if (const auto* c = channel())
@@ -157,6 +164,8 @@ public:
     }
 
 private:
+    bool usesSample() const { return type->id == "sampler" || type->id == "slicer"; }
+
     /** The waveform of a sampler or the curve of an equalizer. */
     struct Display : juce::Component, juce::SettableTooltipClient {
         explicit Display(Editor& e) : editor(e) {}
@@ -212,6 +221,10 @@ private:
                 g.drawText(editor.session.samples().state(sample->path) == SampleLibrary::State::missing ? sample->name + " was not found. Click to locate it" : "Loading...", r, juce::Justification::centred);
                 return;
             }
+            if (editor.type->id == "slicer") {
+                paintSlices(g, *data, d, r, t);
+                return;
+            }
             const bool reversed = d.params[sampler::reverse] > 0.5f;
             drawWaveform(g, r, *data, reversed ? 1.0 : 0.0, reversed ? 0.0 : 1.0, t.lcdText.withAlpha(0.9f));
             const float x = r.getX() + r.getWidth() * d.params[sampler::start];
@@ -226,17 +239,54 @@ private:
             g.setColour(t.lcdText);
             g.drawText(label, tag, juce::Justification::centred);
         }
+        void paintSlices(juce::Graphics& g, const SampleData& data, const Device& d, juce::Rectangle<float> r, const Theme& t) {
+            drawWaveform(g, r, data, 0.0, 1.0, t.lcdText.withAlpha(0.9f));
+            const auto slices = slicesFor(data, d.params);
+            g.setFont(Theme::font(9.5f));
+            for (int i = 0; i < slices.count; ++i) {
+                const float x = r.getX() + r.getWidth() * (float) slices.starts[(size_t) i] / (float) data.length();
+                const float next = r.getX() + r.getWidth() * (float) slices.starts[(size_t) i + 1] / (float) data.length();
+                if (i == held) {
+                    g.setColour(t.accentBright.withAlpha(0.35f));
+                    g.fillRect(juce::Rectangle<float>(x, r.getY(), next - x, r.getHeight()));
+                }
+                g.setColour(t.playhead.withAlpha(0.9f));
+                g.fillRect(x, r.getY(), 1.2f, r.getHeight());
+                if (next - x > 22.0f)
+                    g.drawText(keyName(firstSliceKey + i), juce::Rectangle<float>(x + 3.0f, r.getY(), 30.0f, 11.0f), juce::Justification::centredLeft);
+            }
+        }
+        void mouseUp(const juce::MouseEvent&) override {
+            if (held >= 0)
+                editor.session.playNote(playing, firstSliceKey + held, 0.0f, false);
+            held = -1;
+            repaint();
+        }
         void mouseDown(const juce::MouseEvent& e) override {
-            if (editor.type->id != "sampler")
+            if (! editor.usesSample())
                 return;
             const auto* c = editor.channel();
             const auto* sample = c != nullptr ? editor.session.project().findSample(c->sample) : nullptr;
+            const auto data = sample != nullptr ? editor.session.samples().get(sample->path) : nullptr;
+            if (editor.type->id == "slicer" && data != nullptr && ! e.mods.isPopupMenu()) { // hear one piece
+                const auto slices = slicesFor(*data, editor.device()->params);
+                const int at = (int) ((e.position.x - 5.0f) / juce::jmax(1.0f, (float) getWidth() - 10.0f) * (float) data->length());
+                held = 0;
+                while (held + 1 < slices.count && slices.starts[(size_t) held + 1] <= at)
+                    ++held;
+                playing = c->id;
+                editor.session.playNote(playing, firstSliceKey + held, 0.9f, true);
+                repaint();
+                return;
+            }
             if (! e.mods.isPopupMenu() && sample != nullptr && editor.session.samples().get(sample->path) != nullptr)
                 editor.session.previewSample(sample->path);
             else
                 editor.chooseSample();
         }
         Editor& editor;
+        Id playing = 0;
+        int held = -1;
     };
 
     struct Control { std::unique_ptr<juce::Component> component; juce::String label; juce::Rectangle<int> cell; std::function<void(float)> update; };
@@ -259,7 +309,7 @@ private:
         const auto& spec = type->params[(size_t) index];
         Control control;
         control.label = spec.name;
-        if (spec.scale == ParamSpec::Scale::choice && spec.choices.size() == 2) {
+        if (spec.scale == ParamSpec::Scale::choice && spec.choices[0] == "Off") {
             auto button = std::make_unique<juce::ToggleButton>();
             auto* raw = button.get();
             raw->setTitle(spec.name);
@@ -339,6 +389,7 @@ private:
         display.setBounds(6, top, width - 12, 90);
         power.setBounds(6, 3, 24, 23);
         presets.setBounds(width - 96, 3, 90, 23);
+        toPattern.setBounds(width - 206, 3, 106, 23);
         setSize(width, y);
     }
 
@@ -390,7 +441,7 @@ private:
     const Id id;
     const DeviceType* type;
     ToolButton power { "Power", Icon::power, "Turn the effect on or off" };
-    juce::TextButton presets { "Presets" };
+    juce::TextButton presets { "Presets" }, toPattern { "Add to pattern" };
     Display display { *this };
     PianoKeys keys;
     std::vector<Control> controls;

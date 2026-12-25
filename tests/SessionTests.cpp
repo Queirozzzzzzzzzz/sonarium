@@ -185,6 +185,28 @@ struct SessionTests : juce::UnitTest {
             s.preferences().setSampleFolders({});
         }
 
+        beginTest("Slicing a file is one step and fits the tempo");
+        {
+            Session s;
+            s.newProject(false);
+            const auto before = s.project();
+            s.sliceFile("factory:Nature/Wind Chimes.wav");
+            expectEquals((int) s.project().patterns.size(), (int) before.patterns.size() + 1);
+            expectEquals(s.project().patterns.back().name, juce::String("Wind Chimes"));
+            const auto& channel = s.project().channels.back();
+            expect(channel.instrument.type == "slicer" && s.currentChannel() == channel.id);
+            const auto& notes = s.project().findPattern(s.currentPattern())->notesFor(channel.id);
+            expect(! notes.empty() && notes.front().start == 0 && notes.front().key == 60);
+            expectEquals(notes.back().end() % ticksPerBeat, 0, "the loop ends on a beat");
+            s.sliceToPattern(channel.id);
+            expectEquals(s.project().findPattern(s.currentPattern())->notesFor(channel.id).size(), notes.size(), "slicing again replaces the notes");
+            while (s.projectStore().undoLabel() == "Slice loop")
+                s.undo();
+            auto restored = s.project();
+            restored.nextId = before.nextId; // ids are never used twice
+            expect(restored == before);
+        }
+
         beginTest("Presets");
         for (const auto& type : deviceTypes()) {
             for (const auto& preset : Presets::list(type.id)) {

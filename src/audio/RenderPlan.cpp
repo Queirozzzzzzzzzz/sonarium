@@ -97,6 +97,13 @@ static bool anySolo(const Items& items) {
     return std::any_of(items.begin(), items.end(), [](const auto& x) { return x.solo; });
 }
 
+SampleVariant variantFor(const Project& project, const Clip& clip) {
+    // Rounded, so that equal settings share one version.
+    const double speed = std::round(project.speedOf(clip) * 1.0e6) / 1.0e6;
+    const double tape = clip.keepPitch ? 0.0 : 12.0 * std::log2(speed);
+    return { speed, clip.pitch + tape, clip.reverse };
+}
+
 std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const PlaybackSettings& settings, const SampleSource& samples, PluginProvider* plugins) {
     auto plan = std::make_unique<RenderPlan>();
     std::map<std::pair<Id, juce::String>, int> slots; // volume and panning of channels and tracks
@@ -115,9 +122,9 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
         deviceSlots[d.id] = params.first;
         return params;
     };
-    const auto sampleOf = [&](Id id) {
+    const auto sampleOf = [&](Id id, const SampleVariant& variant = {}) {
         const auto* sample = project.findSample(id);
-        return sample != nullptr ? samples(sample->path) : SamplePtr();
+        return sample != nullptr ? samples(sample->path, variant) : SamplePtr();
     };
     addSlots({ (float) project.bpm }); // RenderPlan::tempoSlot
 
@@ -209,8 +216,8 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
             if (const auto found = patternIndex.find(clip.source); found != patternIndex.end())
                 plan->patternClips.push_back({ clip.start, clip.end(), clip.offset, found->second });
         } else if (clip.kind == ClipKind::audio) {
-            if (auto sample = sampleOf(clip.source); sample != nullptr)
-                plan->audioClips.push_back({ clip.id, clip.start, clip.end(), clip.audioOffset, clip.gain, trackOrMaster(t->mixerTrack), std::move(sample) });
+            if (auto sample = sampleOf(clip.source, variantFor(project, clip)); sample != nullptr)
+                plan->audioClips.push_back({ clip.id, clip.start, clip.end(), clip.audioOffset / project.speedOf(clip), clip.gain, trackOrMaster(t->mixerTrack), clip.fadeIn, clip.fadeOut, std::move(sample) });
         } else if (const auto* automation = project.findAutomation(clip.source)) {
             automationClips[automation->id].push_back({ clip.start, clip.end(), clip.offset, *automation });
         }

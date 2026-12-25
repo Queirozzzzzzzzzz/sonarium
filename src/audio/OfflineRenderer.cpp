@@ -5,9 +5,12 @@ namespace sonarium {
 OfflineRenderer::OfflineRenderer(const Project& p, const RenderOptions& o, SampleLibrary& library, PluginProvider* plugins)
     : project(p), options(o) {
     for (const auto& sample : project.samples)
-        samples[sample.path] = library.getNow(sample.path);
-    engine = std::make_unique<Engine>([this](const juce::String& path) {
-        const auto found = samples.find(path);
+        samples[{ sample.path, {} }] = library.getNow(sample.path);
+    for (const auto& clip : *project.clips) // before the export moves to its own thread
+        if (const auto* sample = clip.kind == ClipKind::audio ? project.findSample(clip.source) : nullptr)
+            samples[{ sample->path, variantFor(project, clip) }] = library.getNow(sample->path, variantFor(project, clip));
+    engine = std::make_unique<Engine>([this](const juce::String& path, const SampleVariant& variant) {
+        const auto found = samples.find({ path, variant });
         return found != samples.end() ? found->second : SamplePtr();
     }, plugins);
     engine->setProject(project);

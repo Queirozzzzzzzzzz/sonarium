@@ -98,6 +98,8 @@ struct PlaylistTrack {
 
 enum class ClipKind { pattern, audio, automation };
 
+constexpr double minClipSpeed = 0.25, maxClipSpeed = 4.0;
+
 struct Clip {
     Id id = 0;
     ClipKind kind = ClipKind::pattern;
@@ -106,7 +108,13 @@ struct Clip {
     int start = 0, length = ticksPerBeat * 4;
     int offset = 0;             // ticks skipped at the start of a pattern or automation
     double audioOffset = 0.0;   // seconds skipped at the start of an audio file
-    float gain = 1.0f;          // audio clips
+    float gain = 1.0f;          // this and the following: audio clips
+    double speed = 1.0;         // how fast the file plays, unless it follows the tempo
+    double tempo = 0.0;         // the file's own tempo in BPM, to follow the project's; 0 to ignore it
+    float pitch = 0.0f;         // semitones
+    bool keepPitch = true;      // false: the pitch follows the speed, as on tape
+    bool reverse = false;
+    int fadeIn = 0, fadeOut = 0; // ticks
     bool mute = false;
     int end() const { return start + length; }
     bool operator==(const Clip&) const = default;
@@ -161,6 +169,9 @@ struct Project {
     const Automation* findAutomation(Id) const;
     const Clip* findClip(Id) const;
     const Device* findDevice(Id) const; // instruments and effects
+
+    /** How fast an audio clip plays its file; follows the project tempo, but not tempo automation. */
+    double speedOf(const Clip&) const;
 
     /** The parameter that automation of `target` and `param` controls, or nullptr. */
     const ParamSpec* findParam(Id target, const juce::String& param) const;

@@ -1,6 +1,7 @@
 #include "TestSupport.h"
 
 #include "audio/AudioExport.h"
+#include "audio/Slices.h"
 
 #include <cstdlib>
 #include <new>
@@ -34,7 +35,7 @@ namespace {
 struct ImpulseRig {
     test::Session session;
     SamplePtr impulse;
-    Engine engine { [this](const juce::String&) { return impulse; } };
+    Engine engine { [this](const juce::String&, const SampleVariant&) { return impulse; } };
     Id channel, pattern;
 
     explicit ImpulseRig(double sampleRate) {
@@ -233,7 +234,7 @@ struct EngineTests : juce::UnitTest {
             s.run("mixer.send", makeArgs({ { "track", a }, { "target", b }, { "amount", 0.5 } }));
             s.addNote(rig.pattern, rig.channel, 240);
             const auto render = [&] {
-                Engine engine([&](const juce::String&) { return rig.impulse; }, &provider);
+                Engine engine([&](const juce::String&, const SampleVariant&) { return rig.impulse; }, &provider);
                 engine.prepare(48000.0);
                 engine.setProject(s.project());
                 PlaybackSettings settings;
@@ -275,7 +276,7 @@ struct EngineTests : juce::UnitTest {
         {
             test::Session s;
             SampleLibrary library;
-            Engine engine([&](const juce::String& p) { return library.getNow(p); });
+            Engine engine([&](const juce::String& p, const SampleVariant& v) { return library.getNow(p, v); });
             engine.prepare(44100.0);
             const auto synthChannel = s.channel(4);
             s.run("channel.set", makeArgs({ { "channel", synthChannel }, { "params", makeArgs({ { "release", 5 }, { "sustain", 1 } }) } }));
@@ -338,6 +339,118 @@ struct EngineTests : juce::UnitTest {
             expectWithinAbsoluteError(valueAt(0, 48000), 0.0f, 1.0e-6f, "after the end");
         }
 
+        beginTest("Stretching and transposing audio");
+        {
+            constexpr double rate = 44100.0;
+            SampleData tone;
+            tone.sampleRate = rate;
+            tone.audio.setSize(2, 88200);
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < 88200; ++i)
+                    tone.audio.setSample(c, i, 0.5f * (float) std::sin(juce::MathConstants<double>::twoPi * 440.0 * i / rate));
+            for (const double speed : { 0.25, 0.5, 0.8, 1.0, 1.37, 2.0, 4.0 })
+                for (const double pitch : { -12.0, 0.0, 7.0 }) {
+                    const auto made = makeVariant(tone, { speed, pitch, false });
+                    const auto what = juce::String(speed) + "x, " + juce::String(pitch) + " semitones";
+                    expect(std::abs(made->length() - 88200 / speed) <= 3, what + ": length " + juce::String(made->length()));
+                    const double expected = 440.0 * std::pow(2.0, pitch / 12.0);
+                    // Short enough that rounding to whole samples between pieces does not add up.
+                    const int from = made->length() / 4, count = std::min(22050, made->length() / 2);
+                    expectWithinAbsoluteError(levelAt(made->audio, from, count, expected, rate, 1), 0.5f, 0.06f, what);
+                    expect(made->audio.getMagnitude(0, made->length()) < 0.75f, what + ": peak");
+                }
+            // A click stays where it belongs.
+            SampleData click;
+            click.sampleRate = rate;
+            click.audio.setSize(1, 44100);
+            click.audio.clear();
+            for (int i = 0; i < 200; ++i)
+                click.audio.setSample(0, 22050 + i, 1.0f - (float) i / 200.0f);
+            const auto slow = makeVariant(click, { 0.5, 0.0, false });
+            int loudest = 0;
+            for (int i = 0; i < slow->length(); ++i)
+                if (std::abs(slow->audio.getSample(0, i)) > std::abs(slow->audio.getSample(0, loudest)))
+                    loudest = i;
+            expect(std::abs(loudest - 44100) < 900, "click at " + juce::String(loudest));
+            const auto reversed = makeVariant(click, { 1.0, 0.0, true });
+            expectWithinAbsoluteError(reversed->audio.getSample(0, 44099 - 22050), 1.0f, 1.0e-6f);
+            expect(makeVariant(click, { 0.5, 0.0, false }, std::make_unique<std::atomic<bool>>(true).get()) == nullptr);
+            expectWithinAbsoluteError(guessTempo(3.75, "Loop"), 128.0, 0.01);
+            expectWithinAbsoluteError(guessTempo(1.0, "Beat_93.5 BPM dry"), 93.5, 0.01);
+            for (const int tiny : { 1, 7, 300 }) {
+                SampleData small;
+                small.audio.setSize(1, tiny);
+                small.audio.clear();
+                small.audio.setSample(0, 0, 1.0f);
+                for (const double speed : { 0.25, 4.0 }) {
+                    const auto made = makeVariant(small, { speed, 5.0, true });
+                    expect(made != nullptr && made->length() >= 1 && std::isfinite(made->audio.getMagnitude(0, made->length())));
+                }
+            }
+        }
+
+        beginTest("Audio clips fade, follow the tempo and keep their place when split");
+        {
+            test::Session s;
+            SampleLibrary library;
+            const juce::TemporaryFile file(".wav");
+            {
+                juce::WavAudioFormat format;
+                std::unique_ptr<juce::OutputStream> stream = file.getFile().createOutputStream();
+                const auto writer = format.createWriterFor(stream, juce::AudioFormatWriterOptions {}.withSampleRate(48000).withNumChannels(1).withBitsPerSample(24));
+                juce::AudioBuffer<float> tone(1, 96000); // one bar at 120 BPM; the second half is twice as loud
+                for (int i = 0; i < 96000; ++i)
+                    tone.setSample(0, i, (i < 48000 ? 0.25f : 0.5f) * (float) std::sin(juce::MathConstants<double>::twoPi * 440.0 * i / 48000.0));
+                writer->writeFromAudioSampleBuffer(tone, 0, 96000);
+            }
+            const auto sample = s.run("sample.add", makeArgs({ { "path", file.getFile().getFullPathName() } })).id();
+            const auto clip = (int) s.addClip("audio", sample, s.track(), 0, 3840).output["ids"][0];
+            const auto set = [&](std::initializer_list<std::pair<const char*, juce::var>> values) {
+                auto* o = new juce::DynamicObject();
+                o->setProperty("id", clip);
+                for (const auto& [name, value] : values)
+                    o->setProperty(name, value);
+                expect(s.run("clips.set", makeArgs({ { "clips", juce::Array<juce::var> { juce::var(o) } } })).ok());
+            };
+            const auto level = [&](const juce::AudioBuffer<float>& b, double seconds) { return b.getMagnitude(0, (int) (seconds * 48000), 2400); };
+            const auto render = [&] {
+                RenderOptions options;
+                options.sampleRate = 48000;
+                return OfflineRenderer(s.project(), options, library).renderToBuffer();
+            };
+            const auto plain = render();
+            const float quiet = level(plain, 0.5), loud = level(plain, 1.5);
+            expectWithinAbsoluteError(loud / quiet, 2.0f, 0.01f);
+
+            set({ { "fadeIn", 960 }, { "fadeOut", 960 } });
+            auto audio = render();
+            expect(level(audio, 0.0) < quiet * 0.2f && level(audio, 1.94) < loud * 0.2f);
+            expectWithinAbsoluteError(level(audio, 0.225), quiet * 0.7071f, quiet * 0.08f, "the middle of the fade");
+            expectWithinAbsoluteError(level(audio, 0.75), quiet, quiet * 0.01f);
+
+            set({ { "fadeIn", 0 }, { "fadeOut", 0 }, { "reverse", true } });
+            audio = render();
+            expectWithinAbsoluteError(level(audio, 0.5), loud, loud * 0.01f);
+            expectWithinAbsoluteError(level(audio, 1.5), quiet, quiet * 0.01f);
+
+            set({ { "reverse", false }, { "tempo", 120 } });
+            s.run("project.set", makeArgs({ { "bpm", 90 } })); // one bar now lasts 2.667 s
+            audio = render();
+            expectWithinAbsoluteError(level(audio, 1.2), quiet, quiet * 0.05f);
+            expectWithinAbsoluteError(level(audio, 1.45), loud, loud * 0.05f);
+            expectWithinAbsoluteError(level(audio, 2.55), loud, loud * 0.05f);
+            expect(levelAt(audio, 72000, 48000, 440.0, 48000.0) > loud * 0.9f, "the pitch stays");
+
+            expect(s.run("clip.split", makeArgs({ { "clip", clip }, { "at", 1920 } })).ok());
+            const auto& clips = *s.project().clips;
+            expectWithinAbsoluteError(clips[1].audioOffset, 1.0, 1.0e-6);
+            audio = render();
+            expectWithinAbsoluteError(level(audio, 1.2), quiet, quiet * 0.05f, "split");
+            expectWithinAbsoluteError(level(audio, 1.45), loud, loud * 0.05f, "split");
+            auto copy = s.project();
+            expect(ProjectSerializer::fromVar(ProjectSerializer::toVar(s.project()), copy).wasOk() && copy == s.project());
+        }
+
         beginTest("Automation controls parameters and holds its last value");
         {
             test::Session s;
@@ -353,7 +466,7 @@ struct EngineTests : juce::UnitTest {
             s.addClip("automation", tempo, s.track(1), 0, 3840);
             s.run("automation.set", makeArgs({ { "automation", tempo }, { "points", juce::Array<juce::var> {
                 makeArgs({ { "tick", 0 }, { "value", tempoSpec().normalise(240.0f) } }) } } }));
-            Engine engine([](const juce::String&) { return SamplePtr(); });
+            Engine engine([](const juce::String&, const SampleVariant&) { return SamplePtr(); });
             engine.prepare(48000.0);
             engine.setProject(s.project());
             PlaybackSettings p;
@@ -442,6 +555,47 @@ struct DeviceTests : juce::UnitTest {
                 audio.copyFrom(0, b * maxBlockSize, block, 0, 0, maxBlockSize);
             }
             expectWithinAbsoluteError(levelAt(audio, 1000, 9000, 880.0, rate), 1.0f, 0.02f);
+        }
+
+        beginTest("The slicer finds hits and plays them one by one");
+        {
+            constexpr double rate = 48000.0;
+            auto loop = std::make_shared<SampleData>();
+            loop->sampleRate = rate;
+            loop->audio.setSize(1, 96000); // 2 s: four beats at 120 BPM
+            loop->audio.clear();
+            juce::Random random(9);
+            const std::vector<int> hits { 0, 24000, 36000, 48000, 72000 };
+            for (size_t h = 0; h < hits.size(); ++h)
+                for (int i = 0; i < 9000; ++i)
+                    loop->audio.addSample(0, hits[h] + i, (0.3f + 0.1f * (float) h) * std::exp(-(float) i / 1500.0f) * (random.nextFloat() * 2.0f - 1.0f));
+            loop->onsets = findOnsets(loop->audio, rate);
+            auto params = findDeviceType("slicer")->defaults();
+            auto slices = slicesFor(*loop, params);
+            expectEquals(slices.count, 5);
+            for (int i = 0; i < std::min(5, slices.count); ++i)
+                expect(std::abs(slices.starts[(size_t) i] - hits[(size_t) i]) < 120, "slice " + juce::String(i) + " at " + juce::String(slices.starts[(size_t) i]));
+            params[slicer::mode] = 1.0f;
+            params[slicer::parts] = 8.0f;
+            slices = slicesFor(*loop, params);
+            expect(slices.count == 8 && slices.starts[3] == 36000 && slices.starts[8] == 96000);
+
+            const auto slicerDevice = createInstrument("slicer");
+            slicerDevice->prepare(rate);
+            ProcessContext context { params, loop.get() };
+            const auto play = [&](int key) {
+                juce::AudioBuffer<float> out(2, 12000);
+                out.clear();
+                const NoteEvent on { 0, true, key, 1.0f, 1 };
+                slicerDevice->process(out, 12000, { &on, 1 }, context);
+                slicerDevice->stopNotes(true);
+                return out;
+            };
+            const auto third = play(firstSliceKey + 3);
+            for (int i = 100; i < 9000; i += 700)
+                expectWithinAbsoluteError(third.getSample(0, i), loop->audio.getSample(0, 36000 + i), 1.0e-4f);
+            expectEquals(play(firstSliceKey - 1).getMagnitude(0, 12000), 0.0f);
+            expectEquals(play(firstSliceKey + 8).getMagnitude(0, 12000), 0.0f);
         }
 
         beginTest("Equalizer bands reach their gain");
@@ -596,7 +750,7 @@ struct RealtimeTests : juce::UnitTest {
         const auto a = s.run("automation.add", makeArgs({ { "target", s.project().channels[4].instrument.id }, { "param", "cutoff" } })).id();
         s.addClip("automation", a, s.track(2), 0, 7680);
 
-        Engine engine([&](const juce::String& p) { return library.getNow(p); });
+        Engine engine([&](const juce::String& p, const SampleVariant& v) { return library.getNow(p, v); });
         engine.prepare(44100.0);
         PlaybackSettings playback;
         playback.songMode = playback.metronome = true;

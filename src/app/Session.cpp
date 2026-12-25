@@ -1,6 +1,7 @@
 #include "app/Session.h"
 
 #include "ai/CommandScript.h"
+#include "audio/Slices.h"
 #include "project/FactoryContent.h"
 #include "project/MidiFiles.h"
 #include "project/ProjectFile.h"
@@ -8,7 +9,7 @@
 namespace sonarium {
 
 Session::Session()
-    : engine([this](const juce::String& path) { return library.get(path); }, &pluginHost),
+    : engine([this](const juce::String& path, const SampleVariant& variant) { return library.get(path, variant); }, &pluginHost),
       host(engine, recorder), recovery(appDataFolder().getChildFile("Recovery")) {
     FactoryContent::unpack();
     store.addListener(this);
@@ -69,6 +70,11 @@ void Session::projectChanged(const Project& before, const Project& now) {
     playback.pattern = pattern;
     pluginHost.follow(now);
     engine.setProject(now);
+    std::set<SampleLibrary::VariantKey> variants;
+    for (const auto& clip : *now.clips)
+        if (const auto* sample = clip.kind == ClipKind::audio ? now.findSample(clip.source) : nullptr)
+            variants.insert({ sample->path, variantFor(now, clip) });
+    library.keepVariants(variants);
     if (oldPattern != pattern)
         engine.setPlayback(playback);
     listeners.call([&](Listener& l) { l.projectChanged(before, now); });
@@ -253,7 +259,8 @@ void Session::finishRecording() {
     }
     // Place the take on the first track that is free there.
     const auto& p = project();
-    const double latency = host.roundTripLatency() / engine.sampleRate();
+    // The player heard the song late by the device and by slow plugins.
+    const double latency = (host.roundTripLatency() + engine.latencyOf(p.master().id)) / engine.sampleRate();
     const int length = std::max(ticksPerStep, (int) ((recorded / engine.sampleRate() - latency) * p.bpm / 60.0 * ticksPerBeat));
     const auto isFree = [&](Id track) {
         return std::none_of(p.clips->begin(), p.clips->end(), [&](const Clip& c) {
@@ -408,6 +415,54 @@ Id Session::addSampleChannel(const juce::String& path) {
     if (id != 0)
         selectChannel(id);
     return id;
+}
+
+void Session::sliceToPattern(Id id) {
+    store.beginTransaction("Slice loop");
+    addSliceNotes(id);
+    store.commitTransaction();
+}
+
+void Session::addSliceNotes(Id id) {
+    const auto* c = project().findChannel(id);
+    const auto* sample = c != nullptr && c->instrument.type == "slicer" ? project().findSample(c->sample) : nullptr;
+    const auto data = sample != nullptr ? library.getNow(sample->path) : nullptr;
+    if (data == nullptr) {
+        post("Choose a sound for the slicer first", true);
+        return;
+    }
+    const auto slices = slicesFor(*data, c->instrument.params);
+    const double beats = std::max(1.0, std::round(data->seconds() * guessTempo(data->seconds(), sample->name) / 60.0));
+    const int length = (int) std::min(256.0, beats) * ticksPerBeat;
+    juce::Array<juce::var> notes;
+    for (int i = 0; i < slices.count; ++i) {
+        const auto tick = [&](int slice) { return (int) std::lround((double) slices.starts[(size_t) slice] / data->length() * length); };
+        notes.add(makeArgs({ { "start", tick(i) }, { "length", std::max(1, tick(i + 1) - tick(i)) }, { "key", firstSliceKey + i }, { "velocity", 0.8f } }));
+    }
+    std::vector<Id> old;
+    for (const auto& n : project().findPattern(pattern)->notesFor(id))
+        old.push_back(n.id);
+    if (! old.empty())
+        run("notes.remove", makeArgs({ { "pattern", pattern }, { "channel", id }, { "ids", makeIdList(old) } }));
+    if (project().findPattern(pattern)->steps * ticksPerStep < length)
+        run("pattern.set", makeArgs({ { "pattern", pattern }, { "steps", length / ticksPerStep } }));
+    run("notes.add", makeArgs({ { "pattern", pattern }, { "channel", id }, { "notes", notes } }));
+    selectChannel(id);
+    post("Cut into " + juce::String(slices.count) + " slices");
+}
+
+void Session::sliceFile(const juce::String& path) {
+    const auto name = path.replaceCharacter('\\', '/').fromLastOccurrenceOf("/", false, false).upToLastOccurrenceOf(".", false, false);
+    store.beginTransaction("Slice loop");
+    const auto target = run("pattern.add", makeArgs({ { "name", name } })).id();
+    const auto id = run("channel.add", makeArgs({ { "instrument", "slicer" }, { "sample", path } })).id();
+    if (target == 0 || id == 0) {
+        store.rollbackTransaction();
+        return;
+    }
+    selectPattern(target);
+    addSliceNotes(id);
+    store.commitTransaction();
 }
 
 juce::Result Session::importMidi(const juce::File& file) {

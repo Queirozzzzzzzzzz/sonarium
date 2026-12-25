@@ -30,7 +30,7 @@ public:
 private:
     Project project;
     RenderOptions options;
-    std::map<juce::String, SamplePtr> samples;
+    std::map<SampleLibrary::VariantKey, SamplePtr> samples;
     std::unique_ptr<Engine> engine;
 };
 

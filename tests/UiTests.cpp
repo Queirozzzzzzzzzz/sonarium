@@ -1,6 +1,7 @@
 #include "TestSupport.h"
 
 #include "audio/OfflineRenderer.h"
+#include "modules/playlist/ClipSettings.h"
 #include "ui/layouts/MainWindow.h"
 
 using namespace sonarium;
@@ -140,6 +141,52 @@ struct UiTests : juce::UnitTest {
             expect(clips().front().start == first.start && clips().front().track == first.track);
             click(app, "playlistGrid", { 310.0f, 60.0f }, right);
             expectEquals((int) clips().size(), 0);
+        }
+
+        beginTest("Audio clips: fades, settings and speed");
+        {
+            App app;
+            app.main().perform(app::newEmptyProject);
+            const auto sample = app.session->run("sample.add", makeArgs({ { "path", app.project().samples.empty() ? juce::String("factory:Drums/Kick Deep.wav") : app.project().samples.front().path } })).id();
+            const auto track = app.project().tracks.front().id;
+            const auto clip = (Id) (int) app.session->run("clips.add", makeArgs({ { "clips", juce::Array<juce::var> { makeArgs({ { "kind", "audio" }, { "source", sample }, { "track", track }, { "start", 0 }, { "length", 7680 } }) } } })).output["ids"][0];
+            const auto now = [&] { return *app.project().findClip(clip); };
+            app.showOnly(PanelType::playlist);
+            app.main().windowFor(PanelType::playlist)->setSnap(PanelWindow::Snap::maximised);
+            app.main().runFrame();
+            drag(app, "playlistGrid", { { 5.0f, 18.0f }, { 30.0f, 18.0f }, { 60.0f, 18.0f } });
+            expect(now().fadeIn > 0 && now().start == 0 && now().length == 7680, "dragging the handle makes a fade");
+            app.session->undo();
+            expectEquals(now().fadeIn, 0);
+
+            // The settings window, placed in the main window here
+            auto settings = createClipSettings(*app.session, clip);
+            app.main().addAndMakeVisible(*settings);
+            settings->setTopLeftPosition(600, 300);
+            const auto toggle = [&](const char* id, bool on) {
+                auto* button = dynamic_cast<juce::ToggleButton*>(findVisible(*settings, id));
+                expect(button != nullptr, id);
+                if (button != nullptr)
+                    button->setToggleState(on, juce::sendNotificationSync);
+            };
+            drag(app, "clipPitch", { { 20.0f, 20.0f }, { 20.0f, 0.0f }, { 20.0f, -20.0f } });
+            expectGreaterThan(now().pitch, 0.0f);
+            drag(app, "clipSpeed", { { 20.0f, 20.0f }, { 20.0f, 0.0f }, { 20.0f, -20.0f } });
+            const auto faster = now();
+            expect(faster.speed > 1.01);
+            expectWithinAbsoluteError((double) faster.length, 7680.0 / faster.speed, 1.0, "the clip holds the same audio");
+            app.session->undo();
+            expect(now().length == 7680 && now().speed == 1.0, "one gesture is one undo step");
+            toggle("clipReverse", true);
+            expect(now().reverse);
+            toggle("clipKeepPitch", false);
+            expect(! now().keepPitch);
+            toggle("clipFollow", true);
+            expect(now().tempo > 0.0 && findVisible(*settings, "clipTempo") != nullptr);
+            toggle("clipFollow", false);
+            expect(now().tempo == 0.0 && findVisible(*settings, "clipTempo") == nullptr);
+            app.session->run("clips.remove", makeArgs({ { "ids", juce::Array<juce::var> { (int) clip } } }));
+            app.main().runFrame(); // the window copes with its clip going away
         }
 
         beginTest("Mixer");

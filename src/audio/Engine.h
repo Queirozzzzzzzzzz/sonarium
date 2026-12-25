@@ -93,7 +93,7 @@ public:
 private:
     struct ActiveNote { Id channel = 0; int key = 0, tag = 0; juce::int64 samplesLeft = 0; bool used = false; };
     struct ChannelEvent { int channel; NoteEvent event; };
-    struct ClipVoice { Id clip = 0; double position = 0.0; int start = 0; double offset = 0.0; bool used = false, touched = false; };
+    struct ClipVoice { Id clip = 0; double position = 0.0; int start = 0; double offset = 0.0; const SampleData* sample = nullptr; bool used = false, touched = false; };
 
     void publish(std::unique_ptr<RenderPlan>);
     void adoptPlan() noexcept;

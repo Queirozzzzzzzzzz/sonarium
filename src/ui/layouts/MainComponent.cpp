@@ -308,6 +308,7 @@ void MainComponent::setHint(const juce::String& text) {
 }
 
 void MainComponent::timerCallback() {
+    keyStateChanged(false, nullptr); // another window may have taken the release of a key
     if (onTitleChanged)
         onTitleChanged();
     if (juce::Time::getMillisecondCounter() < hintUntil)
@@ -823,7 +824,7 @@ bool MainComponent::keyPressed(const juce::KeyPress& key, juce::Component*) {
 
 bool MainComponent::keyStateChanged(bool, juce::Component*) {
     for (auto it = typedKeys.begin(); it != typedKeys.end();) {
-        if (! juce::KeyPress::isKeyCurrentlyDown(it->first)) {
+        if (! juce::KeyPress::isKeyCurrentlyDown(it->first) || ! juce::Process::isForegroundProcess()) {
             owner.playNote(it->second.channel, it->second.note, 0.0f, false);
             it = typedKeys.erase(it);
         } else {

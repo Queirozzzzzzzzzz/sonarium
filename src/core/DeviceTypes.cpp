@@ -176,6 +176,16 @@ std::vector<DeviceType> createTypes() {
             logarithmic("tone", "Tone", 500, 20000, 16000, "Hz"),
             linear("output", "Output", -24, 12, 0, "dB"),
             percent("mix", "Mix", 1) } },
+        { "slicer", "Slicer", "Cuts a loop into pieces and plays them from C5 upwards.", Kind::instrument, {
+            linear("gain", "Gain", -24, 24, 0, "dB"),
+            choice("mode", "Cut at", { "Hits", "Equal" }, 0),
+            percent("sensitivity", "Sensitivity", 0.75f),
+            integer("parts", "Parts", 1, 64, 16),
+            linear("tune", "Tune", -24, 24, 0, "st"),
+            logarithmic("attack", "Attack", 0.1f, 500, 0.1f, "ms"),
+            logarithmic("release", "Release", 1, 2000, 20, "ms"),
+            choice("gate", "Stop at note end", offOn, 0),
+            choice("reverse", "Reverse", offOn, 0) } },
     };
 
     jassert(types[0].params.size() == sampler::count && types[1].params.size() == synth::count);
@@ -183,6 +193,7 @@ std::vector<DeviceType> createTypes() {
     jassert(types[4].params.size() == limiter::count && types[5].params.size() == reverb::count);
     jassert(types[6].params.size() == delay::count && types[7].params.size() == filter::count);
     jassert(types[8].params.size() == chorus::count && types[9].params.size() == saturator::count);
+    jassert(types[10].params.size() == slicer::count);
     return types;
 }
 

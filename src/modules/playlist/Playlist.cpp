@@ -1,5 +1,6 @@
 #include "modules/Panels.h"
 #include "modules/browser/Browser.h"
+#include "modules/playlist/ClipSettings.h"
 #include "project/FactoryContent.h"
 #include "ui/components/Controls.h"
 #include "ui/components/DragItem.h"
@@ -66,6 +67,7 @@ private:
     void dropSample(const juce::String& path, juce::Point<float>);
     void place(const Source&, juce::Point<float> inGrid);
     void showClipMenu(const Clip&, juce::Component& at);
+    void showClipSettings(const Clip&);
     void showTrackMenu(const PlaylistTrack&, juce::Component& at);
     void makeUnique(const Clip&);
     void setTool(Tool);
@@ -354,11 +356,12 @@ struct List::Grid : juce::Component {
             const auto* sample = p.findSample(c.source);
             const auto data = sample != nullptr ? owner.session.samples().get(sample->path) : nullptr;
             if (data != nullptr) {
-                const double seconds = data->seconds(), from = c.audioOffset / seconds, span = c.length / owner.ticksPerSecond() / seconds;
+                const double seconds = data->seconds(), from = c.audioOffset / seconds, span = c.length / owner.ticksPerSecond() * p.speedOf(c) / seconds;
                 juce::Graphics::ScopedSaveState inner(g);
                 g.reduceClipRegion(visible.getSmallestIntegerContainer());
                 const float height = body.getHeight() * juce::jlimit(0.1f, 1.0f, c.gain);
-                drawWaveform(g, body.withSizeKeepingCentre(body.getWidth(), height), *data, from, from + span, ink);
+                drawWaveform(g, body.withSizeKeepingCentre(body.getWidth(), height), *data, c.reverse ? 1.0 - from : from, c.reverse ? 1.0 - from - span : from + span, ink);
+                paintFades(g, c, r, body, selected, ink, t);
             } else if (sample != nullptr && owner.session.samples().state(sample->path) == SampleLibrary::State::missing) {
                 g.setColour(t.danger);
                 g.setFont(Theme::font(10.5f));
@@ -392,6 +395,45 @@ struct List::Grid : juce::Component {
         }
         g.setColour(selected ? (t.dark ? juce::Colours::white : t.playhead) : colour.darker(0.6f));
         g.drawRoundedRectangle(r.reduced(0.5f), 2.5f, selected ? 1.8f : 1.0f);
+    }
+
+    /** The middle of the handle that sets a fade, at the top of the clip. */
+    juce::Point<float> fadeHandle(const Clip& c, bool out) const {
+        const auto body = bodyOf(boundsOf(c));
+        const float width = (float) ((out ? c.fadeOut : c.fadeIn) * owner.axis.pixelsPerTick);
+        const float x = out ? juce::jmin(body.getRight() - 5.0f, body.getRight() - width) : juce::jmax(body.getX() + 5.0f, body.getX() + width);
+        return { x, body.getY() + 4.0f };
+    }
+    bool hasFadeHandles(const Clip& c) const { return c.kind == ClipKind::audio && boundsOf(c).getWidth() > 36.0f && owner.trackHeight >= 28; }
+
+    void paintFades(juce::Graphics& g, const Clip& c, juce::Rectangle<float>, juce::Rectangle<float> body, bool selected, juce::Colour ink, const Theme& t) {
+        const auto curve = [&](float x0, float x1) { // from silent to full
+            juce::Path line;
+            for (int i = 0; i <= 12; ++i) {
+                const float at = (float) i / 12.0f, y = body.getBottom() - std::sin(at * juce::MathConstants<float>::halfPi) * body.getHeight();
+                i == 0 ? line.startNewSubPath(x0, y) : line.lineTo(x0 + (x1 - x0) * at, y);
+            }
+            auto shade = line;
+            shade.lineTo(x0, body.getY());
+            shade.closeSubPath();
+            g.setColour(t.gridBack.withAlpha(0.6f));
+            g.fillPath(shade);
+            g.setColour(ink);
+            g.strokePath(line, juce::PathStrokeType(1.3f));
+        };
+        const float scale = (float) owner.axis.pixelsPerTick;
+        if (c.fadeIn > 0)
+            curve(body.getX(), body.getX() + (float) c.fadeIn * scale);
+        if (c.fadeOut > 0)
+            curve(body.getRight(), body.getRight() - (float) c.fadeOut * scale);
+        if (hasFadeHandles(c) && (selected || c.id == hovered))
+            for (const bool out : { false, true }) {
+                const auto dot = juce::Rectangle<float>(6.0f, 6.0f).withCentre(fadeHandle(c, out));
+                g.setColour(t.surface);
+                g.fillRect(dot);
+                g.setColour(ink);
+                g.drawRect(dot, 1.2f);
+            }
     }
 
     void paintNotes(juce::Graphics& g, const Clip& c, const Pattern& pattern, juce::Rectangle<float> body, juce::Rectangle<float> visible, juce::Colour ink) {
@@ -435,7 +477,7 @@ struct List::Grid : juce::Component {
     }
 
     // Editing
-    enum class Drag { none, move, right, left, marquee, erase, pan, mute, point, curve };
+    enum class Drag { none, move, right, left, marquee, erase, pan, mute, point, curve, fadeIn, fadeOut };
 
     bool nearMenu(const Clip& c, juce::Point<float> p) const {
         const auto r = boundsOf(c);
@@ -479,6 +521,12 @@ struct List::Grid : juce::Component {
             shape = e.position.x > r.getRight() - edge ? juce::MouseCursor::RightEdgeResizeCursor : e.position.x < r.getX() + edge ? juce::MouseCursor::LeftEdgeResizeCursor
                    : inBody ? juce::MouseCursor::CrosshairCursor : juce::MouseCursor::DraggingHandCursor;
         }
+        const Id over = c != nullptr ? c->id : 0;
+        if (c != nullptr && hasFadeHandles(*c) && owner.tool != Tool::slice && owner.tool != Tool::mute
+            && juce::jmin(fadeHandle(*c, false).getDistanceFrom(e.position), fadeHandle(*c, true).getDistanceFrom(e.position)) < 6.0f)
+            shape = juce::MouseCursor::PointingHandCursor;
+        if (std::exchange(hovered, over) != over)
+            repaint();
         setMouseCursor(shape);
         if (c == nullptr)
             owner.shell.setHint(owner.tool == Tool::draw ? "Click to add " + owner.nameOf(owner.brush) + "   " + formatPosition(owner.axis.tick(e.position.x), owner.project().beatsPerBar)
@@ -591,6 +639,14 @@ struct List::Grid : juce::Component {
             owner.repaint();
             return;
         }
+        if (hasFadeHandles(*c))
+            for (const bool out : { false, true })
+                if (fadeHandle(*c, out).getDistanceFrom(e.position) < 6.0f) {
+                    drag = out ? Drag::fadeOut : Drag::fadeIn;
+                    pointClip = *c;
+                    owner.repaint();
+                    return;
+                }
         drag = e.position.x > r.getRight() - edge ? Drag::right : e.position.x < r.getX() + edge ? Drag::left : Drag::move;
         if (e.mods.isShiftDown() && drag == Drag::move) {
             const auto ids = owner.addClips(owner.selectedClips(), gesture);
@@ -633,6 +689,17 @@ struct List::Grid : juce::Component {
                 points[(size_t) pointIndex] = target;
                 setPoints(pointClip.source, points);
                 hintPoint(pointClip, target.value);
+                return;
+            }
+            case Drag::fadeIn:
+            case Drag::fadeOut: {
+                const bool out = drag == Drag::fadeOut;
+                const int tick = snapTick(owner.axis.tick(e.position.x), spacing);
+                const int other = out ? pointClip.fadeIn : pointClip.fadeOut;
+                const int fade = juce::jlimit(0, pointClip.length - other, out ? pointClip.end() - tick : tick - pointClip.start);
+                juce::Array<juce::var> list { makeArgs({ { "id", pointClip.id }, { out ? "fadeOut" : "fadeIn", fade } }) };
+                owner.session.run("clips.set", makeArgs({ { "clips", list } }), gesture);
+                owner.shell.setHint(juce::String(out ? "Fade out: " : "Fade in: ") + juce::String((double) fade / ticksPerBeat, 2) + " beats");
                 return;
             }
             case Drag::curve: {
@@ -681,8 +748,9 @@ struct List::Grid : juce::Component {
                 // The left edge: the content stays where it is in time
                 int shift = juce::jlimit(-c.start, c.length - shortest, ticks);
                 if (c.kind == ClipKind::audio) {
-                    shift = juce::jmax(shift, -(int) (c.audioOffset * owner.ticksPerSecond()));
-                    c.audioOffset = juce::jmax(0.0, c.audioOffset + shift / owner.ticksPerSecond());
+                    const double ticksPerFileSecond = owner.ticksPerSecond() / owner.project().speedOf(c);
+                    shift = juce::jmax(shift, -(int) (c.audioOffset * ticksPerFileSecond));
+                    c.audioOffset = juce::jmax(0.0, c.audioOffset + shift / ticksPerFileSecond);
                 } else if (c.kind == ClipKind::pattern) {
                     const int loop = patternLength(owner.project(), c.source);
                     c.offset = (((c.offset + shift) % loop) + loop) % loop;
@@ -716,6 +784,8 @@ struct List::Grid : juce::Component {
                         break;
                     }
             owner.shell.showPanel(PanelType::pianoRoll);
+        } else if (c != nullptr && c->kind == ClipKind::audio && e.mods.isLeftButtonDown() && ! e.mods.isPopupMenu() && (owner.tool == Tool::draw || owner.tool == Tool::select)) {
+            owner.showClipSettings(*c);
         }
     }
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { owner.wheel(e, w); }
@@ -739,6 +809,7 @@ struct List::Grid : juce::Component {
     Clip pointClip;
     int pointIndex = -1;
     float curveFrom = 0.0f;
+    Id hovered = 0;
     bool moved = false, muteTo = true;
 };
 
@@ -835,7 +906,8 @@ std::vector<Id> List::addClips(const std::vector<Clip>& clips, const juce::Strin
     juce::Array<juce::var> list;
     for (const auto& c : clips)
         list.add(makeArgs({ { "kind", kinds[(int) c.kind] }, { "source", c.source }, { "track", c.track }, { "start", c.start }, { "length", c.length }, { "offset", c.offset },
-                            { "audioOffset", c.audioOffset }, { "gain", c.gain }, { "mute", c.mute } }));
+                            { "audioOffset", c.audioOffset }, { "gain", c.gain }, { "mute", c.mute }, { "speed", c.speed }, { "tempo", c.tempo }, { "pitch", c.pitch },
+                            { "keepPitch", c.keepPitch }, { "reverse", c.reverse }, { "fadeIn", c.fadeIn }, { "fadeOut", c.fadeOut } }));
     const auto result = session.run("clips.add", makeArgs({ { "clips", list } }), gesture);
     std::vector<Id> ids;
     if (const auto* array = result.output["ids"].getArray())
@@ -956,16 +1028,11 @@ void List::showClipMenu(const Clip& c, juce::Component& at) {
         item("Make unique", Icon::plus, [this, c] { makeUnique(c); });
     }
     if (c.kind == ClipKind::audio) {
-        item("Volume: " + formatDb(c.gain) + "...", Icon::count, [this, c, &at] {
-            askForText(at, "Clip volume in dB", juce::String(gainToDb(c.gain), 1), [this, c](const juce::String& text) {
-                if (! text.containsAnyOf("0123456789"))
-                    return;
-                juce::Array<juce::var> list { makeArgs({ { "id", c.id }, { "gain", juce::jlimit(0.0f, 4.0f, dbToGain(text.getFloatValue())) } }) };
-                session.run("clips.set", makeArgs({ { "clips", list } }));
-            });
-        });
+        item("Clip settings...", Icon::settings, [this, c] { showClipSettings(c); });
         if (const auto* sample = project().findSample(c.source))
             item("Use as a channel", Icon::drum, [this, path = sample->path] { session.addSampleChannel(path); });
+        if (const auto* sample = project().findSample(c.source))
+            item("Slice into a pattern", Icon::slice, [this, path = sample->path] { session.sliceFile(path); shell.showPanel(PanelType::pianoRoll); });
     }
     item("Repeat to fill 8 bars", Icon::count, [this, c] {
         std::vector<Clip> copies;
@@ -979,6 +1046,11 @@ void List::showClipMenu(const Clip& c, juce::Component& at) {
     menu.addSeparator();
     item("Delete", Icon::close, [this, c] { removeClips({ c.id }); });
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(at).withMousePosition());
+}
+
+void List::showClipSettings(const Clip& c) {
+    const auto visible = grid->boundsOf(c).getSmallestIntegerContainer().getIntersection(grid->getLocalBounds());
+    sonarium::showClipSettings(session, c.id, grid->localAreaToGlobal(visible));
 }
 
 void List::showTrackMenu(const PlaylistTrack& track, juce::Component& at) {

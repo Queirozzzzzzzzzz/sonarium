@@ -98,9 +98,14 @@ public:
 
     // ---- Import helpers used by several panels ----
     Id addSampleChannel(const juce::String& path);
+    /** Adds the notes to the current pattern that play a slicer's loop, stretched to whole beats. */
+    void sliceToPattern(Id channel);
+    /** Adds a slicer with this file and a pattern that plays it. */
+    void sliceFile(const juce::String& path);
     juce::Result importMidi(const juce::File&);
 
 private:
+    void addSliceNotes(Id channel);
     void projectChanged(const Project& before, const Project& now) override;
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void timerCallback() override;

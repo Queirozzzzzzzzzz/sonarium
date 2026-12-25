@@ -120,6 +120,8 @@ void HostedPlugin::process(juce::AudioBuffer<float>& audio, int numSamples, std:
     for (int c = 0; c < 2; ++c)
         if (outputs > 0)
             audio.copyFrom(c, 0, work, std::min(c, outputs - 1), 0, numSamples);
+    if (! std::isfinite(audio.getMagnitude(0, numSamples)))
+        audio.clear(0, numSamples); // or it would stay in the filters of the effects behind
 }
 
 namespace {
@@ -313,8 +315,18 @@ juce::String PluginHost::scanStatus() const { return status; }
 
 // ---- Loading --------------------------------------------------------------------------------
 
+std::unique_ptr<juce::PluginDescription> PluginHost::describe(const juce::String& pluginId) const {
+    if (auto exact = known.getTypeForIdentifierString(pluginId))
+        return exact;
+    // Identifiers contain a hash of the file's path, which differs on another computer.
+    for (const auto& type : known.getTypes())
+        if (pluginId.startsWith(type.pluginFormatName + "-" + type.name + "-") && pluginId.endsWithIgnoreCase("-" + juce::String::toHexString(type.uniqueId)))
+            return std::make_unique<juce::PluginDescription>(type);
+    return {};
+}
+
 std::shared_ptr<HostedPlugin> PluginHost::load(const Device& device, double sampleRate, bool offline) {
-    const auto description = known.getTypeForIdentifierString(device.pluginId);
+    const auto description = describe(device.pluginId);
     if (description == nullptr)
         return {};
     juce::String error;
@@ -380,10 +392,11 @@ std::vector<std::pair<Id, juce::String>> PluginHost::takeChangedStates() {
     return result;
 }
 
-juce::StringArray PluginHost::missing(const Project& project) const {
+template <typename Test>
+static juce::StringArray pluginsWhere(const Project& project, const Test& test) {
     juce::StringArray result;
     const auto check = [&](const Device& d) {
-        if (d.isPlugin() && find(d.id) == nullptr)
+        if (d.isPlugin() && test(d))
             result.addIfNotAlreadyThere(d.pluginName.isNotEmpty() ? d.pluginName : d.pluginId);
     };
     for (const auto& c : project.channels)
@@ -392,6 +405,11 @@ juce::StringArray PluginHost::missing(const Project& project) const {
         for (const auto& e : t.effects)
             check(e);
     return result;
+}
+
+juce::StringArray PluginHost::missing(const Project& p) const { return pluginsWhere(p, [this](const Device& d) { return find(d.id) == nullptr; }); }
+juce::StringArray PluginHost::notInstalled(const Project& p) const {
+    return pluginsWhere(p, [this](const Device& d) { return describe(d.pluginId) == nullptr; });
 }
 
 } // namespace sonarium

@@ -104,6 +104,14 @@ var clipToVar(const Clip& c) {
     if (c.kind == ClipKind::audio) {
         o->setProperty("audioOffset", c.audioOffset);
         o->setProperty("gain", c.gain);
+        const Clip plain; // the rest is rare and left out while it has no effect
+        if (c.speed != plain.speed) o->setProperty("speed", c.speed);
+        if (c.tempo != plain.tempo) o->setProperty("tempo", c.tempo);
+        if (! juce::exactlyEqual(c.pitch, plain.pitch)) o->setProperty("pitch", c.pitch);
+        if (c.keepPitch != plain.keepPitch) o->setProperty("keepPitch", c.keepPitch);
+        if (c.reverse) o->setProperty("reverse", true);
+        if (c.fadeIn > 0) o->setProperty("fadeIn", c.fadeIn);
+        if (c.fadeOut > 0) o->setProperty("fadeOut", c.fadeOut);
     } else {
         o->setProperty("offset", c.offset);
     }
@@ -123,6 +131,18 @@ Clip clipFromVar(const Args& a) {
     a.update("audioOffset", c.audioOffset);
     a.update("gain", c.gain);
     a.update("mute", c.mute);
+    a.update("speed", c.speed);
+    a.update("tempo", c.tempo);
+    a.update("pitch", c.pitch);
+    a.update("keepPitch", c.keepPitch);
+    a.update("reverse", c.reverse);
+    c.audioOffset = std::max(0.0, c.audioOffset);
+    c.gain = std::clamp(c.gain, 0.0f, 4.0f);
+    c.speed = std::clamp(c.speed, minClipSpeed, maxClipSpeed);
+    c.tempo = std::clamp(c.tempo, 0.0, 999.0);
+    c.pitch = std::clamp(c.pitch, -24.0f, 24.0f);
+    c.fadeIn = std::clamp(a.integer("fadeIn"), 0, c.length);
+    c.fadeOut = std::clamp(a.integer("fadeOut"), 0, c.length - c.fadeIn);
     return c;
 }
 

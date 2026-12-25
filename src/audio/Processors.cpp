@@ -2,12 +2,14 @@
 
 #include "audio/effects/Effects.h"
 #include "audio/instruments/Sampler.h"
+#include "audio/instruments/Slicer.h"
 #include "audio/instruments/Synth.h"
 
 namespace sonarium {
 
 std::unique_ptr<Instrument> createInstrument(const juce::String& type) {
     if (type == "sampler") return std::make_unique<Sampler>();
+    if (type == "slicer") return std::make_unique<Slicer>();
     if (type == "synth") return std::make_unique<Synth>();
     return {};
 }

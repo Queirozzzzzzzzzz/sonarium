@@ -16,6 +16,20 @@ struct SampleData {
     static constexpr int peakBlock = 256;
     std::vector<juce::Range<float>> peaks;
 
+    void findPeaks() {
+        peaks.clear();
+        for (int start = 0; start < length(); start += peakBlock) {
+            const int n = std::min(peakBlock, length() - start);
+            auto range = audio.findMinMax(0, start, n);
+            if (audio.getNumChannels() > 1)
+                range = range.getUnionWith(audio.findMinMax(1, start, n));
+            peaks.push_back(range);
+        }
+    }
+
+    struct Onset { int position; float strength; }; // 0..1
+    std::vector<Onset> onsets; // hits in the file, for the slicer
+
     int length() const { return audio.getNumSamples(); }
     double seconds() const { return length() / sampleRate; }
 };

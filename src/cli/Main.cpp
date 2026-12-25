@@ -1,5 +1,6 @@
 #include "ai/CommandScript.h"
 #include "audio/AudioExport.h"
+#include "audio/plugins/PluginHost.h"
 #include "project/FactoryContent.h"
 #include "project/ProjectFile.h"
 #include "project/ProjectSerializer.h"
@@ -33,7 +34,10 @@ static juce::Result render(const Project& project, const juce::File& target, boo
     options.stems = stems;
     options.format = target.hasFileExtension("flac") ? Format::flac24 : target.hasFileExtension("mp3") ? Format::mp3 : Format::wav24;
     SampleLibrary library;
-    AudioExport exporter(project, options, target, library);
+    PluginHost plugins; // knows what the program found when it last looked for plugins
+    for (const auto& name : plugins.notInstalled(project))
+        std::cerr << "Warning: the plugin " << name << " is not installed and stays silent" << std::endl;
+    AudioExport exporter(project, options, target, library, &plugins.offline());
     if (const auto result = exporter.run(nullptr); result.failed())
         return result;
     for (const auto& file : exporter.files())

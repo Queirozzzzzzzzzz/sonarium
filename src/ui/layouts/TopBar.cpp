@@ -270,7 +270,13 @@ void TopBar::paint(juce::Graphics& g) {
 
 void TopBar::resized() {
     auto r = getLocalBounds().reduced(4, 4);
-    auto left = r.removeFromLeft(292);
+    // In a narrow window, what the menus offer as well gives way first
+    const bool showSwitches = getWidth() >= 1220, showHistory = getWidth() >= 1320;
+    for (auto* c : std::initializer_list<juce::Component*> { &metronome, &loop, &typing })
+        c->setVisible(showSwitches);
+    for (auto* c : std::initializer_list<juce::Component*> { &save, &redo, &undo })
+        c->setVisible(showHistory);
+    auto left = r.removeFromLeft(getWidth() >= 1375 ? 292 : 244);
     menu.setBounds(left.removeFromTop(24));
     hint.setBounds(left);
     r.removeFromLeft(12);
@@ -280,17 +286,20 @@ void TopBar::resized() {
     middle(stop, 36, 36);
     middle(record, 36, 36);
     r.removeFromLeft(3);
-    middle(metronome, 27, 27);
-    middle(loop, 27, 27);
-    middle(typing, 27, 27);
-    r.removeFromLeft(10);
+    if (showSwitches) {
+        middle(metronome, 27, 27);
+        middle(loop, 27, 27);
+        middle(typing, 27, 27);
+        r.removeFromLeft(7);
+    }
+    r.removeFromLeft(3);
     middle(tempo, 66, 34);
     middle(display, 132, 44);
     r.removeFromLeft(4);
     auto arrows = r.removeFromLeft(18).withSizeKeepingCentre(18, 38);
     previousPattern.setBounds(arrows.removeFromTop(19));
     nextPattern.setBounds(arrows);
-    middle(pattern, juce::jlimit(70, 130, r.getWidth() - 470), 28);
+    middle(pattern, juce::jlimit(70, 130, r.getWidth() - (showHistory ? 470 : 364)), 28);
     middle(addPattern, 27, 27);
 
     auto masterArea = r.removeFromRight(130);
@@ -300,10 +309,12 @@ void TopBar::resized() {
     meter.setBounds(masterArea.removeFromTop(18));
     load.setBounds(masterArea);
     r.removeFromRight(8);
-    for (auto* b : { &save, &redo, &undo })
-        b->setBounds(r.removeFromRight(30).withSizeKeepingCentre(28, 28));
-    r.removeFromRight(8);
-    r.removeFromLeft(10);
+    if (showHistory) {
+        for (auto* b : { &save, &redo, &undo })
+            b->setBounds(r.removeFromRight(30).withSizeKeepingCentre(28, 28));
+        r.removeFromRight(8);
+    }
+    r.removeFromLeft(6);
     for (auto type : { PanelType::playlist, PanelType::channelRack, PanelType::pianoRoll, PanelType::browser, PanelType::mixer }) {
         panels[type]->setBounds(r.removeFromLeft(36).withSizeKeepingCentre(34, 34));
     }

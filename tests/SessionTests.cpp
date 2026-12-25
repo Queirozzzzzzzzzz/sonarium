@@ -85,6 +85,19 @@ struct SessionTests : juce::UnitTest {
             }
         }
 
+        beginTest("Work survives a process that is killed");
+        {
+            appDataFolder().getChildFile("Recovery").deleteRecursively();
+            juce::ChildProcess process;
+            expect(process.start(juce::StringArray { juce::File::getSpecialLocation(juce::File::currentExecutableFile).getFullPathName(), "--crash" }, 0));
+            expect(process.waitForProcessToFinish(20000));
+            expectEquals((int) process.getExitCode(), 3);
+            Session s;
+            const auto found = s.findRecovery();
+            expect(found.has_value() && found->project.title == "Killed");
+            s.discardRecovery();
+        }
+
         beginTest("Damaged recovery copies and projects do not stop the program");
         {
             const auto folder = appDataFolder().getChildFile("Recovery");

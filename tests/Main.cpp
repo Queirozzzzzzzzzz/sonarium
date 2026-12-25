@@ -1,4 +1,4 @@
-#include "audio/plugins/PluginHost.h"
+#include "app/Session.h"
 #include "project/FactoryContent.h"
 
 #include <juce_events/juce_events.h>
@@ -29,6 +29,13 @@ int main(int argc, char** argv) {
         }
     } runner;
     runner.setAssertOnFailure(false);
+
+    if (argc > 1 && juce::String(argv[1]) == "--crash") { // for the recovery test, which sets the data folder
+        sonarium::Session session;
+        session.run("project.set", sonarium::makeArgs({ { "title", "Killed" } }));
+        session.autosave();
+        TerminateProcess(GetCurrentProcess(), 3);
+    }
 
     // Settings and recovery copies go to a folder of their own, never to the user's
     const auto data = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("SonariumTestData-" + juce::Uuid().toString());

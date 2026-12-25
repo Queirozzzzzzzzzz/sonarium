@@ -20,7 +20,7 @@ public:
         };
         main->onQuit = [this] { closeButtonPressed(); };
         setResizable(true, false);
-        setResizeLimits(1000, 600, 10000, 10000);
+        setResizeLimits(1120, 600, 10000, 10000);
         centreWithSize(1360, 800);
         setContentOwned(content.release(), false);
         if (onDesktop && ! restoreWindowStateFromString(s.preferences().values().getValue("window")))

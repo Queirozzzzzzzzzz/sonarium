@@ -235,11 +235,28 @@ struct UiTests : juce::UnitTest {
             expectGreaterThan(renderer.renderToBuffer().getMagnitude(0, 44100), 0.05f);
         }
 
+        beginTest("The top bar never overlaps itself");
+        {
+            App app;
+            for (int width = 1120; width <= 1920; width += 10) {
+                app.window->setBounds(0, 0, width, 700);
+                for (auto* bar : app.main().getChildren()) {
+                    if (dynamic_cast<TopBar*>(bar) == nullptr)
+                        continue;
+                    const auto& children = bar->getChildren();
+                    for (int a = 0; a < children.size(); ++a)
+                        for (int b = a + 1; b < children.size(); ++b)
+                            if (children[a]->isVisible() && children[b]->isVisible() && (children[a]->getBounds().intersects(children[b]->getBounds()) || ! bar->getLocalBounds().contains(children[a]->getBounds())))
+                                expect(false, "overlap at width " + juce::String(width) + ": " + children[a]->getBounds().toString() + " / " + children[b]->getBounds().toString());
+                }
+            }
+        }
+
         beginTest("Every theme and panel draws at the smallest window size");
         for (int variant = 0; variant < 4; ++variant) {
             App app;
             app.look.setTheme(Theme::create((variant & 1) != 0, (variant & 2) != 0, 200));
-            app.window->setBounds(0, 0, 1000, 600);
+            app.window->setBounds(0, 0, 1120, 600);
             app.session->openDemo();
             for (auto t : { PanelType::browser, PanelType::channelRack, PanelType::pianoRoll, PanelType::playlist, PanelType::mixer })
                 app.main().setPanelVisible(t, true);

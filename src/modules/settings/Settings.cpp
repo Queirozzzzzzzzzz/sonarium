@@ -205,6 +205,13 @@ struct PluginsPage : juce::Component, juce::ListBoxModel, juce::ChangeListener {
         g.setColour(works ? t.textMuted : t.danger);
         g.drawText(! works ? "Did not load" : installed[(size_t) row].isInstrument ? "Instrument" : "Effect", text, juce::Justification::centredRight);
     }
+    void paintOverChildren(juce::Graphics& g) override {
+        if (getNumRows() > 0)
+            return;
+        g.setColour(Theme::of(*this).textMuted);
+        g.setFont(Theme::font(12.0f));
+        g.drawText("No plugins yet. Press Scan to look for them.", list.getBounds(), juce::Justification::centred);
+    }
     void resized() override {
         auto r = getLocalBounds().reduced(12, 10);
         note.setBounds(r.removeFromTop(38));

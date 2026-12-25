@@ -412,6 +412,9 @@ struct UiTests : juce::UnitTest {
             release();
             press(f9);
             expect(! isOpen(), "pressed again");
+            app.main().runFrame(); // released while another window had the keyboard
+            press(f9);
+            expect(isOpen(), "a release that was not seen");
             release();
             const auto channel = app.project().channels.front().id;
             for (float volume : { 0.1f, 0.2f, 0.3f })

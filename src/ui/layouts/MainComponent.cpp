@@ -339,6 +339,9 @@ void MainComponent::onFrame() {
     if (now - lastFrame < 14) // at most about 60 frames a second on faster displays
         return;
     lastFrame = now;
+    // A dialog that a shortcut opened gets the release of its key
+    if (heldKey.isValid() && ! juce::KeyPress::isKeyCurrentlyDown(heldKey.getKeyCode()))
+        heldKey = {};
     topBar.frame();
     if (browserVisible)
         browser.frame();

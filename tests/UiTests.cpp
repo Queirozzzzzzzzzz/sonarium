@@ -2,6 +2,7 @@
 
 #include "project/Presets.h"
 #include "project/ProjectFile.h"
+#include "project/ProjectSerializer.h"
 #include "audio/OfflineRenderer.h"
 #include "modules/playlist/ClipSettings.h"
 #include "ui/components/TapTempo.h"
@@ -79,6 +80,84 @@ struct UiTests : juce::UnitTest {
     void click(App& app, const juce::String& id, Point at, int modifiers = left) { drag(app, id, { at }, modifiers); }
 
     static const NoteList& notes(App& app) { return app.project().findPattern(app.session->currentPattern())->notesFor(app.session->currentChannel()); }
+
+    /** Random clicks, drags and keys in all panels. What a menu offers is left out, as some of it opens Windows dialogs. */
+    void randomInput(int seed, int steps) {
+        App app;
+        auto& s = *app.session;
+        juce::Random random(seed);
+        const auto below = [&](int n) { return random.nextInt(juce::jmax(1, n)); };
+        s.openDemo();
+        s.audioEngine().prepare(48000.0);
+        juce::AudioBuffer<float> out(2, 512);
+        const int commands[] = { app::undo, app::undo, app::redo, app::cut, app::copy, app::paste, app::paste, app::duplicate, app::remove, app::selectAll, app::quantize, app::playPause, app::stop, app::toggleMode,
+                                 app::loop, app::rewind, app::addPattern, app::duplicatePattern, app::nextPattern, app::previousPattern, app::removePattern, app::addTrack, app::addMixerTrack, app::addAutomation, app::closePanel };
+        const PanelType types[] = { PanelType::channelRack, PanelType::pianoRoll, PanelType::playlist, PanelType::mixer };
+        const int modifiers[] = { left, left, left, left, right, left | juce::ModifierKeys::shiftModifier, left | juce::ModifierKeys::ctrlModifier, left | juce::ModifierKeys::altModifier, juce::ModifierKeys::middleButtonModifier };
+        PanelType front = types[2];
+        std::set<juce::String> done;
+        for (int step = 0; step < steps; ++step) {
+            const auto context = "seed " + juce::String(seed) + ", step " + juce::String(step);
+            const int kind = below(100);
+            if (kind < 8 || step == 0) {
+                app.showOnly(front = types[below(4)]);
+            } else if (kind < 25) {
+                app.main().perform(commands[below((int) std::size(commands))]);
+            } else if (kind < 28) {
+                const auto& channels = app.project().channels;
+                const auto& effects = app.project().mixer[(size_t) below((int) app.project().mixer.size())].effects;
+                if (const Id device = ! effects.empty() && random.nextBool() ? effects[(size_t) below((int) effects.size())].id : channels.empty() ? 0 : channels[(size_t) below((int) channels.size())].instrument.id; device != 0)
+                    app.main().editDevice(device);
+            } else if (kind == 28 && below(6) == 0) {
+                random.nextBool() ? s.newProject(random.nextBool()) : (void) s.openDemo();
+            } else {
+                const juce::Point<int> from(below(app.main().getWidth()), 100 + below(app.main().getHeight() - 100));
+                auto* c = app.main().getComponentAt(from);
+                const bool inPanel = c != nullptr && c->findParentComponentOfClass<Panel>() != nullptr;
+                const bool opensFiles = c != nullptr && dynamic_cast<juce::Button*>(c) != nullptr && ! app.main().windowFor(front)->isParentOf(c);
+                if (inPanel && ! opensFiles && c->isEnabled()) {
+                    const auto down = c->getLocalPoint(&app.main(), from.toFloat());
+                    const int mods = modifiers[below((int) std::size(modifiers))], clicks = below(8) == 0 ? 2 : 1;
+                    juce::Component::SafePointer<juce::Component> alive(c);
+                    c->mouseMove(event(*c, down, down, 0));
+                    c->mouseDown(event(*c, down, down, mods, clicks));
+                    auto at = down;
+                    for (int i = below(5); --i >= 0 && alive != nullptr;) {
+                        at += { (random.nextFloat() - 0.5f) * 300.0f, (random.nextFloat() - 0.5f) * 160.0f };
+                        c->mouseDrag(event(*c, at, down, mods));
+                        if (below(12) == 0)
+                            app.main().perform(app::undo); // in the middle of it
+                    }
+                    if (alive != nullptr)
+                        c->mouseUp(event(*c, at, down, mods, clicks));
+                    if (alive != nullptr && clicks == 2)
+                        c->mouseDoubleClick(event(*c, down, down, mods, clicks));
+                }
+            }
+            done.insert(s.projectStore().undoLabel());
+            juce::PopupMenu::dismissAllActiveMenus();
+            juce::ModalComponentManager::getInstance()->cancelAllModalComponents();
+            s.audioEngine().process(out.getArrayOfWritePointers(), 2, 512);
+            app.main().runFrame();
+            if (step % 10 == 0) {
+                test::runMessages(1);
+                app.window->createComponentSnapshot(app.window->getLocalBounds(), false, 0.5f);
+                Project again;
+                const auto read = ProjectSerializer::fromVar(ProjectSerializer::toVar(app.project()), again);
+                expect(read.wasOk() && again == app.project(), context + ": the project is sound");
+                expect(! s.projectStore().inTransaction(), context + ": every edit is complete");
+                expect(s.audioEngine().invalidBlocks() == 0, context + ": the sound is valid");
+            }
+        }
+        expect((int) done.size() > 8, "many kinds of edits were made: " + juce::String((int) done.size()));
+        if (juce::SystemStats::getEnvironmentVariable("SONARIUM_MONKEY", {}).isNotEmpty())
+            for (const auto& d : done)
+                logMessage(d);
+        while (s.projectStore().undoLabel().isNotEmpty())
+            s.undo(50);
+        app.main().runFrame();
+        test::runMessages(20);
+    }
 
     void runTest() override {
         beginTest("Step grid");
@@ -492,6 +571,14 @@ struct UiTests : juce::UnitTest {
             expectEquals(name("Other"), juce::String("Other.sonarium"));
             expectEquals(name("Song.wav"), juce::String("Song.wav.sonarium"));
             expect(name("Song") != "Song.sonarium" && name("Song").endsWith(".sonarium"));
+        }
+
+        beginTest("Random clicks, drags and keys do no harm");
+        {
+            // Longer runs: set SONARIUM_MONKEY to "<steps> <first seed> <number of seeds>"
+            const auto setting = juce::StringArray::fromTokens(juce::SystemStats::getEnvironmentVariable("SONARIUM_MONKEY", "400 1 2"), false);
+            for (int seed = setting[1].getIntValue(), last = seed + setting[2].getIntValue(); seed < last; ++seed)
+                randomInput(seed, setting[0].getIntValue());
         }
 
         beginTest("Every theme and panel draws at the smallest window size");

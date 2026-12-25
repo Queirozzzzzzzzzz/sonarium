@@ -207,6 +207,31 @@ std::vector<DeviceType> createTypes() {
             logarithmic("lfoRate", "LFO rate", 0.05f, 20, 4, "Hz"),
             linear("lfoPitch", "LFO pitch", 0, 100, 0, "ct"),
             percent("tremolo", "Tremolo", 0) } },
+        { "stereo", "Stereo Tool", "Volume, width and channels.", Kind::effect, {
+            linear("gain", "Gain", -36, 24, 0, "dB"),
+            linear("width", "Width", 0, 2, 1, "%"),
+            logarithmic("monoBelow", "Mono below", 20, 500, 20, "Hz"),
+            choice("swap", "Swap sides", offOn, 0),
+            choice("invert", "Invert right", offOn, 0) } },
+        { "phaser", "Phaser", "Moving notches for pads, keys and guitars.", Kind::effect, {
+            logarithmic("rate", "Rate", 0.02f, 10, 0.3f, "Hz"),
+            percent("depth", "Depth", 0.6f),
+            logarithmic("centre", "Centre", 100, 8000, 900, "Hz"),
+            choice("stages", "Stages", { "4", "6", "8", "12" }, 1),
+            linear("feedback", "Feedback", -0.9f, 0.9f, 0.3f, "%"),
+            percent("spread", "Spread", 0.5f),
+            percent("mix", "Mix", 1) } },
+        { "lofi", "Lo-Fi", "Fewer bits and a lower sample rate.", Kind::effect, {
+            linear("bits", "Bits", 1, 16, 10),
+            logarithmic("rate", "Sample rate", 200, 48000, 14000, "Hz"),
+            linear("drive", "Drive", 0, 36, 0, "dB"),
+            percent("mix", "Mix", 1) } },
+        { "gate", "Gate", "Silences what is below a level.", Kind::effect, {
+            linear("threshold", "Threshold", -80, 0, -40, "dB"),
+            linear("range", "Range", 0, 90, 60, "dB"),
+            logarithmic("attack", "Attack", 0.1f, 100, 1, "ms"),
+            logarithmic("hold", "Hold", 1, 1000, 40, "ms"),
+            logarithmic("release", "Release", 5, 2000, 120, "ms") } },
     };
 
     jassert(types[0].params.size() == sampler::count && types[1].params.size() == synth::count);
@@ -215,6 +240,8 @@ std::vector<DeviceType> createTypes() {
     jassert(types[6].params.size() == delay::count && types[7].params.size() == filter::count);
     jassert(types[8].params.size() == chorus::count && types[9].params.size() == saturator::count);
     jassert(types[10].params.size() == slicer::count && types[11].params.size() == fm::count);
+    jassert(types[12].params.size() == stereo::count && types[13].params.size() == phaser::count);
+    jassert(types[14].params.size() == lofi::count && types[15].params.size() == gate::count);
     return types;
 }
 

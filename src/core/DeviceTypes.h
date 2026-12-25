@@ -74,5 +74,9 @@ namespace delay { enum { sync, division, time, feedback, pingPong, highCut, mix,
 namespace filter { enum { mode, cutoff, resonance, lfoRate, lfoDepth, drive, count }; }
 namespace chorus { enum { rate, depth, centre, feedback, mix, count }; }
 namespace saturator { enum { drive, tone, output, mix, count }; }
+namespace stereo { enum { gain, width, monoBelow, swap, invert, count }; }
+namespace phaser { enum { rate, depth, centre, stages, feedback, spread, mix, count }; }
+namespace lofi { enum { bits, rate, drive, mix, count }; }
+namespace gate { enum { threshold, range, attack, hold, release, count }; }
 
 } // namespace sonarium

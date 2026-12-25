@@ -26,7 +26,7 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 |---|---|---|
 | Sampler, Aqua Synth (2 oscillators, unison, filter, LFO), Crystal FM (3 oscillators) | Done | 24 presets for the synthesizers, of similar loudness |
 | Slicer | Done | Cuts at hits or into equal parts, writes the matching pattern |
-| Equalizer, compressor, limiter, reverb, delay, filter, chorus, saturator | Done | Each measured by a test |
+| Equalizer, compressor, limiter, gate, reverb, delay, filter, chorus, phaser, saturator, lo-fi, stereo tool | Done | Each measured by a test |
 | Sidechain input for the compressor | Done | From any track that does not depend on it |
 | Spectrum in the equalizer, gain reduction of compressor and limiter | Done | |
 | Automation of every built-in and plugin parameter, volume, panning, send level and tempo | Done | Curved segments |

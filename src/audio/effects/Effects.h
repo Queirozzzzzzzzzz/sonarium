@@ -12,5 +12,9 @@ std::unique_ptr<Effect> createLimiter();
 std::unique_ptr<Effect> createReverb();
 std::unique_ptr<Effect> createDelay();
 std::unique_ptr<Effect> createChorus();
+std::unique_ptr<Effect> createStereoTool();
+std::unique_ptr<Effect> createPhaser();
+std::unique_ptr<Effect> createLoFi();
+std::unique_ptr<Effect> createGate();
 
 } // namespace sonarium

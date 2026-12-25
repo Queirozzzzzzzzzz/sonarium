@@ -266,7 +266,7 @@ public:
     }
 
 private:
-    bool reducesGain() const { return type->id == "compressor" || type->id == "limiter"; }
+    bool reducesGain() const { return type->id == "compressor" || type->id == "limiter" || type->id == "gate"; }
     bool usesSample() const { return type->id == "sampler" || type->id == "slicer"; }
 
     /** The waveform of a sampler or the curve of an equalizer. */

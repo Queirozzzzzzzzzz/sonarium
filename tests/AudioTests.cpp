@@ -898,6 +898,69 @@ struct DeviceTests : juce::UnitTest {
             expect(early > 1.0e-4f && late < early * 0.05f, juce::String(early) + " " + juce::String(late));
         }
 
+        beginTest("The stereo tool changes the width, mono bass and sides");
+        {
+            const auto run = [&](std::initializer_list<std::pair<int, float>> values, double hz) { // the sound is on the left only
+                auto effect = createEffect("stereo");
+                effect->prepare(rate);
+                auto params = findDeviceType("stereo")->defaults();
+                for (const auto& [index, value] : values)
+                    params[(size_t) index] = value;
+                juce::AudioBuffer<float> audio(2, 48000), block(2, maxBlockSize);
+                for (int at = 0; at + maxBlockSize <= 48000; at += maxBlockSize) {
+                    for (int i = 0; i < maxBlockSize; ++i) {
+                        block.setSample(0, i, (float) std::sin(juce::MathConstants<double>::twoPi * hz * (at + i) / rate));
+                        block.setSample(1, i, 0.0f);
+                    }
+                    effect->process(block, maxBlockSize, { params, nullptr, 120.0, 0.0, true });
+                    for (int c = 0; c < 2; ++c)
+                        audio.copyFrom(c, at, block, c, 0, maxBlockSize);
+                }
+                return std::make_pair(levelAt(audio, 20000, 20000, hz, rate, 0), levelAt(audio, 20000, 20000, hz, rate, 1));
+            };
+            const auto same = [&](std::pair<float, float> got, float left, float right, const char* what) {
+                expectWithinAbsoluteError(got.first, left, 0.02f, what);
+                expectWithinAbsoluteError(got.second, right, 0.02f, what);
+            };
+            same(run({}, 1000), 1.0f, 0.0f, "unchanged");
+            same(run({ { stereo::width, 0.0f } }, 1000), 0.5f, 0.5f, "mono");
+            same(run({ { stereo::swap, 1.0f } }, 1000), 0.0f, 1.0f, "swapped");
+            same(run({ { stereo::monoBelow, 300.0f } }, 40), 0.5f, 0.5f, "bass in the middle");
+            same(run({ { stereo::monoBelow, 100.0f } }, 5000), 1.0f, 0.0f, "treble stays");
+            same(run({ { stereo::gain, -6.0f } }, 1000), 0.501f, 0.0f, "quieter");
+        }
+
+        beginTest("The phaser cancels where its stages turn the sound around");
+        {
+            // Four stages turn the phase by half a cycle where each turns it by 45 degrees
+            const float notch = 1000.0f * std::tan(juce::MathConstants<float>::pi / 8.0f);
+            const std::map<int, float> still { { phaser::depth, 0.0f }, { phaser::centre, 1000.0f }, { phaser::stages, 0.0f }, { phaser::feedback, 0.0f }, { phaser::mix, 1.0f } };
+            const auto level = [&](double hz) { return levelAt(process("phaser", still, hz, 0.5f), 20000, 20000, hz, rate); };
+            expect(level(notch) < 0.02f, juce::String(level(notch)));
+            expect(level(40.0) > 0.45f && level(1000.0) > 0.45f && level(15000.0) > 0.4f);
+        }
+
+        beginTest("Lo-Fi rounds to steps and holds samples");
+        {
+            const auto rounded = process("lofi", { { lofi::bits, 3.0f }, { lofi::rate, 48000.0f } }, 100.0, 1.0f);
+            bool onSteps = true;
+            for (int i = 1000; i < 5000; ++i)
+                onSteps = onSteps && std::abs(rounded.getSample(0, i) * 4.0f - std::round(rounded.getSample(0, i) * 4.0f)) < 1.0e-4f;
+            expect(onSteps);
+            const auto held = process("lofi", { { lofi::bits, 16.0f }, { lofi::rate, 4800.0f } }, 100.0, 1.0f);
+            int changes = 0;
+            for (int i = 10001; i <= 20000; ++i)
+                changes += ! juce::exactlyEqual(held.getSample(0, i), held.getSample(0, i - 1));
+            expect(changes > 950 && changes < 1010, juce::String(changes) + " new values in 10000 samples");
+        }
+
+        beginTest("The gate lets loud sound through and silences quiet sound");
+        {
+            const std::map<int, float> settings { { gate::threshold, -30.0f }, { gate::range, 60.0f } };
+            expectWithinAbsoluteError(process("gate", settings, 500.0, 0.1f).getRMSLevel(0, 24000, 9600), 0.1f * 0.7071f, 0.002f);
+            expect(process("gate", settings, 500.0, 0.01f).getRMSLevel(0, 40000, 7000) < 0.01f * 0.7071f * 0.003f);
+        }
+
         beginTest("Every effect stays finite and silent for silence, at extreme settings");
         for (const auto& type : deviceTypes()) {
             if (type.kind != DeviceType::Kind::effect)

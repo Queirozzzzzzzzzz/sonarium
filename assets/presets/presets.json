@@ -725,5 +725,100 @@
     "spread": 10
    }
   }
+ ],
+ "stereo": [
+  {
+   "name": "Mono",
+   "params": {
+    "width": 0
+   }
+  },
+  {
+   "name": "Wider",
+   "params": {
+    "width": 1.5,
+    "monoBelow": 120
+   }
+  },
+  {
+   "name": "Solid bass",
+   "params": {
+    "monoBelow": 150
+   }
+  }
+ ],
+ "phaser": [
+  {
+   "name": "Slow water",
+   "params": {
+    "rate": 0.12,
+    "depth": 0.8,
+    "stages": "8",
+    "feedback": 0.45
+   }
+  },
+  {
+   "name": "Vintage keys",
+   "params": {
+    "rate": 0.7,
+    "depth": 0.5,
+    "stages": "4",
+    "feedback": 0.2,
+    "centre": 700
+   }
+  },
+  {
+   "name": "Fast swirl",
+   "params": {
+    "rate": 3.5,
+    "depth": 0.35,
+    "stages": "6",
+    "feedback": 0.5
+   }
+  }
+ ],
+ "lofi": [
+  {
+   "name": "Old sampler",
+   "params": {
+    "bits": 12,
+    "rate": 26000
+   }
+  },
+  {
+   "name": "Arcade",
+   "params": {
+    "bits": 5,
+    "rate": 9000
+   }
+  },
+  {
+   "name": "Broken radio",
+   "params": {
+    "bits": 4,
+    "rate": 5000,
+    "drive": 9
+   }
+  }
+ ],
+ "gate": [
+  {
+   "name": "Tight drums",
+   "params": {
+    "threshold": -32,
+    "attack": 0.2,
+    "hold": 25,
+    "release": 60
+   }
+  },
+  {
+   "name": "Noise floor",
+   "params": {
+    "threshold": -55,
+    "range": 30,
+    "hold": 120,
+    "release": 300
+   }
+  }
  ]
 }

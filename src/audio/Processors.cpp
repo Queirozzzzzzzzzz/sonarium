@@ -25,6 +25,10 @@ std::unique_ptr<Effect> createEffect(const juce::String& type) {
     if (type == "filter") return createFilter();
     if (type == "chorus") return createChorus();
     if (type == "saturator") return createSaturator();
+    if (type == "stereo") return createStereoTool();
+    if (type == "phaser") return createPhaser();
+    if (type == "lofi") return createLoFi();
+    if (type == "gate") return createGate();
     return {};
 }
 

@@ -71,8 +71,51 @@ private:
     PeakMeter meter;
 };
 
+class Gate final : public Effect {
+public:
+    void prepare(double rate) override { sampleRate = (float) rate; reset(); }
+    void reset() override { gain = 1.0f; held = 0; open = true; }
+
+    void process(juce::AudioBuffer<float>& audio, int numSamples, const ProcessContext& context) override {
+        const auto& p = context.params;
+        const float opens = dbToGain(p[gate::threshold]), closes = opens * 0.7f; // 3 dB lower, so that it does not flutter
+        const float floor = dbToGain(-p[gate::range]);
+        const float attack = coefficient(p[gate::attack]), release = coefficient(p[gate::release]);
+        const int hold = (int) (p[gate::hold] * 0.001f * sampleRate);
+        auto* left = audio.getWritePointer(0);
+        auto* right = audio.getWritePointer(1);
+        float lowest = 1.0f;
+        for (int i = 0; i < numSamples; ++i) {
+            const float level = std::max(std::abs(left[i]), std::abs(right[i]));
+            if (level >= (open ? closes : opens)) {
+                open = true;
+                held = hold;
+            } else if (held > 0) {
+                --held;
+            } else {
+                open = false;
+            }
+            const float target = open ? 1.0f : floor;
+            gain += (target > gain ? attack : release) * (target - gain);
+            left[i] *= gain;
+            right[i] *= gain;
+            lowest = std::min(lowest, gain);
+        }
+        meter.add(-gainToDb(lowest));
+    }
+    PeakMeter* reductionMeter() override { return &meter; }
+
+private:
+    float coefficient(float ms) const { return 1.0f - std::exp(-1.0f / (ms * 0.001f * sampleRate)); }
+    float sampleRate = 44100.0f, gain = 1.0f;
+    int held = 0;
+    bool open = true;
+    PeakMeter meter;
+};
+
 } // namespace
 
+std::unique_ptr<Effect> createGate() { return std::make_unique<Gate>(); }
 std::unique_ptr<Effect> createCompressor() { return std::make_unique<Compressor>(); }
 std::unique_ptr<Effect> createLimiter() { return std::make_unique<Limiter>(); }
 

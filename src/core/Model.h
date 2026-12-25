@@ -164,6 +164,8 @@ struct Project {
     double bpm = 120.0;
     int beatsPerBar = 4;
     float swing = 0.0f;
+    int key = 0;         // 0 is C, 11 is B
+    juce::String scale;  // a name from scaleTypes(); empty when the song has none
     bool loopEnabled = false;
     int loopStart = 0, loopEnd = 0;
 

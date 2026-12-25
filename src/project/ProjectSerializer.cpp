@@ -1,6 +1,8 @@
 #include "project/ProjectSerializer.h"
 
 #include "commands/Commands.h"
+#include "commands/Notation.h"
+#include "core/Scales.h"
 
 #include <algorithm>
 #include <set>
@@ -340,6 +342,10 @@ var toVar(const Project& p) {
         }) },
         { "automations", automations }, { "clips", listOf(*p.clips, clipToVar) },
         { "markers", listOf(p.markers, [](const Marker& m) { return makeArgs({ { "id", m.id }, { "tick", m.tick }, { "name", m.name } }); }) } });
+    if (p.key != 0 || p.scale.isNotEmpty()) {
+        document.getDynamicObject()->setProperty("key", keyName(p.key).dropLastCharacters(1));
+        document.getDynamicObject()->setProperty("scale", p.scale);
+    }
     if (! p.controllers.empty())
         document.getDynamicObject()->setProperty("controllers", listOf(p.controllers, [](const ControllerLink& c) {
             return makeArgs({ { "channel", c.channel }, { "controller", c.controller }, { "target", c.target }, { "param", c.param } });
@@ -364,6 +370,9 @@ juce::Result fromVar(const var& source, Project& result) {
     p.bpm = juce::jlimit(20.0, 400.0, a.real("bpm", 120.0));
     p.beatsPerBar = juce::jlimit(1, 16, a.integer("beatsPerBar", 4));
     p.swing = juce::jlimit(0.0f, 1.0f, a.number("swing"));
+    p.key = std::max(0, Notation::pitchClass(a.text("key")));
+    if (const auto* scale = findScale(a.text("scale")); scale != nullptr && scale != &scaleTypes().front())
+        p.scale = scale->name;
     const Args loop(a["loop"]);
     p.loopStart = tickFrom(loop, "start");
     p.loopEnd = tickFrom(loop, "end");

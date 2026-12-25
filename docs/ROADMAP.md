@@ -28,6 +28,8 @@ described in [AI_INTEGRATION.md](AI_INTEGRATION.md):
 2. A panel that shows a proposed change, plays it and accepts or rejects it.
 3. Local models for tagging sounds and separating stems, as background jobs.
 4. Optional cloud providers: off by default, explicit consent, never needed for anything else.
+5. Offline singing or speech for the vocal guide. The notes, syllables and times are there (`examples/pharaohs-legacy/lyrics.py`); what is missing is a
+   voice whose licence fits the AGPLv3 and which is small enough to ship or to install separately. It should end in ordinary commands (`sample.add`, `clips.add`).
 
 ## Working on this with Claude Code
 

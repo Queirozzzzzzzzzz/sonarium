@@ -1,5 +1,7 @@
 #include "TestSupport.h"
 
+#include "ai/CommandScript.h"
+#include "ai/ProjectReport.h"
 #include "audio/AudioExport.h"
 #include "audio/Slices.h"
 #include "audio/instruments/Voices.h"
@@ -1323,6 +1325,76 @@ static DeviceTests deviceTests;
 struct RenderTests : juce::UnitTest {
     RenderTests() : UnitTest("Rendering", "Render") {}
 
+    void testReport() {
+        beginTest("The report finds clipping, silence, empty patterns and basses that collide");
+        SampleLibrary library;
+        const auto compose = [](test::Session& s, const char* script) {
+            s.store.reset(createEmptyProject());
+            const auto outcome = CommandScript::run(s.store, juce::JSON::parse(script), "Compose");
+            return outcome.status;
+        };
+        const auto has = [](const juce::var& list, const char* text) {
+            for (int i = 0; i < list.size(); ++i)
+                if (list[i].toString().contains(text))
+                    return true;
+            return false;
+        };
+        test::Session s;
+        auto status = compose(s, R"([
+            ["project.set", { "bpm": 120, "key": "D", "scale": "Phrygian dominant" }],
+            ["mixer.add", { "name": "Keys" }, "keys"], ["mixer.add", { "name": "Quiet", "volume": 0 }, "quiet"],
+            ["channel.add", { "instrument": "synth", "name": "Pad", "volume": 0.4, "mixerTrack": "$keys" }, "pad"],
+            ["channel.add", { "instrument": "synth", "name": "Lost", "mixerTrack": "$quiet" }, "lost"],
+            ["pattern.write", { "name": "Chords", "parts": [{ "channel": "$pad", "notes": "D5+F#5+A5:14 r:2 | Eb5+G5+E5:14 r:2" }, { "channel": "$lost", "notes": "D5" }] }, "a"],
+            ["clips.place", { "rows": [{ "source": "$a", "track": "$track1", "bars": "1-2 5-6" }, { "source": "$pattern", "track": "$track2", "bars": "1" }] }],
+            ["marker.add", { "bar": 1, "name": "A" }], ["marker.add", { "bar": 5, "name": "B" }] ])");
+        expect(status.wasOk(), status.getErrorMessage());
+        auto report = ProjectReport::check(s.project(), library);
+        const auto text = ProjectReport::toText(report);
+        expect((bool) report["ok"] && report["errors"].size() == 0, text);
+        expect(has(report["warnings"], "Silence from bar") && has(report["warnings"], "is empty but plays") && has(report["warnings"], "'Quiet'"), text);
+        expect(report["sections"].size() == 2 && std::abs((double) report["sections"][0]["lufs"] - (double) report["sections"][1]["lufs"]) < 0.7, text);
+        expect(report["arrangement"]["outsideScale"].toString().contains("E5 x2"), text);
+        expectEquals((int) report["arrangement"]["differentBars"], 2);
+        expect(juce::JSON::parse(text)["mix"]["lufs"] == report["mix"]["lufs"], "the text is JSON");
+        const auto overview = ProjectReport::summary(s.project());
+        expect(overview["scale"] == juce::var("D Phrygian dominant") && overview["tracks"][0]["clips"][1] == juce::var("Chords: 5-6") && (int) overview["patterns"][1]["notes"]["Pad"] == 6);
+        expect(ProjectReport::notes(s.project(), s.project().patterns[1])["parts"][0]["notes"].size() == 6);
+
+        // The loudness of a sine is known: 997 Hz at full scale on both sides is 0 LUFS
+        status = compose(s, R"([ ["channel.add", { "instrument": "synth", "volume": 1, "params": { "osc1Wave": "Sine", "oscMix": 0, "cutoff": 20000, "attack": 1, "sustain": 1 } }, "x"],
+            ["mixer.set", { "track": "$master", "volume": 0.5 }],
+            ["pattern.write", { "parts": [{ "channel": "$x", "notes": "B6:64@1" }] }, "a"], ["clips.place", { "rows": [{ "source": "$a", "track": "$track1", "bars": "1-4" }] }] ])");
+        expect(status.wasOk(), status.getErrorMessage());
+        report = ProjectReport::check(s.project(), library);
+        expectWithinAbsoluteError((double) report["mix"]["lufs"], (double) report["mix"]["peakDb"], 0.4);
+        expect((double) report["bands"][3] > -0.1, "987.8 Hz is in the fourth band");
+
+        status = compose(s, R"([ ["mixer.add", { "name": "One" }, "one"], ["mixer.add", { "name": "Two" }, "two"],
+            ["channel.add", { "instrument": "synth", "name": "Sub", "mixerTrack": "$one", "volume": 1.4, "params": { "osc1Wave": "Sine", "oscMix": 0, "gain": 12 } }, "a"],
+            ["channel.add", { "instrument": "synth", "name": "Bass", "mixerTrack": "$two", "volume": 1.4, "params": { "osc1Wave": "Sine", "oscMix": 0, "gain": 12 } }, "b"],
+            ["pattern.write", { "parts": [{ "channel": "$a", "notes": "D2:32" }, { "channel": "$b", "notes": "D2:32" }] }, "p"],
+            ["clips.place", { "rows": [{ "source": "$p", "track": "$track1", "bars": "1-2" }, { "source": "$p", "track": "$track2", "bars": "2" }] }] ])");
+        expect(status.wasOk(), status.getErrorMessage());
+        report = ProjectReport::check(s.project(), library);
+        expect(! (bool) report["ok"] && has(report["errors"], "clips"), "clipping is an error");
+        expect(has(report["warnings"], "One + Two compete") && has(report["warnings"], "plays twice"), ProjectReport::toText(report));
+
+        // Both far below the bass of another track: nobody hears them compete
+        status = compose(s, R"([ ["mixer.add", { "name": "One", "volume": 0.02 }, "one"], ["mixer.add", { "name": "Two", "volume": 0.02 }, "two"], ["mixer.add", { "name": "Loud" }, "loud"],
+            ["channel.add", { "instrument": "synth", "mixerTrack": "$one", "params": { "osc1Wave": "Sine", "oscMix": 0 } }, "a"],
+            ["channel.add", { "instrument": "synth", "mixerTrack": "$two", "params": { "osc1Wave": "Sine", "oscMix": 0 } }, "b"],
+            ["channel.add", { "instrument": "synth", "mixerTrack": "$loud", "params": { "osc1Wave": "Sine", "oscMix": 0 } }, "c"],
+            ["pattern.write", { "parts": [{ "channel": "$a", "notes": "D2:32" }, { "channel": "$b", "notes": "D2:32" }, { "channel": "$c", "notes": "D2:32" }] }, "p"],
+            ["clips.place", { "rows": [{ "source": "$p", "track": "$track1", "bars": "1-2" }] }] ])");
+        expect(status.wasOk(), status.getErrorMessage());
+        report = ProjectReport::check(s.project(), library);
+        expect(! has(report["warnings"], "compete"), ProjectReport::toText(report));
+
+        s.store.reset(createEmptyProject());
+        expect(has(ProjectReport::check(s.project(), library)["errors"], "playlist is empty"));
+    }
+
     void runTest() override {
         test::TemporaryFolder dir;
         SampleLibrary library;
@@ -1379,6 +1451,8 @@ struct RenderTests : juce::UnitTest {
                 expect(sum.getMagnitude(0, 0, 100000) < 1.0e-4f, juce::String(sum.getMagnitude(0, 0, 100000)));
             }
         }
+
+        testReport();
 
         beginTest("Rendering is repeatable and can be cancelled");
         {

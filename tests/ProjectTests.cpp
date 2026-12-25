@@ -9,7 +9,7 @@ using juce::var;
 
 /** A project that uses every kind of entity. */
 static void fillProject(test::Session& s) {
-    s.run("project.set", makeArgs({ { "title", juce::String::fromUTF8("Canção") }, { "bpm", 127.35 }, { "swing", 0.3 },
+    s.run("project.set", makeArgs({ { "title", juce::String::fromUTF8("Canção") }, { "bpm", 127.35 }, { "swing", 0.3 }, { "key", "D" }, { "scale", "Phrygian dominant" },
                                     { "loopEnabled", true }, { "loopStart", 0 }, { "loopEnd", 7680 } }));
     for (int i = 0; i < 40; ++i)
         s.addNote(s.pattern(), s.channel(i % 5), i * 97, 40 + i, 33 + i, 0.013f * (float) i);
@@ -57,6 +57,8 @@ struct ProjectTests : juce::UnitTest {
             Project p;
             expect(ProjectSerializer::fromJson(R"({"format":"sonarium-project","version":1})", p).wasOk());
             expect(p.mixer.size() == 1 && p.patterns.size() == 1 && p.tracks.size() == 1);
+            expect(p.key == 0 && p.scale.isEmpty(), "older files have no scale");
+            expect(ProjectSerializer::fromJson(R"({"format":"sonarium-project","version":1,"key":"H","scale":"Strange"})", p).wasOk() && p.key == 0 && p.scale.isEmpty());
 
             test::Session s;
             fillProject(s);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ai/CommandScript.h"
 #include "app/AudioHost.h"
 #include "app/ControlRecorder.h"
 #include "app/Preferences.h"
@@ -46,6 +47,9 @@ public:
     // ---- Editing ----
     /** Runs a command. Failures are shown to the user. */
     CommandResult run(const juce::String& name, const juce::var& args, const juce::String& mergeKey = {});
+    /** Runs a command script (see CommandScript) as one undo step: all of it, or nothing if a command fails.
+        `folder` is where relative names of audio files start. */
+    CommandScript::Outcome runScript(const juce::var& script, const juce::String& undoLabel, const juce::File& folder = {});
     /** A new merge key, for the duration of one mouse drag. */
     juce::String newGesture() { return "gesture" + juce::String(++gestureCounter); }
     /** Sets anything that can be automated, by the names that automation uses. Plugin parameters are not included. */

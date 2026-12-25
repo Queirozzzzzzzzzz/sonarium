@@ -108,14 +108,18 @@ juce::Result applyParams(Device& device, const juce::var& params) {
         return juce::Result::fail("Plugin parameters are edited in the plugin's own window");
     for (const auto& property : object->getProperties()) {
         const int index = type->indexOf(property.name.toString());
-        if (index < 0)
-            return juce::Result::fail(type->name + " has no parameter '" + property.name + "'");
+        if (index < 0) {
+            juce::StringArray known;
+            for (const auto& p : type->params)
+                known.add(p.id);
+            return juce::Result::fail(type->name + " has no parameter '" + property.name + "'. It has: " + known.joinIntoString(", "));
+        }
         const auto& spec = type->params[(size_t) index];
         const auto& value = property.value;
         // Choices may be given by name, which is easier to read in scripts.
         const int choice = value.isString() ? spec.choices.indexOf(value.toString(), true) : -1;
         if (value.isString() ? choice < 0 : ! (value.isInt() || value.isInt64() || value.isDouble()))
-            return juce::Result::fail("Invalid value for '" + property.name + "'");
+            return juce::Result::fail("Invalid value for '" + property.name + "'" + (spec.choices.isEmpty() ? juce::String() : ". Choose from: " + spec.choices.joinIntoString(", ")));
         const auto number = value.isString() ? (float) choice : (float) (double) value;
         if (! std::isfinite(number) || number < spec.min - 1.0e-4f || number > spec.max + 1.0e-4f)
             return juce::Result::fail("'" + property.name + "' must be between " + juce::String(spec.min) + " and " + juce::String(spec.max));

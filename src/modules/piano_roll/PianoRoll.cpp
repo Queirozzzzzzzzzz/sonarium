@@ -1,5 +1,5 @@
 #include "modules/Panels.h"
-#include "modules/piano_roll/Scales.h"
+#include "core/Scales.h"
 #include "project/MidiFiles.h"
 #include "ui/components/Controls.h"
 #include "ui/components/Timeline.h"
@@ -59,6 +59,8 @@ private:
     void audition(int key, float velocity);
     void stopAudition();
     void showTools();
+    /** Shows the scale of the song; a song without one leaves the choice as it was last made. */
+    void followScale();
     void apply(const juce::String& action, float amount = 0.5f);
     void updateScrollBars();
     void axisChanged();
@@ -485,17 +487,17 @@ Roll::Roll(Shell& s) : Panel(s), snap(session, "pianoRollSnap"), ruler(session, 
     for (int k = 0; k < 12; ++k)
         rootBox.addItem(keyName(k).dropLastCharacters(1), k + 1);
     rootBox.setTooltip("Root key of the scale");
-    auto& values = session.preferences().values();
     chordBox.setSelectedId(1, juce::dontSendNotification);
-    rootBox.setSelectedId(values.getIntValue("scaleRoot", 1), juce::dontSendNotification);
-    scaleBox.setSelectedId(values.getIntValue("scale", 1), juce::dontSendNotification);
+    rootBox.setComponentID("pianoScaleRoot"); // for automated tests
+    scaleBox.setComponentID("pianoScale");
+    followScale();
     rootBox.onChange = scaleBox.onChange = [this] {
         session.preferences().values().setValue("scaleRoot", rootBox.getSelectedId());
         session.preferences().values().setValue("scale", scaleBox.getSelectedId());
-        lockScale.setEnabled(scaleBox.getSelectedId() > 1);
+        session.run("project.set", makeArgs({ { "key", keyName(root()).dropLastCharacters(1) }, { "scale", scale().name } }));
+        followScale();
         grid->repaint();
     };
-    lockScale.setEnabled(scaleBox.getSelectedId() > 1);
     lockScale.setTooltip("Keep new and moved notes inside the scale");
     ghosts.setTooltip("Show the notes of the other channels faintly");
     ghosts.setToggleState(true, juce::dontSendNotification);
@@ -734,7 +736,18 @@ void Roll::showTools() {
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(toolsButton));
 }
 
-void Roll::projectChanged(const Project&, const Project&) {
+void Roll::followScale() {
+    const auto& p = session.project();
+    const auto* scale = findScale(p.scale);
+    auto& values = session.preferences().values();
+    rootBox.setSelectedId(scale != nullptr ? p.key + 1 : values.getIntValue("scaleRoot", 1), juce::dontSendNotification);
+    scaleBox.setSelectedId(scale != nullptr ? (int) (scale - scaleTypes().data()) + 1 : values.getIntValue("scale", 1), juce::dontSendNotification);
+    lockScale.setEnabled(scaleBox.getSelectedId() > 1);
+}
+
+void Roll::projectChanged(const Project& before, const Project& now) {
+    if (before.key != now.key || before.scale != now.scale)
+        followScale();
     std::set<Id> present;
     for (const auto& n : notes())
         if (selection.count(n.id) > 0)

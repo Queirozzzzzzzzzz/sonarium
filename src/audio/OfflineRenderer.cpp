@@ -77,6 +77,12 @@ juce::Result OfflineRenderer::run(const Sink& master, const std::vector<TrackSin
     return juce::Result::ok();
 }
 
+float OfflineRenderer::takeReduction(Id device) {
+    const auto* state = engine->effectState(device);
+    auto* meter = state != nullptr && state->effect != nullptr ? state->effect->reductionMeter() : nullptr;
+    return meter != nullptr ? meter->take() : 0.0f;
+}
+
 juce::AudioBuffer<float> OfflineRenderer::renderToBuffer() {
     juce::AudioBuffer<float> result(2, 1 << 16);
     int length = 0;

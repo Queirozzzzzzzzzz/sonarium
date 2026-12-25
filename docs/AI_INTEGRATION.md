@@ -2,19 +2,22 @@
 
 There is no AI inside Sonarium yet. What exists is the part an agent needs: a documented command interface
 that can build and edit whole projects with the same rules and undo as the interface.
+**To compose or edit songs, read [AI_COMPOSITION.md](AI_COMPOSITION.md)**; this page is about how it is built and what comes next.
 
 ## Available now
 
 | Need | How |
 |---|---|
-| Know what can be done | `SonariumCli describe`: every command with a JSON Schema, every device with its parameters and ranges |
-| Read a project | `SonariumCli inspect song.sonarium`, or `ProjectSerializer::toVar` inside the program |
+| Know what can be done | `SonariumCli describe --brief`; without `--brief`, every command with a JSON Schema and every device with its parameters and ranges |
+| Read a project | `SonariumCli inspect song.sonarium` (`--summary`, `--pattern`), or `ProjectSerializer::toVar` inside the program |
 | Change a project | `SonariumCli run script.json --project in.sonarium --save out.sonarium` |
 | Hear it | `SonariumCli render song.sonarium out.wav` |
-| Apply inside the program | `CommandScript::run(store, script, "label")`: all or nothing, one undo step |
+| Judge it without ears | `SonariumCli check song.sonarium`, or `ProjectReport::check` |
+| Apply inside the program | `Session::runScript(script, "label")`: all or nothing, one undo step |
 | Propose first | `beginTransaction`, run, let the user look and listen, then `commitTransaction` or `rollbackTransaction` |
 
-A script is a list of commands. `as` names a result, `$name` uses it:
+A script is a list of commands. `as` names a result, `$name` uses it. This is the long form with single notes; the short
+form and the notation for melodies and rhythms are in [AI_COMPOSITION.md](AI_COMPOSITION.md):
 
 ```json
 [

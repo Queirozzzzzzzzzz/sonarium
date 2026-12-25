@@ -14,7 +14,7 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 | Four templates and your own | Done | File > New from template |
 | Missing samples and plugins are reported, samples can be located again | Done | |
 | Channel rack with step sequencer | Done | Steps are ordinary notes, shared with the piano roll |
-| Piano roll | Done | Chords, scales, ghost notes, velocities, quantize, legato, strum, chop, arpeggiate, reverse, humanize |
+| Piano roll | Done | Chords, key and scale of the song, ghost notes, velocities, quantize, legato, strum, chop, arpeggiate, reverse, humanize |
 | Patterns | Done | Add, copy, move, rename, recolour, any length up to 64 bars |
 | Playlist with pattern, audio and automation clips | Done | Draw, select, slice, mute, snap, make unique; markers; tracks reordered by dragging |
 | Mixer | Done | Up to 10 effects per track, moved or copied by dragging (Ctrl copies), routing to any track, sends, solo, meters |
@@ -71,7 +71,12 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 | Feature | State | Notes |
 |---|---|---|
 | Command API with typed schemas, validation and undo | Done | `SonariumCli describe` |
-| Scripts that apply all or nothing | Done | `SonariumCli run` |
+| Scripts that apply all or nothing | Done | `SonariumCli run`; short form, and existing items by name (`$channel:Kick`) |
+| Notes, rhythms, arrangements and automation as short text | Done | `pattern.write`, `clips.place`, `automation.write`; [AI_COMPOSITION.md](AI_COMPOSITION.md) |
+| MIDI in and out, stems and dry runs from the command line | Done | `SonariumCli run --import --midi --stems` |
+| Report on faults, loudness, frequency balance, bass conflicts, compression and arrangement | Done | `SonariumCli check`. Measurements, not a judgement of the music |
+| Example song written through the interface | Done | `examples/pharaohs-legacy`: 96 bars, lyrics with times, vocal guide |
+| Singing or speech synthesis | Not started | [ROADMAP.md](ROADMAP.md) |
 | Inspecting and rendering without the interface | Done | Includes VST3 plugins |
 | Inference, chat, generation | Not started | Design in [AI_INTEGRATION.md](AI_INTEGRATION.md) |
 

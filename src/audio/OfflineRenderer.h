@@ -28,6 +28,8 @@ public:
     /** For tests and analysis. */
     juce::AudioBuffer<float> renderToBuffer();
     int invalidBlocks() const { return engine->invalidBlocks(); }
+    /** The most a compressor or limiter has turned down since the last call, in dB. Call from `progress`. */
+    float takeReduction(Id device);
 
 private:
     Project project;

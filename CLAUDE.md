@@ -2,6 +2,7 @@
 
 Offline Windows DAW in C++20 with JUCE 9. FL Studio-like workflow, original Frutiger Aero design.
 Start with `docs/PROGRESS.md` (state, next steps) and `docs/ARCHITECTURE.md`.
+To write or edit songs, `docs/AI_COMPOSITION.md` is enough; no source code needed.
 
 ## Commands
 

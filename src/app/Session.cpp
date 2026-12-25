@@ -1,6 +1,5 @@
 #include "app/Session.h"
 
-#include "ai/CommandScript.h"
 #include "audio/AudioExport.h"
 #include "audio/Slices.h"
 #include "project/FactoryContent.h"
@@ -43,6 +42,11 @@ CommandResult Session::run(const juce::String& name, const juce::var& args, cons
     if (! result.ok())
         post(result.error(), true);
     return result;
+}
+
+CommandScript::Outcome Session::runScript(const juce::var& script, const juce::String& undoLabel, const juce::File& folder) {
+    storePluginStates();
+    return CommandScript::run(store, script, undoLabel, [this](const auto& name, const auto& args) { return run(name, args); }, folder);
 }
 
 CommandResult Session::setControl(Id target, const juce::String& param, float value, const juce::String& mergeKey) {

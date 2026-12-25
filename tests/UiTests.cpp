@@ -206,6 +206,26 @@ struct UiTests : juce::UnitTest {
             expectEquals((int) notes(app).size(), 1, "the right button deletes");
         }
 
+        beginTest("The piano roll shows and sets the scale of the song");
+        {
+            App app;
+            app.showOnly(PanelType::pianoRoll);
+            const auto box = [&](const char* id) { return dynamic_cast<juce::ComboBox*>(findVisible(*app.window, id)); };
+            auto *scale = box("pianoScale"), *root = box("pianoScaleRoot");
+            expect(scale != nullptr && root != nullptr);
+            if (scale != nullptr && root != nullptr) {
+                expectEquals(scale->getSelectedId(), 1, "off at first");
+                app.session->run("project.set", makeArgs({ { "key", "D" }, { "scale", "Phrygian dominant" } }));
+                expect(scale->getText() == "Phrygian dominant" && root->getText() == "D");
+                scale->setSelectedId(3, juce::sendNotificationSync);
+                expect(app.project().scale == "Minor" && app.project().key == 2);
+                app.session->undo();
+                expect(scale->getText() == "Phrygian dominant" && app.project().scale == "Phrygian dominant");
+                scale->setSelectedId(1, juce::sendNotificationSync);
+                expect(app.project().scale.isEmpty() && scale->getSelectedId() == 1);
+            }
+        }
+
         beginTest("Playlist");
         {
             App app;

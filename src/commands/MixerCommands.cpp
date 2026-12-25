@@ -9,27 +9,46 @@ void registerMixerCommands(CommandRegistry& r) {
     for (const auto& t : deviceTypes())
         if (t.kind == DeviceType::Kind::effect)
             effectTypes.add(t.id);
+    const auto builtInEffects = effectTypes;
     effectTypes.add("plugin");
 
     const auto track = idParam("track", "Mixer track id.").asRequired();
 
-    r.add({ "mixer.add", "Add mixer track", "Adds a mixer track routed to the master.", { stringParam("name", "Name."), colourParam() },
+    const auto volume = numberParam("volume", "Linear gain.", 0, maxVolume), pan = numberParam("pan", "-1 left to 1 right.", -1, 1);
+    const auto output = idParam("output", "Mixer track that receives this one.");
+    r.add({ "mixer.add", "Add mixer track", "Adds a mixer track, routed to the master unless told otherwise. Returns its id, and those of its effects as effect1, effect2...", {
+        stringParam("name", "Name."), colourParam(), volume, pan, output,
+        listParam("effects", "Effects from first to last.", { stringParam("type", "Effect type.").oneOf(builtInEffects).asRequired(), objectParam("params", "Parameter values by id.") }) },
         [](Project& p, const Args& a, juce::var& out) {
             MixerTrack t;
             t.id = p.newId();
             t.name = a.text("name", "Insert " + juce::String((int) p.mixer.size()));
             t.colour = paletteColour((int) p.mixer.size() - 1);
             a.updateColour(t.colour);
-            t.output = p.master().id;
-            out = makeArgs({ { "id", t.id } });
+            a.update("volume", t.volume);
+            a.update("pan", t.pan);
+            t.output = a.integer("output", p.master().id);
+            if (p.findMixerTrack(t.output) == nullptr)
+                return edit::missing("mixer track", t.output);
+            const auto id = t.id;
+            out = makeArgs({ { "id", id } });
             p.mixer.push_back(std::move(t));
+            int number = 0;
+            for (const auto& item : a.list("effects")) {
+                const Args values(item);
+                auto effect = edit::makeDevice(p, values.text("type"));
+                if (const auto result = edit::applyParams(effect, values["params"]); result.failed())
+                    return result;
+                out.getDynamicObject()->setProperty("effect" + juce::String(++number), effect.id);
+                if (const auto result = edit::insertEffect(p, id, std::move(effect), maxEffects); result.failed())
+                    return result;
+            }
             return juce::Result::ok();
         } });
 
     r.add({ "mixer.set", "Change mixer track", "Changes level, panning, routing or name of a mixer track.", {
-        track, stringParam("name", "Name."), colourParam(), numberParam("volume", "Linear gain.", 0, maxVolume),
-        numberParam("pan", "-1 left to 1 right.", -1, 1), booleanParam("mute", "Silence the track."),
-        booleanParam("solo", "Silence all other tracks."), idParam("output", "Mixer track that receives this one.") },
+        track, stringParam("name", "Name."), colourParam(), volume, pan, booleanParam("mute", "Silence the track."),
+        booleanParam("solo", "Silence all other tracks."), output },
         [](Project& p, const Args& a, juce::var&) {
             auto* t = findById(p.mixer, a.id("track"));
             if (t == nullptr)

@@ -21,7 +21,7 @@ interface (ui/, modules/)      scripts, AI agents (ai/, cli/)
 | `src/commands` | the command registry, by domain | core |
 | `src/project` | JSON format, files, MIDI files, factory content, presets | core, commands |
 | `src/audio` | engine, instruments, effects, plugins, recording, export | core |
-| `src/ai` | command scripts | commands |
+| `src/ai` | command scripts, descriptions for agents, project reports | commands, project, audio |
 | `src/app` | `Session`: everything behind the interface | all above |
 | `src/ui` | themes, components, window layout | app |
 | `src/modules` | one folder per panel | app, ui |

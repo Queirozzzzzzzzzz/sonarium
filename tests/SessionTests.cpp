@@ -4,7 +4,7 @@
 #include "project/ProjectSerializer.h"
 #include "audio/OfflineRenderer.h"
 #include "audio/Slices.h"
-#include "modules/piano_roll/Scales.h"
+#include "core/Scales.h"
 #include "project/FactoryContent.h"
 #include "project/MidiFiles.h"
 #include "project/Presets.h"
@@ -306,6 +306,26 @@ struct SessionTests : juce::UnitTest {
             s.newProject(true);
             expect(s.project().channels.empty() && s.currentChannel() == 0 && s.currentPattern() != 0);
             expect(! s.run("channel.set", makeArgs({ { "channel", 999999 }, { "volume", 1 } })).ok());
+        }
+
+        beginTest("A script is one step for undo and redo, or no step at all");
+        {
+            sonarium::Session s;
+            const auto same = [](Project a, const Project& b) { a.nextId = b.nextId; return a == b; };
+            const auto before = s.project();
+            const auto good = s.runScript(juce::JSON::parse(R"([ ["project.set", { "bpm", 90 }] ])"), "Broken");
+            expect(good.status.failed() && s.project() == before && s.projectStore().undoLabel().isEmpty());
+            const auto done = s.runScript(juce::JSON::parse(R"([ ["project.set", { "bpm": 90 }], ["channel.add", { "instrument": "fm" }, "x"],
+                ["pattern.write", { "parts": [{ "channel": "$x", "notes": "C5 E5 G5" }] }] ])"), "Compose");
+            expect(done.status.wasOk() && done.executed == 3, done.status.getErrorMessage());
+            const auto after = s.project();
+            expect(after.bpm == 90.0 && s.projectStore().undoLabel() == "Compose");
+            s.undo();
+            expect(same(s.project(), before) && s.projectStore().undoLabel().isEmpty());
+            s.redo();
+            expect(same(s.project(), after));
+            expect(s.runScript(juce::JSON::parse(R"([ ["project.set", { "bpm": 60 }], ["channel.remove", { "channel": 9999 }] ])"), "Broken").status.failed());
+            expect(same(s.project(), after) && s.projectStore().undoLabel() == "Compose", "a failed script leaves nothing behind");
         }
 
         beginTest("Several steps are undone at once");

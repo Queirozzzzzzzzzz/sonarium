@@ -2,6 +2,8 @@
 
 #include "audio/Engine.h"
 
+#include <map>
+
 using namespace sonarium;
 using juce::var;
 
@@ -84,6 +86,16 @@ struct FuzzTests : juce::UnitTest {
             if (p.name == "param") {
                 static const juce::StringArray names { "volume", "pan", "bpm", "cutoff", "gain", "mix", "threshold", "plugin:7", "nothing" };
                 return chance(0.2f) ? sendParam(anyOf(project.mixer)) : names[below(names.size())];
+            }
+            if (p.name == "notes" || p.name == "steps" || p.name == "bars" || p.name == "curve" || p.name == "pitch") {
+                static const std::map<juce::String, juce::StringArray> words {
+                    { "notes", { "D5:4", "F#4", "Bb3:2/3", "r:2", "C4+E4+G4:8@0.4", "A3~", "G5:0.25!", "|", "C0:16", "H5", "D5:0", "B10" } }, { "steps", { "x...", "X.o.", "x3.9", "....", "|", "q" } },
+                    { "bars", { "1-8", "3", "12-14", "0", "5-2", "99999-99999" } }, { "curve", { "1:0", "2.5:0.5^0.3", "9:1", "9:-1", "x" } }, { "pitch", { "C5", "F#3", "nothing" } } };
+                const auto& list = words.at(p.name);
+                juce::StringArray chosen;
+                for (int i = p.name == "pitch" ? 0 : below(5); i >= 0; --i)
+                    chosen.add(list[chance(0.03f) ? below(list.size()) : below(p.name == "notes" ? 7 : p.name == "steps" ? 4 : p.name == "pitch" ? 2 : 3)]);
+                return chosen.joinIntoString(" ");
             }
             if (p.name == "path" || p.name == "sample")
                 return chance(0.8f) ? "factory:Drums/Sound " + juce::String(below(6)) + ".wav" : "C:/none/" + juce::String(below(4)) + ".wav";

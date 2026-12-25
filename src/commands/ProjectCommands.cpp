@@ -1,4 +1,6 @@
 #include "commands/Commands.h"
+#include "commands/Notation.h"
+#include "core/Scales.h"
 
 namespace sonarium {
 
@@ -21,10 +23,15 @@ void registerProjectCommands(CommandRegistry& r) {
         numberParam("value", "Proportion of the parameter's range.", 0, 1).asRequired(),
         numberParam("curve", "Bend towards the next point; positive starts slowly.", -1, 1) });
 
-    r.add({ "project.set", "Change project settings", "Changes the title, tempo, meter, swing or loop region.", {
+    juce::StringArray scales;
+    for (const auto& s : scaleTypes())
+        scales.add(s.name);
+    r.add({ "project.set", "Change project settings", "Changes the title, tempo, meter, key, swing or loop region.", {
         stringParam("title", "Project title."), stringParam("author", "Author."),
         numberParam("bpm", "Tempo in beats per minute.", 20, 400),
-        integerParam("beatsPerBar", "Beats in a bar.", 1, 16),
+        integerParam("beatsPerBar", "Beats (quarter notes) in a bar.", 1, 16),
+        stringParam("key", "Root of the scale.").oneOf(Notation::pitchNames()),
+        stringParam("scale", "Scale of the song, shown in the piano roll. It does not change notes.").oneOf(scales),
         numberParam("swing", "Delays every second step.", 0, 1),
         booleanParam("loopEnabled", "Loop the region in song mode."),
         integerParam("loopStart", "Loop start in ticks.", 0, maxTick), integerParam("loopEnd", "Loop end in ticks.", 0, maxTick) },
@@ -34,6 +41,10 @@ void registerProjectCommands(CommandRegistry& r) {
             a.update("bpm", p.bpm);
             a.update("beatsPerBar", p.beatsPerBar);
             a.update("swing", p.swing);
+            if (a.has("key"))
+                p.key = Notation::pitchClass(a.text("key"));
+            if (a.has("scale"))
+                p.scale = a.text("scale") == scaleTypes().front().name ? juce::String() : a.text("scale");
             a.update("loopEnabled", p.loopEnabled);
             a.update("loopStart", p.loopStart);
             a.update("loopEnd", p.loopEnd);
@@ -44,11 +55,13 @@ void registerProjectCommands(CommandRegistry& r) {
 
     const auto sortMarkers = [](Project& p) { std::stable_sort(p.markers.begin(), p.markers.end(), [](const Marker& x, const Marker& y) { return x.tick < y.tick; }); };
     r.add({ "marker.add", "Add marker", "Names a place in the song, such as a verse or a chorus.", {
-        integerParam("tick", "Song position in ticks.", 0, maxTick).asRequired(), stringParam("name", "Name.") },
+        integerParam("tick", "Song position in ticks.", 0, maxTick), numberParam("bar", "Song position in bars, the first being 1, instead of ticks.", 1, 60000), stringParam("name", "Name.") },
         [sortMarkers](Project& p, const Args& a, juce::var& out) {
+            if (a.has("tick") == a.has("bar"))
+                return juce::Result::fail("Give either 'tick' or 'bar'");
             Marker m;
             m.id = p.newId();
-            m.tick = a.integer("tick");
+            m.tick = a.has("bar") ? (int) std::min((double) maxTick, std::round((a.real("bar") - 1.0) * p.ticksPerBar())) : a.integer("tick");
             m.name = a.text("name", "Marker " + juce::String((int) p.markers.size() + 1));
             out = makeArgs({ { "id", m.id } });
             p.markers.push_back(std::move(m));
@@ -136,6 +149,52 @@ void registerProjectCommands(CommandRegistry& r) {
                     return result;
             out = makeArgs({ { "id", automation.id } });
             p.automations.push_back(std::move(automation));
+            return juce::Result::ok();
+        } });
+
+    r.add({ "automation.write", "Write automation", "Moves a parameter along a curve given in bars and in the parameter's own unit, and places it in the playlist. "
+            "After its last point the parameter stays where it is.", {
+        idParam("target", "Channel, mixer track or device id; 0 for the project.").asRequired(), stringParam("param", "As for automation.add.").asRequired(),
+        idParam("track", "Playlist track for the clip.").asRequired(),
+        stringParam("curve", "Points as bar:value, for example '1:300 9:6000^0.4 17.5:300'. The first bar is 1; ^ bends towards the next point, positive starts slowly.").asRequired(),
+        stringParam("name", "Name; defaults to the parameter.") },
+        [](Project& p, const Args& a, juce::var& out) {
+            const auto target = a.id("target");
+            const auto param = a.text("param");
+            const auto* spec = p.findParam(target, param);
+            if (spec == nullptr)
+                return juce::Result::fail("Nothing to automate: id " + juce::String(target) + " has no parameter '" + param + "'");
+            if (p.findTrack(a.id("track")) == nullptr)
+                return edit::missing("playlist track", a.id("track"));
+            std::vector<Notation::CurvePoint> curve;
+            if (const auto result = Notation::readCurve(a.text("curve"), curve); result.failed())
+                return result;
+            const auto tickOf = [&](double bar) { return std::round(bar * p.ticksPerBar()); };
+            if (tickOf(curve.back().bar) > maxTick)
+                return juce::Result::fail("That is after the end of the longest possible song");
+            Clip clip;
+            clip.kind = ClipKind::automation;
+            clip.track = a.id("track");
+            clip.start = (int) tickOf(curve.front().bar);
+            std::vector<AutomationPoint> points;
+            for (const auto& x : curve) {
+                if (x.value < spec->min - 1.0e-4f || x.value > spec->max + 1.0e-4f)
+                    return juce::Result::fail("'" + param + "' must be between " + juce::String(spec->min) + " and " + juce::String(spec->max) + ", not " + juce::String(x.value));
+                points.push_back({ (int) tickOf(x.bar) - clip.start, spec->normalise(x.value), x.bend });
+            }
+            clip.length = std::max(ticksPerStep, points.back().tick);
+            Automation automation;
+            automation.id = clip.source = p.newId();
+            automation.name = a.text("name", p.describeTarget(target, param));
+            automation.colour = paletteColour((int) p.automations.size() + 3);
+            automation.target = target;
+            automation.param = param;
+            automation.points = std::move(points);
+            clip.id = p.newId();
+            out = makeArgs({ { "id", automation.id }, { "clip", clip.id } });
+            p.automations.push_back(std::move(automation));
+            p.clips.edit().push_back(clip);
+            edit::sortClips(p);
             return juce::Result::ok();
         } });
 

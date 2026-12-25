@@ -5,12 +5,12 @@
 
 | Category | Checks |
 |---|---|
-| Commands | validation, undo, merging, transactions, scripts |
+| Commands | validation, undo, merging, transactions, scripts, notation, names in scripts |
 | Project | save and load give an identical project, repair of damaged files, portable samples |
 | Midi | MIDI files survive a round trip |
 | Engine | exact note timing, loops, tempo changes, swing, automation, mute and solo, clips |
 | Devices | sampler, synth and each effect, measured |
-| Render | WAV, FLAC, MP3, stems |
+| Render | WAV, FLAC, MP3, stems; the report of `SonariumCli check` finds clipping, silence, conflicts and gaps |
 | Realtime | no allocation in `Engine::process`; speed |
 | Session | selection, recovery after a killed process, recording notes, audio, knobs and the pitch wheel from synthetic input, audio devices that are unplugged (simulated), MIDI pedal, wheel and controllers, presets, scales; the demo song and all templates are played, live and exported |
 | Plugins | VST3 scan, faulty files, playing, state with undo, save and reopen |

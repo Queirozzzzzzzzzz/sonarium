@@ -1,4 +1,5 @@
 #include "commands/Commands.h"
+#include "commands/Notation.h"
 
 #include <algorithm>
 #include <set>
@@ -128,6 +129,41 @@ void registerPlaylistCommands(CommandRegistry& r) {
                     return result;
                 ids.push_back(c.id);
                 p.clips.edit().push_back(c);
+            }
+            edit::sortClips(p);
+            out = makeArgs({ { "ids", makeIdList(ids) } });
+            return juce::Result::ok();
+        } });
+
+    r.add({ "clips.place", "Arrange clips", "Places patterns, audio files or automation by bars, a whole arrangement at once. Patterns repeat to fill a range; "
+            "a later row does not remove what is there. Returns the clip ids.", {
+        listParam("rows", "What plays where.", {
+            idParam("source", "Pattern, sample or automation id.").asRequired(), track.asRequired(),
+            stringParam("bars", "Bars from 1, both ends included: '1-8 17 21-24'. Each range is one clip.").asRequired(), gain, mute }).asRequired() },
+        [](Project& p, const Args& a, juce::var& out) {
+            std::vector<Id> ids;
+            for (const auto& item : a.list("rows")) {
+                const Args row(item);
+                std::vector<Notation::BarRange> ranges;
+                if (const auto result = Notation::readBars(row.text("bars"), ranges); result.failed())
+                    return result;
+                for (const auto& range : ranges) {
+                    Clip c;
+                    c.id = p.newId();
+                    c.source = row.id("source");
+                    if (p.findPattern(c.source) == nullptr && p.findSample(c.source) == nullptr && p.findAutomation(c.source) == nullptr)
+                        return edit::missing("pattern, sample or automation", c.source);
+                    c.kind = p.findPattern(c.source) != nullptr ? ClipKind::pattern : p.findSample(c.source) != nullptr ? ClipKind::audio : ClipKind::automation;
+                    c.start = range.first * p.ticksPerBar();
+                    c.length = range.count * p.ticksPerBar();
+                    readClip(row, c);
+                    if (c.end() > maxTick)
+                        return juce::Result::fail("That is after the end of the longest possible song");
+                    if (const auto result = checkClip(p, c); result.failed())
+                        return result;
+                    ids.push_back(c.id);
+                    p.clips.edit().push_back(c);
+                }
             }
             edit::sortClips(p);
             out = makeArgs({ { "ids", makeIdList(ids) } });

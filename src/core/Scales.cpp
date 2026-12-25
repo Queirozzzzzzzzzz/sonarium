@@ -1,4 +1,4 @@
-#include "modules/piano_roll/Scales.h"
+#include "core/Scales.h"
 
 #include <algorithm>
 
@@ -19,8 +19,16 @@ const std::vector<NamedIntervals>& scaleTypes() {
         { "Harmonic minor", { 0, 2, 3, 5, 7, 8, 11 } }, { "Melodic minor", { 0, 2, 3, 5, 7, 9, 11 } }, { "Dorian", { 0, 2, 3, 5, 7, 9, 10 } },
         { "Phrygian", { 0, 1, 3, 5, 7, 8, 10 } }, { "Lydian", { 0, 2, 4, 6, 7, 9, 11 } }, { "Mixolydian", { 0, 2, 4, 5, 7, 9, 10 } },
         { "Major pentatonic", { 0, 2, 4, 7, 9 } }, { "Minor pentatonic", { 0, 3, 5, 7, 10 } }, { "Blues", { 0, 3, 5, 6, 7, 10 } },
+        { "Phrygian dominant", { 0, 1, 4, 5, 7, 8, 10 } }, { "Double harmonic", { 0, 1, 4, 5, 7, 8, 11 } }, { "Hungarian minor", { 0, 2, 3, 6, 7, 8, 11 } },
     };
     return types;
+}
+
+const NamedIntervals* findScale(const juce::String& name) {
+    for (const auto& s : scaleTypes())
+        if (name.equalsIgnoreCase(s.name))
+            return &s;
+    return nullptr;
 }
 
 bool isInScale(int key, int root, const NamedIntervals& scale) {

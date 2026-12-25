@@ -2,6 +2,7 @@
 
 #include "audio/Processors.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 
@@ -49,9 +50,27 @@ private:
     float level = 0.0f, attackStep = 1.0f, decayFactor = 0.0f, releaseFactor = 0.0f, sustainLevel = 1.0f, sampleRate = 44100.0f;
 };
 
+/** Moves from one key to the next in a fixed time. In semitones from the key that is reached in the end. */
+class Slide {
+public:
+    void start(float from, float samples) {
+        offset = samples >= 1.0f ? from : 0.0f;
+        step = samples >= 1.0f ? std::abs(from) / samples : 0.0f;
+    }
+    float value() const { return offset; }
+    void advance(int samples) {
+        const float distance = step * (float) samples;
+        offset = std::abs(offset) <= distance ? 0.0f : offset - std::copysign(distance, offset);
+    }
+
+private:
+    float offset = 0.0f, step = 0.0f;
+};
+
 /** A polyphonic instrument: splits blocks at note events and assigns voices.
 
-    `VoiceType` provides `active()`, `level()`, `start(key, velocity)`, `stop()`, `kill()`, `tag` and `age`. */
+    `VoiceType` provides `active()`, `level()`, `start(key, velocity)`, `stop()`, `kill()`, `tag` and `age`;
+    with a `Slide` called `slide` it can also play one note at a time and glide. */
 template <typename VoiceType, int numVoices>
 class VoicedInstrument : public Instrument {
 public:
@@ -70,6 +89,8 @@ public:
     }
 
     void stopNotes(bool immediately) override {
+        numHeld = 0;
+        lastKey = -1;
         for (auto& v : voices)
             immediately ? v.kill() : v.stop();
     }
@@ -77,13 +98,27 @@ public:
 protected:
     virtual void beginBlock(const ProcessContext&) = 0;
     virtual void renderVoices(juce::AudioBuffer<float>&, int start, int count, const ProcessContext&) = 0;
+    /** How notes follow each other: `one` keeps a single voice, which overlapping notes take over without
+        a new attack. Call from beginBlock. */
+    void setPlaying(bool one, float slideSamples) {
+        if (one != std::exchange(mono, one))
+            numHeld = 0;
+        glide = slideSamples;
+    }
     /** Notes that ignore their end, such as one-shot samples. */
     virtual bool holdsNotes() const { return true; }
 
     std::array<VoiceType, numVoices> voices;
 
 private:
+    static constexpr bool slides = requires(VoiceType& v) { v.slide; };
+
     void noteOn(const NoteEvent& event) {
+        if constexpr (slides)
+            if (mono) {
+                noteOnMono(event);
+                return;
+            }
         auto* chosen = &voices[0];
         for (auto& v : voices) {
             if (! v.active()) { chosen = &v; break; }
@@ -94,14 +129,70 @@ private:
         chosen->tag = event.tag;
         chosen->age = ++counter;
         chosen->start(event.key, event.velocity);
+        if constexpr (slides) {
+            chosen->slide.start(lastKey >= 0 ? (float) (lastKey - event.key) : 0.0f, glide);
+            lastKey = event.key;
+        }
     }
     void noteOff(int tag) {
+        if constexpr (slides)
+            if (mono) {
+                noteOffMono(tag);
+                return;
+            }
+        stopTag(tag);
+    }
+    void stopTag(int tag) {
         if (holdsNotes())
             for (auto& v : voices)
                 if (v.active() && v.tag == tag)
                     v.stop();
     }
 
+    /** Lets the only voice move on to another note without starting again. */
+    void moveTo(int key, int tag) {
+        auto& v = voices[single];
+        v.slide.start((float) v.key + v.slide.value() - (float) key, glide);
+        v.key = lastKey = key;
+        v.tag = tag;
+    }
+    void noteOnMono(const NoteEvent& event) {
+        const bool overlaps = numHeld > 0 && voices[single].active();
+        if (numHeld == (int) held.size()) {
+            std::move(held.begin() + 1, held.end(), held.begin());
+            --numHeld;
+        }
+        held[(size_t) numHeld++] = { event.key, event.tag };
+        if (overlaps) {
+            moveTo(event.key, event.tag);
+            return;
+        }
+        // A synthesizer starts again where its sound is; a sample has to fade out while the next one starts
+        for (size_t i = 0; i < voices.size(); ++i)
+            if (i != single || VoiceType::startsFromSilence)
+                voices[i].stop();
+        if (VoiceType::startsFromSilence)
+            single = (single + 1) % voices.size();
+        auto& v = voices[single];
+        v.tag = event.tag;
+        v.start(event.key, event.velocity);
+        v.slide.start(lastKey >= 0 ? (float) (lastKey - event.key) : 0.0f, glide);
+        lastKey = event.key;
+    }
+    void noteOffMono(int tag) {
+        const auto end = std::remove_if(held.begin(), held.begin() + numHeld, [tag](const Held& h) { return h.tag == tag; });
+        numHeld = (int) (end - held.begin());
+        if (voices[single].tag == tag && numHeld > 0) // back to the key that is still down
+            moveTo(held[(size_t) numHeld - 1].key, held[(size_t) numHeld - 1].tag);
+        stopTag(tag);
+    }
+
+    struct Held { int key = 0, tag = 0; };
+    std::array<Held, 16> held; // the keys that are down, the latest at the end
+    int numHeld = 0, lastKey = -1;
+    size_t single = 0; // the voice in use when there is only one
+    bool mono = false;
+    float glide = 0.0f;
     juce::uint32 counter = 0;
 };
 

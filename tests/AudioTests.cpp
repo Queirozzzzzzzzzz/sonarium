@@ -853,6 +853,72 @@ struct DeviceTests : juce::UnitTest {
             expectWithinAbsoluteError(levelAt(audio, 1000, 9000, 880.0, rate), 1.0f, 0.02f);
         }
 
+        beginTest("With one voice, overlapping notes slide and return without a new attack");
+        for (const juce::String type : { "synth", "fm", "sampler" }) {
+            auto sine = std::make_shared<SampleData>();
+            sine->audio.setSize(1, 200000);
+            for (int i = 0; i < 200000; ++i)
+                sine->audio.setSample(0, i, (float) std::sin(juce::MathConstants<double>::twoPi * 440.0 * i / rate));
+            sine->sampleRate = rate;
+            const auto& spec = *findDeviceType(type);
+            // The notes: 0..2 s at 440 Hz, 0.5..1 s an octave higher on top, then a separate one at 2.5 s
+            const auto play = [&](bool mono, float glide) {
+                auto player = createInstrument(type);
+                player->prepare(rate);
+                auto params = spec.defaults();
+                const auto set = [&](const char* name, float value) { if (const int i = spec.indexOf(name); i >= 0) params[(size_t) i] = value; };
+                for (const auto* name : { "osc1Wave", "osc2Wave", "osc2Detune", "envAmount", "amountB", "amountC", "spread", "oneShot" })
+                    set(name, 0.0f);
+                set("cutoff", 18000.0f);
+                set("sustain", 1.0f);
+                set("release", 20.0f);
+                set("mono", mono ? 1.0f : 0.0f);
+                set("glide", glide);
+                const int key = type == "sampler" ? 60 : 69;
+                const NoteEvent events[] = { { 0, true, key, 1.0f, 1 }, { 24000, true, key + 12, 1.0f, 2 }, { 48000, false, key + 12, 0.0f, 2 }, { 96000, false, key, 0.0f, 1 },
+                                             { 120000, true, key + 12, 1.0f, 3 }, { 140000, false, key + 12, 0.0f, 3 } };
+                juce::AudioBuffer<float> audio(2, 144000), block(2, maxBlockSize);
+                size_t next = 0;
+                for (int at = 0; at < 144000; at += maxBlockSize) {
+                    const int n = std::min(maxBlockSize, 144000 - at);
+                    std::vector<NoteEvent> now;
+                    for (; next < std::size(events) && events[next].offset < at + n; ++next) {
+                        now.push_back(events[next]);
+                        now.back().offset -= at;
+                    }
+                    block.clear();
+                    player->process(block, n, now, { params, sine.get(), 120.0, 0.0, true });
+                    for (int c = 0; c < 2; ++c)
+                        audio.copyFrom(c, at, block, c, 0, n);
+                }
+                return audio;
+            };
+            const auto level = [&](const juce::AudioBuffer<float>& a, int from, double hz) { return levelAt(a, from, 2400, hz, rate); };
+            const auto many = play(false, 0.0f), one = play(true, 0.0f), sliding = play(true, 200.0f);
+            const float full = level(many, 12000, 440.0);
+            expect(full > 0.05f && level(many, 30000, 440.0) > full * 0.8f && level(many, 30000, 880.0) > full * 0.8f, type + ": both notes sound");
+            for (const auto* a : { &one, &sliding }) {
+                expect(level(*a, 40000, 880.0) > full * 0.8f && level(*a, 40000, 440.0) < full * 0.05f, type + ": only the new note");
+                expect(level(*a, 64000, 440.0) > full * 0.8f && level(*a, 64000, 880.0) < full * 0.05f, type + ": back to the key that is still down");
+                expect(a->getMagnitude(0, 100000, 19000) < 0.001f, type + ": silent after the last");
+                expect(level(*a, 135000, 880.0) > full * 0.8f, type + ": plays again");
+                float jump = 0.0f, steepest = 0.0f; // of a sine at 880 Hz
+                for (int i = 20001; i < 95000; ++i)
+                    jump = std::max(jump, std::abs(a->getSample(0, i) - a->getSample(0, i - 1)));
+                steepest = a->getMagnitude(0, 30000, 10000) * (float) (juce::MathConstants<double>::twoPi * 880.0 / rate);
+                expect(jump < steepest * 1.3f, type + ": no clicks, " + juce::String(jump / steepest));
+            }
+            // Halfway through the slide: six semitones up
+            const auto crossings = [](const juce::AudioBuffer<float>& a, int from, int n) {
+                int count = 0;
+                for (int i = from + 1; i < from + n; ++i)
+                    count += a.getSample(0, i - 1) < 0.0f && a.getSample(0, i) >= 0.0f;
+                return count;
+            };
+            expectWithinAbsoluteError((float) crossings(sliding, 24000 + 4800 - 960, 1920), 1920.0f / (float) rate * 440.0f * std::sqrt(2.0f), 1.6f, type + ": halfway");
+            expectWithinAbsoluteError((float) crossings(one, 24000 + 4800 - 960, 1920), 1920.0f / (float) rate * 880.0f, 1.6f, type + ": at once without glide");
+        }
+
         beginTest("Channel pitch, its automation and the pitch wheel move every instrument");
         for (const juce::String type : { "synth", "fm", "sampler" }) {
             ImpulseRig rig(48000.0);

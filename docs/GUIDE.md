@@ -25,6 +25,7 @@
 - **Copy** by dragging with Shift held, or with Ctrl+C and Ctrl+V. Ctrl+B repeats the selection right after itself.
 - **Delete** with a right click; keep the button down to wipe over several. In the playlist, the small arrow in a clip opens its menu.
 - **Fine positions:** hold Alt to ignore the grid.
+- **Sliding notes:** switch on Mono in the instrument, turn up Glide and let two notes overlap.
 - **Arrow keys** move the selected notes, with Ctrl by an octave.
 - **Loop a part of the song:** drag along the ruler with the right button. Click there with the right button to set a marker.
 - **Automation:** click a curve to add a point, drag points, right click to remove them. Alt and drag bends the line between two points.

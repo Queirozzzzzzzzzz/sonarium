@@ -5,10 +5,12 @@
 namespace sonarium {
 
 struct FmVoice {
+    static constexpr bool startsFromSilence = false;
     int tag = 0;
     juce::uint32 age = 0;
     Envelope amplitude, b, c;
     int key = 60;
+    Slide slide;
     float velocity = 0.0f;
     float phaseA[2] {}, phaseB = 0.0f, phaseC = 0.0f, lastC = 0.0f; // the carrier runs once per side
 

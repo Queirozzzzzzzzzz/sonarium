@@ -57,16 +57,16 @@ inline juce::String sendParam(int target) { return "send:" + juce::String(target
 constexpr float maxVolume = 1.4125375f; // +3 dB
 
 // Parameter positions within each table; the DSP code indexes with these.
-namespace sampler { enum { gain, root, tune, start, attack, decay, sustain, release, oneShot, reverse, cutoff, end, loop, loopStart, loopFade, count }; }
+namespace sampler { enum { gain, root, tune, start, attack, decay, sustain, release, oneShot, reverse, cutoff, end, loop, loopStart, loopFade, mono, glide, count }; }
 namespace fm {
 enum { algorithm, spread, touch, gain, ratioB, amountB, decayB, sustainB, ratioC, amountC, decayC, sustainC, feedback,
-       attack, decay, sustain, release, lfoRate, lfoPitch, tremolo, count };
+       attack, decay, sustain, release, lfoRate, lfoPitch, tremolo, mono, glide, count };
 }
 namespace slicer { enum { gain, mode, sensitivity, parts, tune, attack, release, gate, reverse, count }; }
 namespace synth {
 enum { osc1Wave, osc1Octave, osc2Wave, osc2Octave, osc2Detune, oscMix, noise, unison, spread, cutoff, resonance,
        envAmount, filterAttack, filterDecay, filterSustain, filterRelease, attack, decay, sustain, release,
-       lfoRate, lfoPitch, lfoCutoff, drive, gain, count };
+       lfoRate, lfoPitch, lfoCutoff, drive, gain, mono, glide, count };
 }
 namespace eq { enum { lowCut, lowFreq, lowGain, midFreq, midGain, midQ, highMidFreq, highMidGain, highMidQ, highFreq, highGain, highCut, count }; }
 namespace compressor { enum { threshold, ratio, attack, release, makeup, mix, count }; }

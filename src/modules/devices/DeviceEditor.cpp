@@ -16,15 +16,15 @@ struct Group { const char* title; std::vector<const char*> params; };
 /** How parameters are arranged; devices not listed show one group. */
 const std::map<juce::String, std::vector<Group>>& layouts() {
     static const std::map<juce::String, std::vector<Group>> all {
-        { "sampler", { { "Sample", { "gain", "root", "tune", "reverse", "oneShot" } }, { "Range", { "start", "end" } }, { "Tone", { "cutoff" } }, { "Loop", { "loop", "loopStart", "loopFade" } }, { "Envelope", { "attack", "decay", "sustain", "release" } } } },
+        { "sampler", { { "Sample", { "gain", "root", "tune", "reverse", "oneShot" } }, { "Range", { "start", "end" } }, { "Tone", { "cutoff" } }, { "Notes", { "mono", "glide" } }, { "Loop", { "loop", "loopStart", "loopFade" } }, { "Envelope", { "attack", "decay", "sustain", "release" } } } },
         { "slicer", { { "Slices", { "mode", "sensitivity", "parts" } }, { "Sound", { "gain", "tune", "reverse" } }, { "Shape", { "attack", "release", "gate" } } } },
         { "synth", { { "Oscillator 1", { "osc1Wave", "osc1Octave" } }, { "Oscillator 2", { "osc2Wave", "osc2Octave", "osc2Detune" } }, { "Blend", { "oscMix", "noise" } },
                      { "Unison", { "unison", "spread" } }, { "Filter", { "cutoff", "resonance", "envAmount", "drive" } },
-                     { "Filter envelope", { "filterAttack", "filterDecay", "filterSustain", "filterRelease" } },
-                     { "Volume envelope", { "attack", "decay", "sustain", "release" } }, { "LFO", { "lfoRate", "lfoPitch", "lfoCutoff" } }, { "Output", { "gain" } } } },
+                     { "Filter envelope", { "filterAttack", "filterDecay", "filterSustain", "filterRelease" } }, { "Output", { "gain" } },
+                     { "Volume envelope", { "attack", "decay", "sustain", "release" } }, { "LFO", { "lfoRate", "lfoPitch", "lfoCutoff" } }, { "Notes", { "mono", "glide" } } } },
         { "fm", { { "Sound", { "algorithm", "spread", "touch", "gain" } }, { "Oscillator B", { "ratioB", "amountB", "decayB", "sustainB" } },
                   { "Oscillator C", { "ratioC", "amountC", "decayC", "sustainC", "feedback" } }, { "Volume envelope", { "attack", "decay", "sustain", "release" } },
-                  { "LFO", { "lfoRate", "lfoPitch", "tremolo" } } } },
+                  { "LFO", { "lfoRate", "lfoPitch", "tremolo" } }, { "Notes", { "mono", "glide" } } } },
         { "eq", { { "Low", { "lowCut", "lowFreq", "lowGain" } }, { "Mid", { "midFreq", "midGain", "midQ" } }, { "High mid", { "highMidFreq", "highMidGain", "highMidQ" } }, { "High", { "highFreq", "highGain", "highCut" } } } },
     };
     return all;

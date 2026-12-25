@@ -41,6 +41,7 @@ void Synth::prepare(double rate) {
 
 void Synth::beginBlock(const ProcessContext& context) {
     const auto& p = context.params;
+    setPlaying(p[synth::mono] >= 0.5f, p[synth::glide] * 0.001f * (float) sampleRate);
     for (auto& v : voices) {
         v.amplitude.set(p[synth::attack], p[synth::decay], p[synth::sustain], p[synth::release]);
         v.filter.set(p[synth::filterAttack], p[synth::filterDecay], p[synth::filterSustain], p[synth::filterRelease]);
@@ -73,7 +74,8 @@ void Synth::renderVoices(juce::AudioBuffer<float>& output, int start, int count,
         for (auto& v : voices) {
             if (! v.active())
                 continue;
-            const double pitch = v.key + context.pitch + lfo * p[synth::lfoPitch] * 0.01;
+            const double pitch = v.key + v.slide.value() + context.pitch + lfo * p[synth::lfoPitch] * 0.01;
+            v.slide.advance(n);
             float step1[maxUnison], step2[maxUnison], panLeft[maxUnison], panRight[maxUnison];
             for (int u = 0; u < unison; ++u) {
                 const float place = unison > 1 ? 2.0f * u / (unison - 1) - 1.0f : 0.0f; // -1..1

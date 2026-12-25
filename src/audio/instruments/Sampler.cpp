@@ -13,6 +13,7 @@ void Sampler::prepare(double rate) {
 void Sampler::beginBlock(const ProcessContext& context) {
     const auto& p = context.params;
     oneShot = p[sampler::oneShot] >= 0.5f;
+    setPlaying(p[sampler::mono] >= 0.5f, p[sampler::glide] * 0.001f * (float) sampleRate);
     // A one-shot voice has forgotten the end of its note, so it must not fall into a loop
     if (const bool loops = p[sampler::loop] >= 0.5f; loops != std::exchange(looped, loops) && loops)
         stopNotes(false);
@@ -53,9 +54,14 @@ void Sampler::renderVoices(juce::AudioBuffer<float>& output, int start, int coun
             v.fresh = false;
             v.position = first;
         }
-        const double step = sample.sampleRate / sampleRate * std::pow(2.0, (v.key + context.pitch - p[sampler::root] + p[sampler::tune] * 0.01) / 12.0);
+        const auto stepNow = [&] { return sample.sampleRate / sampleRate * std::pow(2.0, (v.key + v.slide.value() + context.pitch - p[sampler::root] + p[sampler::tune] * 0.01) / 12.0); };
+        double step = stepNow();
         const double softEnd = ! looped && end < length ? step * sampleRate * 0.002 : 0.0; // a cut sound ends without a click
         for (int i = 0; i < count; ++i) {
+            if (i % 16 == 0 && v.slide.value() != 0.0f) {
+                v.slide.advance(std::min(16, count - i));
+                step = stepNow();
+            }
             double at = v.position;
             if (looped && at >= end) {
                 const double turn = pingPong ? 2.0 * loopLength : loopLength;

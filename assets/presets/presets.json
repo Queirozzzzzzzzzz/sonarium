@@ -76,6 +76,27 @@
    }
   },
   {
+   "name": "Sliding Lead",
+   "params": {
+    "osc1Wave": "Saw",
+    "osc2Wave": "Saw",
+    "osc2Detune": 8,
+    "oscMix": 0.45,
+    "cutoff": 4200,
+    "resonance": 0.25,
+    "attack": 4,
+    "decay": 400,
+    "sustain": 0.8,
+    "release": 160,
+    "drive": 0.2,
+    "lfoRate": 5.5,
+    "lfoPitch": 8,
+    "gain": 2,
+    "mono": "On",
+    "glide": 90
+   }
+  },
+  {
    "name": "Dew Pluck",
    "params": {
     "osc1Wave": "Triangle",
@@ -147,7 +168,8 @@
     "decay": 500,
     "sustain": 0.75,
     "release": 90,
-    "gain": 6
+    "gain": 6,
+    "mono": "On"
    }
   },
   {
@@ -163,7 +185,8 @@
     "decay": 300,
     "sustain": 0.95,
     "release": 110,
-    "gain": 4
+    "gain": 4,
+    "mono": "On"
    }
   },
   {
@@ -183,7 +206,9 @@
     "sustain": 0.5,
     "release": 60,
     "drive": 0.45,
-    "gain": 3
+    "gain": 3,
+    "mono": "On",
+    "glide": 70
    }
   },
   {
@@ -660,7 +685,8 @@
     "decay": 1600,
     "sustain": 0.5,
     "release": 80,
-    "gain": 5
+    "gain": 5,
+    "mono": "On"
    }
   },
   {
@@ -680,7 +706,8 @@
     "decay": 1500,
     "sustain": 0.7,
     "release": 100,
-    "gain": 4
+    "gain": 4,
+    "mono": "On"
    }
   },
   {

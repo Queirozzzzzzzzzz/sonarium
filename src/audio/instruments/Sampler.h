@@ -5,11 +5,13 @@
 namespace sonarium {
 
 struct SamplerVoice {
+    static constexpr bool startsFromSilence = true;
     int tag = 0;
     juce::uint32 age = 0;
     Envelope envelope;
     double position = 0.0; // in playing order; a ping-pong loop counts its way back upwards too
     int key = 60;
+    Slide slide;
     float gain = 0.0f;
     bool fresh = false; // the start position is set when rendering, where the sample is known
     float lowpass[2] {};

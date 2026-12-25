@@ -16,6 +16,7 @@ void FmSynth::prepare(double rate) {
 
 void FmSynth::beginBlock(const ProcessContext& context) {
     const auto& p = context.params;
+    setPlaying(p[fm::mono] >= 0.5f, p[fm::glide] * 0.001f * (float) sampleRate);
     for (auto& v : voices) {
         v.amplitude.set(p[fm::attack], p[fm::decay], p[fm::sustain], p[fm::release]);
         v.b.set(p[fm::attack], p[fm::decayB], p[fm::sustainB], p[fm::release]);
@@ -49,7 +50,8 @@ void FmSynth::renderVoices(juce::AudioBuffer<float>& output, int start, int coun
         for (auto& v : voices) {
             if (! v.active())
                 continue;
-            const double pitch = v.key + context.pitch + lfo * p[fm::lfoPitch] * 0.01, apart = p[fm::spread] * 0.005;
+            const double pitch = v.key + v.slide.value() + context.pitch + lfo * p[fm::lfoPitch] * 0.01, apart = p[fm::spread] * 0.005;
+            v.slide.advance(n);
             const float base = (float) (keyToHz(pitch) / sampleRate); // cycles per sample
             const float stepLeft = std::min(0.45f, (float) (keyToHz(pitch - apart) / sampleRate)), stepRight = std::min(0.45f, (float) (keyToHz(pitch + apart) / sampleRate));
             const float stepB = std::min(0.45f, base * p[fm::ratioB]), stepC = std::min(0.45f, base * p[fm::ratioC]);

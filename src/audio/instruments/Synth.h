@@ -7,10 +7,12 @@ namespace sonarium {
 constexpr int maxUnison = 7;
 
 struct SynthVoice {
+    static constexpr bool startsFromSilence = false;
     int tag = 0;
     juce::uint32 age = 0;
     Envelope amplitude, filter;
     int key = 60;
+    Slide slide;
     float velocity = 0.0f;
     float phase1[maxUnison] {}, phase2[maxUnison] {};
     float s1[2] {}, s2[2] {}; // filter state per output channel

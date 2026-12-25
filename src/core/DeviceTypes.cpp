@@ -79,6 +79,8 @@ ParamSpec percent(const char* id, const char* name, float def, float min = 0.0f)
 const juce::StringArray waves { "Sine", "Triangle", "Saw", "Square", "Pulse 25%" };
 const juce::StringArray offOn { "Off", "On" };
 
+ParamSpec glideTime() { return linear("glide", "Glide", 0, 1000, 0, "ms"); }
+
 std::vector<DeviceType> createTypes() {
     std::vector<DeviceType> types {
         { "sampler", "Sampler", "Plays one audio file across the keyboard.", Kind::instrument, {
@@ -96,7 +98,9 @@ std::vector<DeviceType> createTypes() {
             percent("end", "End", 1),
             choice("loop", "Loop", { "Off", "Forward", "Ping-pong" }, 0),
             percent("loopStart", "Loop start", 0.5f),
-            percent("loopFade", "Loop fade", 0.3f) } },
+            percent("loopFade", "Loop fade", 0.3f),
+            choice("mono", "Mono", offOn, 0),
+            glideTime() } },
         { "synth", "Aqua Synth", "Two-oscillator subtractive synthesizer.", Kind::instrument, {
             choice("osc1Wave", "Osc 1", waves, 2),
             integer("osc1Octave", "Octave 1", -3, 3, 0),
@@ -122,7 +126,9 @@ std::vector<DeviceType> createTypes() {
             linear("lfoPitch", "LFO pitch", 0, 100, 0, "ct"),
             linear("lfoCutoff", "LFO cutoff", 0, 4, 0, "oct"),
             percent("drive", "Drive", 0),
-            linear("gain", "Gain", -24, 12, 0, "dB") } },
+            linear("gain", "Gain", -24, 12, 0, "dB"),
+            choice("mono", "Mono", offOn, 0),
+            glideTime() } },
         { "eq", "Equalizer", "Four bands plus low and high cut.", Kind::effect, {
             logarithmic("lowCut", "Low cut", 10, 2000, 10, "Hz"),
             logarithmic("lowFreq", "Low freq", 20, 1000, 100, "Hz"),
@@ -210,7 +216,9 @@ std::vector<DeviceType> createTypes() {
             logarithmic("release", "Release", 1, 10000, 300, "ms"),
             logarithmic("lfoRate", "LFO rate", 0.05f, 20, 4, "Hz"),
             linear("lfoPitch", "LFO pitch", 0, 100, 0, "ct"),
-            percent("tremolo", "Tremolo", 0) } },
+            percent("tremolo", "Tremolo", 0),
+            choice("mono", "Mono", offOn, 0),
+            glideTime() } },
         { "stereo", "Stereo Tool", "Volume, width and channels.", Kind::effect, {
             linear("gain", "Gain", -36, 24, 0, "dB"),
             linear("width", "Width", 0, 2, 1, "%"),

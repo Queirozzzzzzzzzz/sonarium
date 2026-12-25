@@ -54,6 +54,8 @@ if ($Package) {
     Copy-Item "$root\README.md", "$root\LICENSE" $stage
     Copy-Item "$root\docs" $stage -Recurse # the README links to it
     $zip = Join-Path $dist "Sonarium-$version-win64.zip"
-    Compress-Archive -Path $stage -DestinationPath $zip -Force
+    if (Test-Path $zip) { Remove-Item -Force $zip }
+    & "$env:SystemRoot\System32\tar.exe" -a -c -f $zip -C $dist "Sonarium-$version" # Compress-Archive writes backslashes, which some programs refuse
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
     Write-Host "Created $zip"
 }

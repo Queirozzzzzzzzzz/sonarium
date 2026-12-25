@@ -181,6 +181,12 @@ public:
             addAndMakeVisible(power);
         else
             addAndMakeVisible(keys);
+        if (type->kind == DeviceType::Kind::instrument) {
+            pitch.setTooltip("Pitch of the channel, in semitones");
+            pitch.onChange = [this](float v, const juce::String& key) { if (const auto* c = channel()) session.run("channel.set", makeArgs({ { "channel", c->id }, { "pitch", v } }), key); };
+            pitch.onMenu = [this](juce::PopupMenu& m) { if (const auto* c = channel()) shell.addControlItems(m, c->id, pitchSpec().id); };
+            addAndMakeVisible(pitch);
+        }
         if (usesSample() || type->id == "eq")
             addAndMakeVisible(display);
         display.setComponentID("deviceDisplay");
@@ -241,8 +247,14 @@ public:
         paint::toolbar(g, getLocalBounds().withHeight(headerHeight), t);
         g.setFont(Theme::font(11.5f));
         g.setColour(t.textMuted);
+        const bool instrument = type->kind == DeviceType::Kind::instrument;
+        if (instrument) {
+            g.setColour(t.text);
+            g.drawText("Pitch", juce::Rectangle<int>(34, 0, 34, headerHeight), juce::Justification::centredLeft);
+            g.setColour(t.textMuted);
+        }
         if (! reducesGain()) // the meter takes the space
-            g.drawText(type->description, getLocalBounds().withHeight(headerHeight).withTrimmedLeft(type->kind == DeviceType::Kind::effect ? 38 : 10).withTrimmedRight(type->id == "slicer" ? 216 : 110), juce::Justification::centredLeft);
+            g.drawText(type->description, getLocalBounds().withHeight(headerHeight).withTrimmedLeft(instrument ? 76 : 38).withTrimmedRight(type->id == "slicer" ? 216 : 110), juce::Justification::centredLeft);
         for (const auto& box : boxes) {
             const auto r = box.area.toFloat();
             g.setColour(t.surface);
@@ -558,6 +570,7 @@ private:
         }
         display.setBounds(6, top, width - 12, 90);
         power.setBounds(6, 3, 24, 23);
+        pitch.setBounds(6, 2, 25, 25);
         presets.setBounds(width - 96, 3, 90, 23);
         toPattern.setBounds(width - 206, 3, 106, 23);
         listenTo.setBounds(width - 250, 3, 150, 23);
@@ -571,6 +584,8 @@ private:
             return;
         for (size_t i = 0; i < controls.size(); ++i)
             controls[i].update(d->params[i]);
+        if (const auto* c = channel())
+            pitch.setValue(c->pitch);
         power.setToggleState(d->enabled, juce::dontSendNotification);
         if (d->hasSidechain()) {
             listenTo.clear(juce::dontSendNotification);
@@ -620,6 +635,7 @@ private:
 
     const Id id;
     const DeviceType* type;
+    ValueControl pitch { ValueControl::Style::knob, pitchSpec() };
     ToolButton power { "Power", Icon::power, "Turn the effect on or off" };
     juce::TextButton presets { "Presets" }, toPattern { "Add to pattern" };
     juce::ComboBox listenTo;

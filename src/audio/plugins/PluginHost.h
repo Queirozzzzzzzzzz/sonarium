@@ -55,6 +55,8 @@ private:
     juce::AudioBuffer<float> work;
     juce::MidiBuffer midi;
     std::array<int, 128> activeTag {}; // 0 when the key is up
+    static constexpr int centredWheel = 8192;
+    int wheel = centredWheel;
     double rate = 44100.0;
     std::atomic<bool> stopRequested { false };
     std::atomic<int> moved { -1 };

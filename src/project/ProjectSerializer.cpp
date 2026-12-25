@@ -309,7 +309,7 @@ void repair(Project& p) {
 
 var toVar(const Project& p) {
     const auto channels = listOf(p.channels, [](const Channel& c) {
-        return makeArgs({ { "id", c.id }, { "name", c.name }, { "colour", colourToText(c.colour) }, { "volume", c.volume }, { "pan", c.pan },
+        return makeArgs({ { "id", c.id }, { "name", c.name }, { "colour", colourToText(c.colour) }, { "volume", c.volume }, { "pan", c.pan }, { "pitch", c.pitch },
                           { "mute", c.mute }, { "solo", c.solo }, { "mixerTrack", c.mixerTrack }, { "sample", c.sample },
                           { "instrument", deviceToVar(c.instrument) } });
     });
@@ -375,6 +375,7 @@ juce::Result fromVar(const var& source, Project& result) {
         c.colour = colourFromText(x.text("colour"), 0xff4a90c0);
         c.volume = volumeSpec().constrain(x.number("volume", 0.8f));
         c.pan = panSpec().constrain(x.number("pan"));
+        c.pitch = pitchSpec().constrain(x.number("pitch"));
         c.mute = x.flag("mute");
         c.solo = x.flag("solo");
         c.mixerTrack = x.id("mixerTrack");

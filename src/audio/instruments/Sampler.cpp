@@ -53,7 +53,7 @@ void Sampler::renderVoices(juce::AudioBuffer<float>& output, int start, int coun
             v.fresh = false;
             v.position = first;
         }
-        const double step = sample.sampleRate / sampleRate * std::pow(2.0, (v.key - p[sampler::root] + p[sampler::tune] * 0.01) / 12.0);
+        const double step = sample.sampleRate / sampleRate * std::pow(2.0, (v.key + context.pitch - p[sampler::root] + p[sampler::tune] * 0.01) / 12.0);
         const double softEnd = ! looped && end < length ? step * sampleRate * 0.002 : 0.0; // a cut sound ends without a click
         for (int i = 0; i < count; ++i) {
             double at = v.position;

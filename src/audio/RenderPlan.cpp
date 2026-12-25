@@ -193,9 +193,10 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
         }
         usedChannels[c.instrument.id] = state;
         deviceOfChannel[c.id] = c.instrument.id;
-        const int volume = addSlots({ c.volume, c.pan });
+        const int volume = addSlots({ c.volume, c.pan, c.pitch });
         slots[{ c.id, volumeSpec().id }] = volume;
         slots[{ c.id, panSpec().id }] = volume + 1;
+        slots[{ c.id, pitchSpec().id }] = volume + 2;
         channelIndex[c.id] = (int) plan->channels.size();
         plan->channels.push_back({ c.id, state, volume, addDevice(c.instrument), ! c.mute && (! channelSolo || c.solo),
                                    trackOrMaster(c.mixerTrack), sampleOf(c.sample), {}, {} });

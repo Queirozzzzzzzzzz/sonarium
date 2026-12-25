@@ -29,6 +29,7 @@ struct ProcessContext {
     double bpm = 120.0;
     double songTicks = 0.0;
     bool playing = false;
+    float pitch = 0.0f; // semitones to add to all notes
     const juce::AudioBuffer<float>* sidechain = nullptr; // another track to listen to
 };
 

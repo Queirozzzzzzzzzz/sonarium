@@ -18,6 +18,7 @@ static juce::Result applyChannelArgs(Project& p, Channel& c, const Args& a) {
     a.updateColour(c.colour);
     a.update("volume", c.volume);
     a.update("pan", c.pan);
+    a.update("pitch", c.pitch);
     a.update("mute", c.mute);
     a.update("solo", c.solo);
     if (a.has("mixerTrack")) {
@@ -45,7 +46,9 @@ void registerChannelCommands(CommandRegistry& r) {
     const auto pluginState = stringParam("pluginState", "Base64 state of the plugin.");
     const std::vector<Param> settings {
         stringParam("name", "Name."), colourParam(), numberParam("volume", "Linear gain.", 0, maxVolume),
-        numberParam("pan", "-1 left to 1 right.", -1, 1), booleanParam("mute", "Silence the channel."),
+        numberParam("pan", "-1 left to 1 right.", -1, 1),
+        numberParam("pitch", "Semitones added to every note, also while it sounds. Plugins follow up to 2 semitones, with their pitch wheel.", -24, 24),
+        booleanParam("mute", "Silence the channel."),
         booleanParam("solo", "Silence all other channels."), idParam("mixerTrack", "Mixer track that receives the channel."),
         stringParam("sample", "Audio file for a sampler: absolute path, or factory:<name>."),
         objectParam("params", "Instrument parameters by id.") };

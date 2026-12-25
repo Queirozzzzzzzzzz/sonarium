@@ -357,6 +357,13 @@ struct SessionTests : juce::UnitTest {
             send(juce::MidiMessage::noteOn(1, 60, 0.8f));
             send(juce::MidiMessage::noteOff(1, 60));
             expect(level() == 0.0f, "silencing also lets go of the pedal");
+
+            send(juce::MidiMessage::pitchWheel(1, 16383));
+            expectWithinAbsoluteError(engine.midiBend.load(), 2.0f, 0.001f);
+            send(juce::MidiMessage::pitchWheel(1, 0));
+            expectWithinAbsoluteError(engine.midiBend.load(), -2.0f, 0.001f);
+            s.silence();
+            expectWithinAbsoluteError(engine.midiBend.load(), 0.0f, 0.0f, "unplugged while bent");
         }
 
         beginTest("Preferences survive a restart");

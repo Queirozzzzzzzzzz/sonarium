@@ -83,6 +83,8 @@ const Send* Project::findSend(Id track, const juce::String& param) const {
 const ParamSpec* Project::findParam(Id target, const juce::String& param) const {
     if (target == 0)
         return param == tempoSpec().id ? &tempoSpec() : nullptr;
+    if (param == pitchSpec().id && findChannel(target) != nullptr)
+        return &pitchSpec();
     if (findChannel(target) != nullptr || findMixerTrack(target) != nullptr)
         return param == volumeSpec().id ? &volumeSpec() : param == panSpec().id ? &panSpec() : findSend(target, param) != nullptr ? &volumeSpec() : nullptr;
     if (const auto* device = findDevice(target)) {
@@ -99,7 +101,7 @@ float Project::paramValue(Id target, const juce::String& param) const {
     if (target == 0)
         return (float) bpm;
     if (const auto* channel = findChannel(target))
-        return param == volumeSpec().id ? channel->volume : channel->pan;
+        return param == volumeSpec().id ? channel->volume : param == pitchSpec().id ? channel->pitch : channel->pan;
     if (const auto* send = findSend(target, param))
         return send->amount;
     if (const auto* track = findMixerTrack(target))

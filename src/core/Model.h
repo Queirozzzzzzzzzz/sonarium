@@ -56,7 +56,7 @@ struct Channel {
     juce::uint32 colour = 0;
     Device instrument;
     Id sample = 0;
-    float volume = 0.8f, pan = 0.0f;
+    float volume = 0.8f, pan = 0.0f, pitch = 0.0f; // pitch in semitones
     bool mute = false, solo = false;
     Id mixerTrack = 0;
     bool operator==(const Channel&) const = default;

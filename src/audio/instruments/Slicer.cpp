@@ -31,7 +31,7 @@ void Slicer::renderVoices(juce::AudioBuffer<float>& output, int start, int count
     const bool reverse = p[slicer::reverse] >= 0.5f, stereo = sample.audio.getNumChannels() > 1;
     const float* source[2] = { sample.audio.getReadPointer(0), sample.audio.getReadPointer(stereo ? 1 : 0) };
     const float level = dbToGain(p[slicer::gain]);
-    const double step = sample.sampleRate / sampleRate * std::pow(2.0, p[slicer::tune] / 12.0);
+    const double step = sample.sampleRate / sampleRate * std::pow(2.0, (p[slicer::tune] + context.pitch) / 12.0);
     const double fade = 0.002 * sample.sampleRate; // no click where a piece is cut off
     auto* left = output.getWritePointer(0, start);
     auto* right = output.getWritePointer(1, start);

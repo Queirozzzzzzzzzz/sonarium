@@ -73,7 +73,7 @@ void Synth::renderVoices(juce::AudioBuffer<float>& output, int start, int count,
         for (auto& v : voices) {
             if (! v.active())
                 continue;
-            const double pitch = v.key + lfo * p[synth::lfoPitch] * 0.01;
+            const double pitch = v.key + context.pitch + lfo * p[synth::lfoPitch] * 0.01;
             float step1[maxUnison], step2[maxUnison], panLeft[maxUnison], panRight[maxUnison];
             for (int u = 0; u < unison; ++u) {
                 const float place = unison > 1 ? 2.0f * u / (unison - 1) - 1.0f : 0.0f; // -1..1

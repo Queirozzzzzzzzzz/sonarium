@@ -85,6 +85,7 @@ void AudioHost::releaseKeys() {
     pedal = false;
     pressed.reset();
     sustained.reset();
+    engine.midiBend = 0.0f;
 }
 
 void AudioHost::receiveMidi(const juce::MidiMessage& message) {
@@ -111,6 +112,8 @@ void AudioHost::receiveMidi(const juce::MidiMessage& message) {
                 play(key, 0.0f, false);
         if (! pedal)
             sustained.reset();
+    } else if (message.isPitchWheel()) {
+        engine.midiBend = (float) (message.getPitchWheelValue() - 8192) / 4096.0f; // two semitones each way
     } else if (message.isController() && message.getControllerNumber() < 120) { // the rest are commands, not knobs
         controllers.push({ message.getChannel(), message.getControllerNumber(), message.getControllerValue() });
     }

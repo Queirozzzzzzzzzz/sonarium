@@ -358,7 +358,11 @@ void Engine::renderChannels(int numSamples) noexcept {
             continue;
         applyPluginParams(*c.state->instrument, c.pluginParams);
         scratch.clear();
-        c.state->instrument->process(scratch, numSamples, { channelEvents.data(), count }, contextFor(c.params, c.sample.get()));
+        auto context = contextFor(c.params, c.sample.get());
+        const float pitch = plan->live[(size_t) c.volumeSlot + 2] + (c.id == midiChannel ? midiBend.load() : 0.0f);
+        c.state->pitch += (pitch - c.state->pitch) * (1.0f - std::exp(-(float) numSamples / (0.005f * (float) rate)));
+        context.pitch = c.state->pitch;
+        c.state->instrument->process(scratch, numSamples, { channelEvents.data(), count }, context);
         if (removeInvalid(scratch, numSamples))
             c.state->instrument->stopNotes(true);
         if (c.delay != nullptr)

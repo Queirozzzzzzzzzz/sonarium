@@ -39,6 +39,7 @@ std::vector<std::pair<Id, juce::String>> ControlRecorder::follow(const Project& 
         if (const auto* old = before.findChannel(c.id)) {
             compare(c.id, volumeSpec(), volumeSpec().id, old->volume, c.volume);
             compare(c.id, panSpec(), panSpec().id, old->pan, c.pan);
+            compare(c.id, pitchSpec(), pitchSpec().id, old->pitch, c.pitch);
             compareDevice(old->instrument, c.instrument);
         }
     for (const auto& t : now.mixer)

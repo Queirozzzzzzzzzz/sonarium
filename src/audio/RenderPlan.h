@@ -16,6 +16,7 @@ struct ChannelState {
     std::unique_ptr<Instrument> instrument;
     StereoGain gain;
     PeakMeter meter;
+    float pitch = 0.0f; // glides towards the target
 };
 /** Holds sound back by a fixed time, so that paths with slower processors stay together. */
 struct DelayLine {
@@ -52,7 +53,7 @@ struct RenderPlan {
     struct ChannelNode {
         Id id;
         std::shared_ptr<ChannelState> state;
-        int volumeSlot; // panning follows
+        int volumeSlot; // panning and pitch follow
         Params params;
         bool audible;
         int track;

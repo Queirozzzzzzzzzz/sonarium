@@ -74,6 +74,19 @@ struct PluginTests : juce::UnitTest {
         const float quiet = peakOf(s);
         expect(quiet > 0.05f, "the instrument sounds");
 
+        for (const float pitch : { 0.0f, 2.0f, -1.0f }) {
+            s.run("channel.set", makeArgs({ { "channel", channel }, { "pitch", pitch } }));
+            RenderOptions options;
+            options.songMode = false;
+            options.pattern = s.currentPattern();
+            const auto audio = OfflineRenderer(s.project(), options, s.samples(), &s.plugins().offline()).renderToBuffer();
+            int crossings = 0;
+            for (int i = 2001; i <= 2000 + 4410; ++i) // a tenth of a second
+                crossings += audio.getSample(0, i - 1) < 0.0f && audio.getSample(0, i) >= 0.0f;
+            expectWithinAbsoluteError((float) crossings, 44.0f * std::pow(2.0f, pitch / 12.0f), 1.1f, "plugins follow the pitch of their channel");
+        }
+        s.run("channel.set", makeArgs({ { "channel", channel }, { "pitch", 0.0 } }));
+
         const auto device = s.project().findChannel(channel)->instrument.id;
         const auto live = s.plugins().find(device);
         expect(live != nullptr);

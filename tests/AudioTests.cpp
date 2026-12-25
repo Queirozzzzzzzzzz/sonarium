@@ -853,6 +853,55 @@ struct DeviceTests : juce::UnitTest {
             expectWithinAbsoluteError(levelAt(audio, 1000, 9000, 880.0, rate), 1.0f, 0.02f);
         }
 
+        beginTest("Channel pitch, its automation and the pitch wheel move every instrument");
+        for (const juce::String type : { "synth", "fm", "sampler" }) {
+            ImpulseRig rig(48000.0);
+            auto sine = std::make_shared<SampleData>();
+            sine->audio.setSize(1, 200000);
+            for (int i = 0; i < 200000; ++i)
+                sine->audio.setSample(0, i, (float) std::sin(juce::MathConstants<double>::twoPi * 440.0 * i / 48000.0));
+            sine->sampleRate = 48000.0;
+            rig.impulse = sine;
+            auto& s = rig.session;
+            s.run("channel.setInstrument", makeArgs({ { "channel", rig.channel }, { "instrument", type } }));
+            const auto device = s.project().findChannel(rig.channel)->instrument.id;
+            if (type == "synth")
+                s.run("device.set", makeArgs({ { "device", device }, { "params", makeArgs({ { "osc1Wave", "Sine" }, { "osc2Wave", "Sine" }, { "osc2Detune", 0 }, { "unison", 1 }, { "cutoff", 18000 }, { "envAmount", 0 }, { "sustain", 1 } }) } }));
+            else if (type == "fm")
+                s.run("device.set", makeArgs({ { "device", device }, { "params", makeArgs({ { "amountB", 0 }, { "amountC", 0 }, { "spread", 0 }, { "sustain", 1 } }) } }));
+            else
+                s.run("channel.set", makeArgs({ { "channel", rig.channel }, { "sample", "C:/sine.wav" } }));
+            const int key = type == "sampler" ? 60 : 69; // both sound at 440 Hz
+            s.addNote(rig.pattern, rig.channel, 0, key, 3840);
+            const auto dominant = [&](double hz, const juce::String& what) {
+                rig.engine.setProject(s.project());
+                rig.engine.seek(0);
+                rig.engine.play();
+                juce::AudioBuffer<float> b(2, 24000);
+                rig.engine.process(b.getArrayOfWritePointers(), 2, 24000);
+                const float there = levelAt(b, 8000, 14400, hz, 48000.0), elsewhere = levelAt(b, 8000, 14400, hz * std::pow(2.0, 1.0 / 12.0), 48000.0);
+                expect(there > 0.05f && there > elsewhere * 20.0f, type + ", " + what + ": " + juce::String(there) + " / " + juce::String(elsewhere));
+            };
+            rig.update();
+            dominant(440.0, "no change");
+            s.run("channel.set", makeArgs({ { "channel", rig.channel }, { "pitch", 12.0 } }));
+            dominant(880.0, "an octave up");
+            s.run("channel.set", makeArgs({ { "channel", rig.channel }, { "pitch", -5.0 } }));
+            dominant(440.0 * std::pow(2.0, -5.0 / 12.0), "five semitones down");
+            rig.engine.midiChannel = rig.channel;
+            rig.engine.midiBend = 2.0f;
+            dominant(440.0 * std::pow(2.0, -3.0 / 12.0), "with the wheel");
+            rig.engine.midiChannel = 0;
+            dominant(440.0 * std::pow(2.0, -5.0 / 12.0), "the wheel of another channel");
+
+            const auto curve = s.run("automation.add", makeArgs({ { "target", rig.channel }, { "param", "pitch" } })).id();
+            s.run("automation.set", makeArgs({ { "automation", curve }, { "points", juce::Array<juce::var> { makeArgs({ { "tick", 0 }, { "value", pitchSpec().normalise(7.0f) } }) } } }));
+            s.addClip("pattern", rig.pattern, s.track(), 0, 3840);
+            s.addClip("automation", curve, s.track(1), 0, 3840);
+            rig.update(true);
+            dominant(440.0 * std::pow(2.0, 7.0 / 12.0), "automated");
+        }
+
         beginTest("The sampler loops without clicks, ends its notes and stops at the end marker");
         {
             auto sine = std::make_shared<SampleData>(); // a tone that does not fit the loop, so that a bare jump would click

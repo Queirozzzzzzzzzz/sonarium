@@ -11,7 +11,7 @@ UTF-8 JSON, written by `src/project/ProjectSerializer.cpp`. `SonariumCli inspect
   "mixer":   [ { "id": 1, "name": "Master", "volume": 1, "pan": 0, "output": 0, "effects": [ … ],
                  "sends": [ { "target": 3, "amount": 0.5 } ] } ],  // the first is the master
   "samples": [ { "id": 9, "name": "Kick Deep", "path": "factory:Drums/Kick Deep.wav" } ],
-  "channels": [ { "id": 10, "name": "Kick", "volume": 0.9, "pan": 0, "mixerTrack": 2, "sample": 9,
+  "channels": [ { "id": 10, "name": "Kick", "volume": 0.9, "pan": 0, "pitch": 0, "mixerTrack": 2, "sample": 9,
                   "instrument": { "id": 11, "type": "sampler", "params": { "root": 60 } } } ],
   "patterns": [ { "id": 12, "name": "Beat", "steps": 16,
                   "parts": [ { "channel": 10, "notes": [ { "id": 13, "start": 0, "length": 240, "key": 60, "velocity": 0.8 } ] } ] } ],

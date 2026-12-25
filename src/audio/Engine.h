@@ -89,6 +89,8 @@ public:
     void playMidiNote(const LiveNote& note) { midiNotes.push(note); }
     /** The channel that MIDI keyboards play. */
     std::atomic<Id> midiChannel { 0 };
+    /** Their pitch wheel, in semitones. */
+    std::atomic<float> midiBend { 0.0f };
 
     // ---- Audio thread ----
     /** Where in the next block the song starts to move: 0 while it plays, `numSamples` while it does

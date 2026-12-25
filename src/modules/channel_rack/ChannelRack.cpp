@@ -518,6 +518,14 @@ void ChannelRow::showMenu() {
     menu.addSeparator();
     item("Rename...", Icon::pencil, [this, current = c->name] { askForText(name, "Channel name", current, [this](const juce::String& n) { if (n.trim().isNotEmpty()) set("name", n.trim()); }); });
     menu.addSubMenu("Colour", colourMenu(c->colour, [this](juce::uint32 colour) { set("colour", colourToText(colour)); }));
+    juce::PopupMenu pitch;
+    pitch.addItem("Set... (" + displayValue(pitchSpec(), c->pitch) + ")", [this, current = c->pitch] {
+        askForText(name, "Semitones, -24 to 24", juce::String(current, 2), [this, current](const juce::String& n) {
+            set("pitch", parseValue(pitchSpec(), n, current));
+        });
+    });
+    rack.mainShell().addControlItems(pitch, id, pitchSpec().id);
+    menu.addSubMenu("Pitch", pitch);
     juce::PopupMenu tracks;
     for (const auto& m : p.mixer)
         tracks.addItem(m.name, true, m.id == c->mixerTrack, [this, track = m.id] { set("mixerTrack", track); });

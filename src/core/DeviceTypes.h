@@ -45,6 +45,8 @@ const DeviceType* findDeviceType(const juce::String& id);
 /** Parameters every channel and mixer track has, addressable by automation. */
 const ParamSpec& volumeSpec();
 const ParamSpec& panSpec();
+/** Of a channel, in semitones. */
+const ParamSpec& pitchSpec();
 const ParamSpec& tempoSpec();
 /** Any parameter of a hosted plugin, addressed as "plugin:<the plugin's own id>"; its values run from 0 to 1. */
 const ParamSpec& pluginParamSpec();

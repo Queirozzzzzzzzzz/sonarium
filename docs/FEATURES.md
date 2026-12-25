@@ -37,7 +37,8 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 | VST3 instruments and effects | Done | Separate scan process, own window, state in undo and project, latency compensation |
 | Audio recording | Partial | Tested with synthetic input; not yet with a real microphone |
 | MIDI recording from a keyboard | Partial | Tested with simulated notes; no MIDI device was available |
-| Knobs of MIDI devices linked to controls, sustain pedal | Partial | Tested with simulated messages; no MIDI device was available |
+| Pitch of a channel, automatable | Done | Plugins follow up to 2 semitones, through their pitch wheel |
+| Knobs of MIDI devices linked to controls, sustain pedal, pitch wheel | Partial | Tested with simulated messages; no MIDI device was available |
 | Rendering clips to an audio clip | Done | With their instruments and effects, in the background; the originals are muted |
 | Factory sounds | Done | 44, all synthesized for Sonarium by `scripts/make_factory_samples.py` |
 | Swing | Done | Global |
@@ -81,6 +82,7 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 - Clips that follow the tempo use the project's tempo, not tempo automation.
 - Stretching is meant for loops and voices; full mixes at extreme speeds have audible artefacts.
 - One time signature per project.
+- The pitch wheel of a MIDI keyboard is heard but not recorded. Automating or recording the channel's Pitch knob does the same.
 - The mixer runs on one processor core.
 - Undo history is not saved with the project.
 - Not tested: how it sounds and feels to a person, ASIO, commercial plugins, real microphones and MIDI keyboards.

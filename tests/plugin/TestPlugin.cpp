@@ -34,11 +34,12 @@ public:
                 const auto m = (*next).getMessage();
                 if (m.isNoteOn()) { key = m.getNoteNumber(); phase = 0.0; }
                 else if (m.isNoteOff() && m.getNoteNumber() == key) key = -1;
+                else if (m.isPitchWheel()) bend = std::pow(2.0, (m.getPitchWheelValue() - 8192) / 8192.0 * 2.0 / 12.0);
             }
             if (key < 0)
                 continue;
             const float value = level->get() * (float) std::cos(phase);
-            phase += juce::MathConstants<double>::twoPi * juce::MidiMessage::getMidiNoteInHertz(key) / rate;
+            phase += juce::MathConstants<double>::twoPi * juce::MidiMessage::getMidiNoteInHertz(key) * bend / rate;
             for (int c = 0; c < audio.getNumChannels(); ++c)
                 audio.setSample(c, i, value);
         }
@@ -49,7 +50,7 @@ public:
 
 private:
     juce::AudioParameterFloat* level;
-    double rate = 44100.0, phase = 0.0;
+    double rate = 44100.0, phase = 0.0, bend = 1.0;
     int key = -1;
 };
 

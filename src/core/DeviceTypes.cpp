@@ -271,6 +271,10 @@ const ParamSpec& panSpec() {
     static const auto spec = linear("pan", "Panning", -1, 1, 0);
     return spec;
 }
+const ParamSpec& pitchSpec() {
+    static const auto spec = linear("pitch", "Pitch", -24, 24, 0, "st");
+    return spec;
+}
 const ParamSpec& pluginParamSpec() {
     static const auto spec = percent("plugin", "Plugin parameter", 0.5f);
     return spec;

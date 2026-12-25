@@ -279,9 +279,11 @@ struct Roll::Grid : juce::Component {
             if (locked)
                 key = nearestInScale(key, roll.root(), roll.scale());
             std::vector<Note> chord;
-            for (int interval : chordTypes()[(size_t) juce::jmax(0, roll.chordBox.getSelectedId() - 1)].intervals)
-                if (key + interval <= 127)
-                    chord.push_back({ 0, at, roll.lastLength, locked ? nearestInScale(key + interval, roll.root(), roll.scale()) : key + interval, roll.lastVelocity });
+            for (int interval : chordTypes()[(size_t) juce::jmax(0, roll.chordBox.getSelectedId() - 1)].intervals) {
+                const int wanted = juce::jmin(127, key + interval), played = locked ? nearestInScale(wanted, roll.root(), roll.scale()) : wanted;
+                if (key + interval <= 127 && std::none_of(chord.begin(), chord.end(), [&](const Note& x) { return x.key == played; })) // the scale can bring two together
+                    chord.push_back({ 0, at, roll.lastLength, played, roll.lastVelocity });
+            }
             roll.addNotes(chord, gesture, true);
             drag = Drag::move;
         } else {

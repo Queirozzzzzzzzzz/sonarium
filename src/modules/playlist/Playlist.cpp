@@ -731,7 +731,7 @@ struct List::Grid : juce::Component {
             }
             default: break;
         }
-        if (original.empty())
+        if (original.empty() || std::any_of(original.begin(), original.end(), [&](const Clip& c) { return owner.indexOfTrack(c.track) < 0; })) // undone meanwhile
             return;
         int ticks = juce::roundToInt(delta.x / owner.axis.pixelsPerTick);
         if (! moved && std::abs(delta.x) < 4.0f)

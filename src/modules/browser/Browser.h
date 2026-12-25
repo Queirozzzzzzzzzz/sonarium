@@ -46,6 +46,7 @@ private:
     ToolButton refreshButton { "Refresh", Icon::refresh, "Look for new files" };
     juce::ToggleButton previewToggle { "Play on click" };
     std::unique_ptr<Node> root;
+    bool anyHovered = false;
     juce::TreeView tree;
     Wave wave { *this };
     juce::ThreadPool worker { juce::ThreadPoolOptions {}.withThreadName("Browser search").withNumberOfThreads(1) };

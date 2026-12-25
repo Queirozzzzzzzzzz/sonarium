@@ -150,6 +150,10 @@ void Browser::lookAndFeelChanged() {
 }
 
 void Browser::refresh() {
+    if (const auto text = filter.getText().trim(); text.isNotEmpty() && root != nullptr) { // keep showing results
+        search(text);
+        return;
+    }
     const auto openness = tree.getRootItem() != nullptr && filter.isEmpty() ? tree.getOpennessState(true) : nullptr;
     auto top = std::make_unique<Node>(*this, Node::Kind::group, "root", Icon::folder);
 
@@ -327,8 +331,9 @@ void Browser::frame() {
     const auto pointer = tree.getMouseXYRelative();
     auto* under = tree.isMouseOver(true) ? static_cast<Node*>(tree.getItemAt(pointer.y)) : nullptr;
     static_assert(std::is_base_of_v<juce::TreeViewItem, Node>);
-    if (under != nullptr && under->hovered)
+    if (under != nullptr ? under->hovered : ! anyHovered)
         return;
+    anyHovered = under != nullptr;
     const std::function<void(juce::TreeViewItem*)> clear = [&](juce::TreeViewItem* i) {
         auto* node = static_cast<Node*>(i);
         if (node->hovered) {

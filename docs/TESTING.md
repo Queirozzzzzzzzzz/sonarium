@@ -33,6 +33,11 @@ SonariumTests.exe --screenshot out.png [--demo | file.sonarium] [--size 1536x820
 `!` after a panel name maximises it. `playing` lets the engine run for three seconds, so that meters move. `--edit` opens the editor of a channel (by name), an effect or a new instrument (by type).
 `--write-icon file.png` draws the application icon.
 
+## Speed
+
+`SonariumTests.exe --speed` prints the processor share of each device and how long usual actions take in a very large
+project (80 channels, 6000 clips). On the development PC an edit there takes under 1 ms and drawing the window 25 to 60 ms.
+
 ## The real program
 
 ```

@@ -13,6 +13,7 @@ void runMessages(int milliseconds) { // JUCE offers no nested loop when modal lo
             DispatchMessageW(&m);
 }
 bool takeScreenshot(const juce::StringArray&);
+void printSpeed();
 bool writeIcon(const juce::String&);
 } // namespace sonarium::test
 
@@ -47,6 +48,12 @@ int main(int argc, char** argv) {
         const bool written = args[0] == "--write-icon" ? sonarium::test::writeIcon(args[1]) : sonarium::test::takeScreenshot(args);
         data.deleteRecursively();
         return written ? 0 : 1;
+    }
+
+    if (args[0] == "--speed") {
+        sonarium::test::printSpeed();
+        data.deleteRecursively();
+        return 0;
     }
 
     int failures = 0, passes = 0;

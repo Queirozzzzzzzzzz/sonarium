@@ -148,7 +148,8 @@ private:
     bool playing = false;
     int countLeft = 0, countToClick = 0, countedBeats = 0; // samples, samples, beats
     std::array<ActiveNote, 512> activeNotes;
-    std::array<ChannelEvent, 2048> events;
+    std::array<ChannelEvent, 2048> events;       // of all channels in this block
+    std::array<NoteEvent, 2048> channelEvents;   // of the channel being rendered
     int numEvents = 0, nextTag = 1;
     std::array<ClipVoice, 128> clipVoices;
     juce::AudioBuffer<float> scratch { 2, maxBlockSize }, sidechain { 2, maxBlockSize }, mixed { 2, maxBlockSize };

@@ -31,7 +31,7 @@ HostedPlugin::HostedPlugin(std::unique_ptr<juce::AudioPluginInstance> p, const j
     initialState = read();
     if (savedState.isNotEmpty())
         applyState(savedState);
-    midi.ensureSize(32768);
+    midi.ensureSize(65536);
     instance->addListener(this);
 }
 

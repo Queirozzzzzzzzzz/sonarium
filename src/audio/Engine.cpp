@@ -271,21 +271,20 @@ void Engine::gatherPattern(const RenderPlan::PatternNode& pattern, juce::Range<i
             for (; e != list.end() && e->tick < std::min(to - base, pattern.length); ++e) {
                 const int tick = base + e->tick;
                 const int start = offsetOf(tick, numSamples);
+                const int length = std::min(e->length, clipEnd - tick);
+                const auto samples = std::max((juce::int64) 1, (juce::int64) std::llround(length * rate * 60.0 / (plan->live[RenderPlan::tempoSlot] * ticksPerBeat)));
+                const bool endsNow = start + samples < numSamples;
+                const auto note = endsNow ? activeNotes.end() : std::find_if(activeNotes.begin(), activeNotes.end(), [](const ActiveNote& n) { return ! n.used; });
+                // Without room to remember its end, a note would never stop. Better to leave it out.
+                if (numEvents + 2 > (int) events.size() || (! endsNow && note == activeNotes.end()))
+                    return;
                 const int tag = nextTag;
                 nextTag = nextTag % (liveTagBase - 1) + 1;
                 addEvent(part.channel, { start, true, e->key, e->velocity, tag });
-
-                const int length = std::min(e->length, clipEnd - tick);
-                const auto samples = std::max((juce::int64) 1, (juce::int64) std::llround(length * rate * 60.0 / (plan->live[RenderPlan::tempoSlot] * ticksPerBeat)));
-                if (start + samples < numSamples) {
+                if (endsNow)
                     addEvent(part.channel, { (int) (start + samples), false, e->key, 0.0f, tag });
-                    continue;
-                }
-                for (auto& n : activeNotes)
-                    if (! n.used) {
-                        n = { plan->channels[(size_t) part.channel].id, e->key, tag, start + samples - numSamples, true };
-                        break;
-                    }
+                else
+                    *note = { plan->channels[(size_t) part.channel].id, e->key, tag, start + samples - numSamples, true };
             }
         }
     }
@@ -337,19 +336,17 @@ void Engine::applyPluginParams(ExternalParameters& processor, const std::vector<
 }
 
 void Engine::renderChannels(int numSamples) noexcept {
-    std::array<NoteEvent, 256> own;
     int next = 0;
     for (size_t i = 0; i < plan->channels.size(); ++i) {
         auto& c = plan->channels[i];
         size_t count = 0;
         for (; next < numEvents && events[(size_t) next].channel == (int) i; ++next)
-            if (count < own.size())
-                own[count++] = events[(size_t) next].event;
+            channelEvents[count++] = events[(size_t) next].event;
         if (c.state->instrument == nullptr)
             continue;
         applyPluginParams(*c.state->instrument, c.pluginParams);
         scratch.clear();
-        c.state->instrument->process(scratch, numSamples, { own.data(), count }, contextFor(c.params, c.sample.get()));
+        c.state->instrument->process(scratch, numSamples, { channelEvents.data(), count }, contextFor(c.params, c.sample.get()));
         if (c.delay != nullptr)
             c.delay->process(scratch, numSamples);
         const float volume = plan->live[(size_t) c.volumeSlot], pan = plan->live[(size_t) c.volumeSlot + 1];

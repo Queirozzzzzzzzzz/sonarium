@@ -184,6 +184,29 @@ struct EngineTests : juce::UnitTest {
             expectOnsets(rig.onsets(960 * 25 * 3), { 480 * 25, 1440 * 25, 2400 * 25 }, "loop region");
         }
 
+        beginTest("Far too many notes at once never leave one hanging");
+        {
+            ImpulseRig rig(48000.0);
+            auto& s = rig.session;
+            s.run("pattern.set", makeArgs({ { "pattern", rig.pattern }, { "steps", 64 } }));
+            for (int c = 0; c < 12; ++c) {
+                const auto channel = s.run("channel.add", makeArgs({ { "instrument", "synth" } })).id();
+                juce::Array<juce::var> notes;
+                for (int k = 0; k < 300; ++k)
+                    notes.add(makeArgs({ { "start", 0 }, { "length", k < 100 ? 480 : 1 }, { "key", 20 + k % 100 } }));
+                s.run("notes.add", makeArgs({ { "pattern", rig.pattern }, { "channel", channel }, { "notes", notes } }));
+            }
+            rig.update();
+            rig.engine.play();
+            juce::AudioBuffer<float> block(2, 1000);
+            float early = 0.0f, late = 0.0f;
+            for (int i = 0; i < 240; ++i) { // five seconds; the notes last a quarter of one
+                rig.engine.process(block.getArrayOfWritePointers(), 2, 1000);
+                (i < 12 ? early : late) = block.getMagnitude(0, 1000);
+            }
+            expect(early > 0.1f && late == 0.0f, juce::String(early) + " " + juce::String(late));
+        }
+
         beginTest("A watched effect passes on its output");
         {
             ImpulseRig rig(48000.0);

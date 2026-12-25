@@ -37,6 +37,8 @@ var deviceToVar(const Device& d) {
         for (size_t i = 0; i < type->params.size(); ++i)
             params->setProperty(type->params[i].id, d.params[i]);
     }
+    if (d.sidechain != 0)
+        object->setProperty("sidechain", d.sidechain);
     if (d.isPlugin()) {
         object->setProperty("pluginId", d.pluginId);
         object->setProperty("pluginName", d.pluginName);
@@ -50,6 +52,7 @@ Device deviceFromVar(const Args& a) {
     d.id = a.id("id");
     d.type = a.text("type");
     d.enabled = a.flag("enabled", true);
+    d.sidechain = a.id("sidechain");
     d.pluginId = a.text("pluginId");
     d.pluginName = a.text("pluginName");
     d.pluginState = a.text("pluginState");
@@ -230,8 +233,13 @@ void repair(Project& p) {
     p.mixer.front().sends.clear();
     // Sends are put back one by one, so that a loop can be told apart
     std::vector<std::vector<Send>> sends;
-    for (auto& t : p.mixer)
+    std::vector<std::pair<Id, Id>> listeners; // effects and the tracks they listen to, likewise
+    for (auto& t : p.mixer) {
         sends.push_back(std::exchange(t.sends, {}));
+        for (auto& e : t.effects)
+            if (const auto source = std::exchange(e.sidechain, 0); source != 0 && e.hasSidechain() && p.findMixerTrack(source) != nullptr)
+                listeners.emplace_back(e.id, source);
+    }
     for (size_t i = 1; i < p.mixer.size(); ++i) {
         auto& t = p.mixer[i];
         if (p.findMixerTrack(t.output) == nullptr || edit::createsFeedback(p, t.id, t.output))
@@ -244,6 +252,10 @@ void repair(Project& p) {
                 && std::none_of(own.begin(), own.end(), [&](const Send& x) { return x.target == s.target; }))
                 own.push_back(s);
         }
+    for (const auto& [effect, source] : listeners)
+        for (auto& t : p.mixer)
+            if (auto* e = findById(t.effects, effect); e != nullptr && ! edit::createsFeedback(p, source, t.id))
+                e->sidechain = source;
     std::erase_if(p.channels, [](const Channel& c) { return findDeviceType(c.instrument.type) == nullptr && ! c.instrument.isPlugin(); });
     for (auto& c : p.channels) {
         if (p.findMixerTrack(c.mixerTrack) == nullptr)

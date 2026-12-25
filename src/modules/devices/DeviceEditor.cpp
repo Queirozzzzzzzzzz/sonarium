@@ -112,6 +112,13 @@ public:
             toPattern.onClick = [this] { if (const auto* c = channel()) session.sliceToPattern(c->id); };
             addAndMakeVisible(toPattern);
         }
+        if (device()->hasSidechain()) {
+            listenTo.setTitle("Listen to");
+            listenTo.setTooltip("Sidechain: the track whose level controls this compressor, such as a kick that ducks a bass");
+            listenTo.setWantsKeyboardFocus(false);
+            listenTo.onChange = [this] { session.run("device.set", makeArgs({ { "device", id }, { "sidechain", listenTo.getSelectedId() - 1 } })); };
+            addAndMakeVisible(listenTo);
+        }
         for (size_t i = 0; i < type->params.size(); ++i)
             createControl((int) i);
         layout();
@@ -137,7 +144,7 @@ public:
         paint::toolbar(g, getLocalBounds().withHeight(headerHeight), t);
         g.setFont(Theme::font(11.5f));
         g.setColour(t.textMuted);
-        g.drawText(type->description, getLocalBounds().withHeight(headerHeight).withTrimmedLeft(type->kind == DeviceType::Kind::effect ? 38 : 10).withTrimmedRight(type->id == "slicer" ? 216 : 110), juce::Justification::centredLeft);
+        g.drawText(type->description, getLocalBounds().withHeight(headerHeight).withTrimmedLeft(type->kind == DeviceType::Kind::effect ? 38 : 10).withTrimmedRight(type->id == "slicer" ? 216 : listenTo.isVisible() ? 260 : 110), juce::Justification::centredLeft);
         for (const auto& box : boxes) {
             const auto r = box.area.toFloat();
             g.setColour(t.surface);
@@ -299,6 +306,12 @@ private:
                 return &c;
         return nullptr;
     }
+    Id ownTrack() const {
+        for (const auto& t : session.project().mixer)
+            if (findById(t.effects, id) != nullptr)
+                return t.id;
+        return 0;
+    }
     void setParam(const juce::String& name, float value, const juce::String& key) {
         auto* params = new juce::DynamicObject();
         params->setProperty(name, value);
@@ -390,6 +403,7 @@ private:
         power.setBounds(6, 3, 24, 23);
         presets.setBounds(width - 96, 3, 90, 23);
         toPattern.setBounds(width - 206, 3, 106, 23);
+        listenTo.setBounds(width - 250, 3, 150, 23);
         setSize(width, y);
     }
 
@@ -400,6 +414,14 @@ private:
         for (size_t i = 0; i < controls.size(); ++i)
             controls[i].update(d->params[i]);
         power.setToggleState(d->enabled, juce::dontSendNotification);
+        if (d->hasSidechain()) {
+            listenTo.clear(juce::dontSendNotification);
+            listenTo.addItem("Listen to this track", 1); // ids are shifted by one, since 0 means nothing
+            for (const auto& t : session.project().mixer)
+                if (findById(t.effects, id) == nullptr && (d->sidechain == t.id || ! edit::createsFeedback(session.project(), t.id, ownTrack())))
+                    listenTo.addItem("Listen to " + t.name, t.id + 1);
+            listenTo.setSelectedId(d->sidechain + 1, juce::dontSendNotification);
+        }
         display.repaint();
     }
 
@@ -442,6 +464,7 @@ private:
     const DeviceType* type;
     ToolButton power { "Power", Icon::power, "Turn the effect on or off" };
     juce::TextButton presets { "Presets" }, toPattern { "Add to pattern" };
+    juce::ComboBox listenTo;
     Display display { *this };
     PianoKeys keys;
     std::vector<Control> controls;

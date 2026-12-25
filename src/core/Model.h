@@ -40,10 +40,12 @@ struct Device {
     juce::String type;
     bool enabled = true;
     std::vector<float> params;
+    Id sidechain = 0; // compressors: the mixer track whose level it follows; 0 for its own
     // Hosted plugins only (type "plugin").
     juce::String pluginId, pluginName, pluginState;
 
     bool isPlugin() const { return type == "plugin"; }
+    bool hasSidechain() const { return type == "compressor"; }
     juce::String displayName() const;
     bool operator==(const Device&) const = default;
 };

@@ -49,6 +49,9 @@ std::vector<int> PlanBuilder::processingOrder(const Project& project) {
         feed(t.output);
         for (const auto& send : t.sends)
             feed(send.target);
+        for (const auto& other : project.mixer)
+            if (std::any_of(other.effects.begin(), other.effects.end(), [&](const Device& d) { return d.sidechain == t.id; }))
+                feed(other.id);
         order.push_back(index);
     };
     visit(0); // the master
@@ -149,7 +152,7 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
                     effect->effect->prepare(sampleRate);
             }
             usedEffects[e.id] = effect;
-            node.effects.push_back({ effect, addDevice(e), e.enabled && effect->effect != nullptr, {} });
+            node.effects.push_back({ effect, addDevice(e), e.enabled && effect->effect != nullptr, {}, e.id, -1, {} });
         }
         trackIndex[t.id] = (int) plan->tracks.size();
         plan->tracks.push_back(std::move(node));
@@ -160,6 +163,9 @@ std::unique_ptr<RenderPlan> PlanBuilder::build(const Project& project, const Pla
     for (auto& node : plan->tracks) {
         const auto& t = *project.findMixerTrack(node.id);
         node.output = node.id == project.master().id ? -1 : trackOrMaster(t.output);
+        for (auto& e : node.effects)
+            if (const auto source = trackIndex.find(findById(t.effects, e.id)->sidechain); source != trackIndex.end())
+                e.sidechain = source->second;
         for (const auto& s : t.sends) {
             auto& last = sendAmounts[{ t.id, s.target }];
             if (last == nullptr)
@@ -301,6 +307,9 @@ void PlanBuilder::compensateLatency(RenderPlan& plan) {
     std::vector<int> departure(plan.tracks.size(), 0);
     for (size_t i = 0; i < plan.tracks.size(); ++i) { // sources come before their targets
         const auto& t = plan.tracks[i];
+        for (const auto& e : t.effects) // a compressor has to wait for what it listens to
+            if (e.enabled && e.sidechain >= 0)
+                arrival[i] = std::max(arrival[i], departure[(size_t) e.sidechain]);
         departure[i] = arrival[i];
         for (const auto& e : t.effects)
             if (e.enabled)
@@ -321,6 +330,12 @@ void PlanBuilder::compensateLatency(RenderPlan& plan) {
     for (size_t i = 0; i < plan.tracks.size(); ++i) {
         auto& t = plan.tracks[i];
         latencies[t.id] = departure[i];
+        for (int now = arrival[i]; auto& e : t.effects)
+            if (e.enabled) {
+                if (e.sidechain >= 0)
+                    e.sidechainDelay = delayFor(e.id, t.id, now - departure[(size_t) e.sidechain]);
+                now += e.state->effect->latency();
+            }
         if (t.output >= 0)
             t.outputDelay = wait(t.id, t.output, departure[i]);
         for (auto& s : t.sends)

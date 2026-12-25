@@ -272,6 +272,57 @@ struct EngineTests : juce::UnitTest {
             expect(! render().empty(), "soloing the target keeps what feeds it");
         }
 
+        beginTest("A compressor can listen to another track");
+        {
+            test::Session s;
+            SampleLibrary library;
+            const auto a = s.project().mixer[1].id, b = s.project().mixer[2].id;
+            const auto addTone = [&](Id track, int start, int length) {
+                const auto channel = s.run("channel.add", makeArgs({ { "instrument", "synth" }, { "mixerTrack", track }, { "volume", 1.0 } })).id();
+                s.run("notes.add", makeArgs({ { "pattern", s.pattern() }, { "channel", channel }, { "notes", juce::Array<juce::var> { makeArgs({ { "start", start }, { "length", length }, { "key", 57 } }) } } }));
+            };
+            addTone(b, 0, 3840);
+            addTone(a, 1920, 960); // the third beat only
+            const auto device = s.run("effect.add", makeArgs({ { "track", b }, { "type", "compressor" }, { "params", makeArgs({ { "threshold", -40 }, { "ratio", 20 }, { "attack", 1 }, { "release", 20 } }) } })).id();
+            const auto set = [&](Id source) { return s.run("device.set", makeArgs({ { "device", device }, { "sidechain", source } })); };
+            const auto levelOfB = [&](double beat) {
+                RenderOptions options;
+                options.sampleRate = 48000;
+                options.songMode = false;
+                options.pattern = s.pattern();
+                juce::AudioBuffer<float> all(2, 48000 * 4);
+                all.clear();
+                int position = 0;
+                const auto collect = [&](const juce::AudioBuffer<float>& block, int n) {
+                    for (int c = 0; c < 2; ++c)
+                        if (position + n <= all.getNumSamples())
+                            all.copyFrom(c, position, block, c, 0, n);
+                    position += n;
+                    return true;
+                };
+                expect(OfflineRenderer(s.project(), options, library).run(nullptr, { { b, collect } }, nullptr).wasOk());
+                return all.getRMSLevel(0, (int) (beat * 24000), 9600);
+            };
+            expect(set(a).ok());
+            const float free = levelOfB(1.5), ducked = levelOfB(2.3), after = levelOfB(3.5);
+            expectWithinAbsoluteError(after / free, 1.0f, 0.1f);
+            expect(ducked < free * 0.3f, "ducked by the other track: " + juce::String(ducked / free));
+            expect(! s.run("mixer.set", makeArgs({ { "track", b }, { "output", a } })).ok(), "a loop through the sidechain is refused");
+            expect(! s.run("mixer.send", makeArgs({ { "track", b }, { "target", a } })).ok());
+            auto copy = s.project();
+            expect(ProjectSerializer::fromVar(ProjectSerializer::toVar(s.project()), copy).wasOk() && copy == s.project());
+            expect(set(0).ok());
+            expectWithinAbsoluteError(levelOfB(2.3) / levelOfB(1.5), 1.0f, 0.1f);
+            expect(s.run("mixer.send", makeArgs({ { "track", b }, { "target", a } })).ok());
+            expect(! set(a).ok(), "nor the other way round");
+            s.store.undo();
+            set(a);
+            s.run("mixer.remove", makeArgs({ { "track", a } }));
+            expectEquals(s.project().findDevice(device)->sidechain, 0);
+            const auto eq = s.run("effect.add", makeArgs({ { "track", b }, { "type", "eq" } })).id();
+            expect(! s.run("device.set", makeArgs({ { "device", eq }, { "sidechain", s.project().master().id } })).ok());
+        }
+
         beginTest("Notes end at their length, also when edited or stopped while sounding");
         {
             test::Session s;

@@ -73,7 +73,7 @@ struct RenderPlan {
         std::vector<PluginParam> pluginParams;
     };
     struct SendNode { int target; float amount; std::shared_ptr<float> lastAmount; DelayPtr delay; };
-    struct EffectNode { std::shared_ptr<EffectState> state; Params params; bool enabled; std::vector<PluginParam> pluginParams; };
+    struct EffectNode { std::shared_ptr<EffectState> state; Params params; bool enabled; std::vector<PluginParam> pluginParams; Id id; int sidechain = -1; DelayPtr sidechainDelay; };
     struct TrackNode {
         Id id;
         std::shared_ptr<TrackState> state;

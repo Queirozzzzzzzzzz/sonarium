@@ -17,8 +17,10 @@ public:
         const float makeup = p[compressor::makeup], mix = p[compressor::mix];
         auto* left = audio.getWritePointer(0);
         auto* right = audio.getWritePointer(1);
+        const auto& key = context.sidechain != nullptr ? *context.sidechain : audio;
+        const float *keyLeft = key.getReadPointer(0), *keyRight = key.getReadPointer(1);
         for (int i = 0; i < numSamples; ++i) {
-            const float over = gainToDb(std::max(std::abs(left[i]), std::abs(right[i]))) - p[compressor::threshold];
+            const float over = gainToDb(std::max(std::abs(keyLeft[i]), std::abs(keyRight[i]))) - p[compressor::threshold];
             // A 6 dB soft knee around the threshold.
             const float bent = over <= -3.0f ? 0.0f : over >= 3.0f ? over : (over + 3.0f) * (over + 3.0f) / 12.0f;
             const float target = bent * slope;

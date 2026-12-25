@@ -142,7 +142,7 @@ private:
     std::array<ChannelEvent, 2048> events;
     int numEvents = 0, nextTag = 1;
     std::array<ClipVoice, 128> clipVoices;
-    juce::AudioBuffer<float> scratch { 2, maxBlockSize }, mixed { 2, maxBlockSize };
+    juce::AudioBuffer<float> scratch { 2, maxBlockSize }, sidechain { 2, maxBlockSize }, mixed { 2, maxBlockSize };
     double previewPosition = -1.0;
     int previewSerial = 0;
     int clickSample = -1, clickOffset = 0;

@@ -99,6 +99,9 @@ void registerMixerCommands(CommandRegistry& r) {
                 if (x.output == id)
                     x.output = master;
                 std::erase_if(x.sends, [&](const Send& s) { return s.target == id; });
+                for (auto& e : x.effects)
+                    if (e.sidechain == id)
+                        e.sidechain = 0;
             }
             for (auto& c : p.channels)
                 if (c.mixerTrack == id)

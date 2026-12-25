@@ -27,6 +27,7 @@ struct ProcessContext {
     double bpm = 120.0;
     double songTicks = 0.0;
     bool playing = false;
+    const juce::AudioBuffer<float>* sidechain = nullptr; // another track to listen to
 };
 
 /** Parameters that are not in the device tables, which means those of hosted plugins. */

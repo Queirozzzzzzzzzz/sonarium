@@ -150,6 +150,9 @@ bool createsFeedback(const Project& p, Id track, Id output) {
         next.push_back(t->output);
         for (const auto& s : t->sends)
             next.push_back(s.target);
+        for (const auto& other : p.mixer) // tracks that listen to this one
+            if (std::any_of(other.effects.begin(), other.effects.end(), [&](const Device& d) { return d.sidechain == id; }))
+                next.push_back(other.id);
     }
     return false;
 }

@@ -394,7 +394,16 @@ void Engine::renderMixer(int numSamples) noexcept {
         for (auto& e : t.effects)
             if (e.enabled) {
                 applyPluginParams(*e.state->effect, e.pluginParams);
-                e.state->effect->process(state.buffer, numSamples, contextFor(e.params, nullptr));
+                auto context = contextFor(e.params, nullptr);
+                if (e.sidechain >= 0) { // that track is finished, as it comes earlier in the plan
+                    const auto& source = plan->tracks[(size_t) e.sidechain].state->buffer;
+                    for (int c = 0; c < 2; ++c)
+                        sidechain.copyFrom(c, 0, source, c, 0, numSamples);
+                    if (e.sidechainDelay != nullptr)
+                        e.sidechainDelay->process(sidechain, numSamples);
+                    context.sidechain = &sidechain;
+                }
+                e.state->effect->process(state.buffer, numSamples, context);
             }
 
         // The fader, leaving the result in the track's own buffer for meters and stems.

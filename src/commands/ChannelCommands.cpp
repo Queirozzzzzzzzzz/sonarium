@@ -144,13 +144,28 @@ void registerChannelCommands(CommandRegistry& r) {
 
     r.add({ "device.set", "Change parameter", "Changes parameters of an instrument or effect, or switches it on or off.", {
         idParam("device", "Device id.").asRequired(), objectParam("params", "Parameter values by id."),
-        booleanParam("enabled", "Bypasses an effect when false."), pluginState },
+        booleanParam("enabled", "Bypasses an effect when false."), pluginState,
+        idParam("sidechain", "Compressors: the mixer track whose level it follows, for example a kick that ducks a bass; 0 for its own.") },
         [](Project& p, const Args& a, juce::var&) {
             auto* d = edit::findDevice(p, a.id("device"));
             if (d == nullptr)
                 return edit::missing("device", a.id("device"));
             a.update("enabled", d->enabled);
             a.update("pluginState", d->pluginState);
+            if (a.has("sidechain")) {
+                const auto source = a.id("sidechain");
+                d->sidechain = 0;
+                if (source != 0) {
+                    if (! d->hasSidechain())
+                        return juce::Result::fail("Only compressors can listen to another track");
+                    if (p.findMixerTrack(source) == nullptr)
+                        return edit::missing("mixer track", source);
+                    for (const auto& t : p.mixer)
+                        if (findById(t.effects, d->id) != nullptr && edit::createsFeedback(p, source, t.id))
+                            return juce::Result::fail("That track depends on this one, so the compressor cannot listen to it");
+                    d->sidechain = source;
+                }
+            }
             return a.has("params") ? edit::applyParams(*d, a["params"]) : juce::Result::ok();
         } });
 }

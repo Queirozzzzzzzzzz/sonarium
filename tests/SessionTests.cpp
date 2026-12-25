@@ -690,6 +690,24 @@ struct SessionTests : juce::UnitTest {
             }
         }
 
+        beginTest("Sounds that were only tried out do not fill the memory");
+        {
+            Session s;
+            auto& library = s.samples();
+            const juce::String used = "factory:Drums/Kick Deep.wav", tried = "factory:Drums/Crash.wav";
+            for (const auto& sample : s.project().samples)
+                library.getNow(sample.path);
+            s.audioEngine().refresh();
+            const auto* kick = library.getNow(used).get();
+            library.getNow(tried);
+            library.releaseUnused(100 << 20);
+            expect(library.state(tried) == SampleLibrary::State::ready, "a few may stay");
+            library.releaseUnused(1000);
+            expect(library.state(tried) != SampleLibrary::State::ready);
+            expect(library.state(used) == SampleLibrary::State::ready && library.getNow(used).get() == kick, "what the project plays stays");
+            expect(library.getNow(tried) != nullptr, "loads again");
+        }
+
         beginTest("Slicing a file is one step and fits the tempo");
         {
             Session s;

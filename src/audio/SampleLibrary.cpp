@@ -121,6 +121,16 @@ void SampleLibrary::refresh() {
     });
 }
 
+void SampleLibrary::releaseUnused(juce::int64 maxBytes) {
+    const auto unused = [](const auto& e) { return e.second.state == State::ready && e.second.data.use_count() == 1; };
+    juce::int64 bytes = 0;
+    for (const auto& e : entries)
+        if (unused(e))
+            bytes += (juce::int64) e.second.data->audio.getNumChannels() * e.second.data->length() * (juce::int64) sizeof(float);
+    if (bytes > maxBytes)
+        std::erase_if(entries, unused);
+}
+
 bool SampleLibrary::canRead(const juce::File& file) const {
     return file.hasFileExtension(supportedWildcard().replace("*", ""));
 }

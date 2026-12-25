@@ -37,6 +37,8 @@ public:
 
     /** Forgets failures and unused samples, so that they are looked up again. */
     void refresh();
+    /** Forgets sounds that nothing plays, such as those only heard in the browser, once they take more than this. */
+    void releaseUnused(juce::int64 maxBytes);
 
     /** Files this app can read, as a wildcard such as "*.wav;*.mp3". */
     juce::String supportedWildcard() const { return formats.getWildcardForAllFormats(); }

@@ -282,6 +282,7 @@ void Session::previewSample(const juce::String& path) {
         playback.preview = std::move(sample);
         ++playback.previewSerial;
         applyPlayback();
+        library.releaseUnused(256 << 20);
     }
 }
 

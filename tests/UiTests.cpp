@@ -1,5 +1,6 @@
 #include "TestSupport.h"
 
+#include "project/Presets.h"
 #include "audio/OfflineRenderer.h"
 #include "modules/playlist/ClipSettings.h"
 #include "ui/components/TapTempo.h"
@@ -226,6 +227,30 @@ struct UiTests : juce::UnitTest {
             app.session->run("device.set", makeArgs({ { "device", device }, { "params", makeArgs({ { "loop", 1 } }) } }));
             drag(app, "deviceDisplay", { { 5.0f + width * 0.5f, 40.0f }, { 5.0f + width * 0.3f, 40.0f } });
             expectWithinAbsoluteError(value(sampler::loopStart), 0.3f, 0.01f);
+        }
+
+        beginTest("Stepping through presets shows their names and is one undo step");
+        {
+            App app;
+            app.main().perform(app::newEmptyProject);
+            const auto channel = app.session->run("channel.add", makeArgs({ { "instrument", "synth" } })).id();
+            const auto device = app.project().findChannel(channel)->instrument.id;
+            const auto original = app.project().findDevice(device)->params;
+            app.main().editDevice(device);
+            app.main().runFrame();
+            const auto name = [&] { return dynamic_cast<juce::Button*>(findVisible(*app.window, "presets"))->getButtonText(); };
+            expectEquals(name(), juce::String("Presets"), "none in use yet");
+            const auto all = Presets::list("synth");
+            for (size_t i = 0; i < 3; ++i) {
+                click(app, "nextPreset", { 5.0f, 5.0f });
+                expectEquals(name(), all[i].name);
+            }
+            app.session->run("device.set", makeArgs({ { "device", device }, { "params", makeArgs({ { "cutoff", 1234 } }) } }));
+            expectEquals(name(), juce::String("Presets"), "changed by hand");
+            click(app, "nextPreset", { 5.0f, 5.0f });
+            expectEquals(name(), all[3].name, "goes on from the last one");
+            app.session->undo(3);
+            expect(app.project().findDevice(device)->params == original);
         }
 
         beginTest("Mixer");

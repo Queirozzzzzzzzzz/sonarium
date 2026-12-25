@@ -173,8 +173,15 @@ public:
     Editor(Shell& s, Id deviceId) : Panel(s), id(deviceId), type(findDeviceType(device()->type)), keys(session, [this] { const auto* c = channel(); return c != nullptr ? c->id : 0; }) {
         jassert(type != nullptr);
         presets.setTooltip("Load or save a preset");
+        presets.setComponentID("presets");
         presets.onClick = [this] { showPresets(); };
         addAndMakeVisible(presets);
+        previousPreset.onClick = [this] { stepPreset(-1); };
+        nextPreset.onClick = [this] { stepPreset(1); };
+        addAndMakeVisible(previousPreset);
+        addAndMakeVisible(nextPreset);
+        nextPreset.setComponentID("nextPreset");
+        loadPresets();
         power.setTooltip("Turn the effect on or off");
         power.onClick = [this] { session.run("device.set", makeArgs({ { "device", id }, { "enabled", ! device()->enabled } })); };
         if (type->kind == DeviceType::Kind::effect)
@@ -254,7 +261,7 @@ public:
             g.setColour(t.textMuted);
         }
         if (! reducesGain()) // the meter takes the space
-            g.drawText(type->description, getLocalBounds().withHeight(headerHeight).withTrimmedLeft(instrument ? 76 : 38).withTrimmedRight(type->id == "slicer" ? 216 : 110), juce::Justification::centredLeft);
+            g.drawText(type->description, getLocalBounds().withHeight(headerHeight).withTrimmedLeft(instrument ? 76 : 38).withTrimmedRight(type->id == "slicer" ? 264 : 152), juce::Justification::centredLeft);
         for (const auto& box : boxes) {
             const auto r = box.area.toFloat();
             g.setColour(t.surface);
@@ -562,7 +569,7 @@ private:
             x += w + 5;
             width = juce::jmax(width, x);
         }
-        width = juce::jmax(width + 1, 330);
+        width = juce::jmax(width + 1, listenTo.getParentComponent() != nullptr ? 480 : 360);
         y += rowHeight + 6;
         if (keys.getParentComponent() != nullptr) {
             keys.setBounds(6, y, width - 12, 54);
@@ -571,10 +578,12 @@ private:
         display.setBounds(6, top, width - 12, 90);
         power.setBounds(6, 3, 24, 23);
         pitch.setBounds(6, 2, 25, 25);
-        presets.setBounds(width - 96, 3, 90, 23);
-        toPattern.setBounds(width - 206, 3, 106, 23);
-        listenTo.setBounds(width - 250, 3, 150, 23);
-        reduction.setBounds(36, 5, (listenTo.getParentComponent() != nullptr ? width - 256 : width - 102) - 36, 19);
+        presets.setBounds(width - 126, 3, 120, 23);
+        previousPreset.setBounds(width - 146, 2, 19, 13);
+        nextPreset.setBounds(width - 146, 14, 19, 13);
+        toPattern.setBounds(width - 258, 3, 106, 23);
+        listenTo.setBounds(width - 302, 3, 150, 23);
+        reduction.setBounds(36, 5, (listenTo.getParentComponent() != nullptr ? width - 308 : width - 152) - 36, 19);
         setSize(width, y);
     }
 
@@ -586,6 +595,8 @@ private:
             controls[i].update(d->params[i]);
         if (const auto* c = channel())
             pitch.setValue(c->pitch);
+        const int preset = currentPreset();
+        presets.setButtonText(preset >= 0 ? known[(size_t) preset].preset.name : juce::String("Presets"));
         power.setToggleState(d->enabled, juce::dontSendNotification);
         if (d->hasSidechain()) {
             listenTo.clear(juce::dontSendNotification);
@@ -598,20 +609,44 @@ private:
         display.repaint();
     }
 
+    void loadPresets() {
+        known.clear();
+        for (auto& p : Presets::list(type->id)) {
+            auto copy = *device();
+            edit::applyParams(copy, Presets::argsFor(copy, p)["params"]);
+            known.push_back({ std::move(p), std::move(copy.params) });
+        }
+    }
+    /** The preset whose settings are in use, or -1. */
+    int currentPreset() const {
+        const auto found = std::find_if(known.begin(), known.end(), [d = device()](const Known& k) { return k.params == d->params; });
+        return found != known.end() ? (int) (found - known.begin()) : -1;
+    }
+    void stepPreset(int direction) {
+        const int count = (int) known.size(), now = currentPreset() >= 0 ? currentPreset() : lastPreset;
+        if (count == 0)
+            return;
+        lastPreset = now < 0 ? (direction > 0 ? 0 : count - 1) : (now + direction + count) % count;
+        session.run("device.set", Presets::argsFor(*device(), known[(size_t) lastPreset].preset), "presets" + juce::String(id)); // trying several is one undo step
+    }
+
     void showPresets() {
         juce::PopupMenu menu;
+        loadPresets(); // another window may have saved one
         const auto all = Presets::list(type->id);
         bool separated = false;
         for (const auto& p : all) {
             if (p.file != juce::File() && ! std::exchange(separated, true))
                 menu.addSeparator();
-            menu.addItem(p.name, [this, p] { session.run("device.set", Presets::argsFor(*device(), p)); });
+            menu.addItem(p.name, true, p.name == presets.getButtonText(), [this, p] { session.run("device.set", Presets::argsFor(*device(), p)); });
         }
         menu.addSeparator();
         menu.addItem("Reset all", [this] { session.run("device.set", Presets::argsFor(*device(), {})); });
         menu.addItem("Save as preset...", [this] {
             askForText(presets, "Preset name", {}, [this](const juce::String& name) {
                 const auto result = Presets::save(*device(), name);
+                loadPresets();
+                refresh();
                 session.post(result.failed() ? result.getErrorMessage() : "Saved preset " + name, result.failed());
             });
         });
@@ -619,7 +654,7 @@ private:
             juce::PopupMenu remove;
             for (const auto& p : all)
                 if (p.file != juce::File())
-                    remove.addItem(p.name, [file = p.file] { file.moveToTrash(); });
+                    remove.addItem(p.name, [this, file = p.file] { file.moveToTrash(); loadPresets(); refresh(); });
             menu.addSubMenu("Delete preset", remove);
         }
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(presets));
@@ -637,6 +672,10 @@ private:
     const DeviceType* type;
     ValueControl pitch { ValueControl::Style::knob, pitchSpec() };
     ToolButton power { "Power", Icon::power, "Turn the effect on or off" };
+    struct Known { Presets::Preset preset; std::vector<float> params; };
+    std::vector<Known> known;
+    int lastPreset = -1;
+    ToolButton previousPreset { "Previous preset", Icon::up, "Previous preset" }, nextPreset { "Next preset", Icon::down, "Next preset" };
     juce::TextButton presets { "Presets" }, toPattern { "Add to pattern" };
     juce::ComboBox listenTo;
     Spectrum spectrum;

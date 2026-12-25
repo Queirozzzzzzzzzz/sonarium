@@ -42,6 +42,30 @@ struct SessionTests : juce::UnitTest {
                 expect(audio.getNumSamples() > 44100 * 10, song.name);
                 for (int at = 0; at + 6 * 44100 <= audio.getNumSamples(); at += 88200) // the demo fades out
                     expect(audio.getRMSLevel(0, at, 88200) > 0.02f, song.name + " is silent after " + juce::String(at / 44100) + " s");
+
+                if (! session.project().loopEnabled)
+                    continue;
+                // Played live, in uneven blocks and round and round, it must sound like the export
+                auto& engine = session.audioEngine();
+                engine.prepare(44100.0);
+                engine.setProject(session.project());
+                engine.seek(0);
+                engine.play();
+                const int bar = (int) (44100.0 * 60.0 / session.project().bpm * session.project().beatsPerBar);
+                juce::AudioBuffer<float> live(2, bar * 24);
+                juce::Random random(3);
+                for (int done = 0; done < live.getNumSamples();) {
+                    const int n = std::min(live.getNumSamples() - done, 1 + random.nextInt(1500));
+                    float* to[] = { live.getWritePointer(0, done), live.getWritePointer(1, done) };
+                    engine.process(to, 2, n);
+                    done += n;
+                }
+                engine.stop();
+                expect(engine.invalidBlocks() == 0, song.name);
+                for (int i = 1; i < 24; ++i) { // the first bar of a repetition also holds the echoes of the last
+                    const float exported = gainToDb(audio.getRMSLevel(0, i % 8 * bar, bar)), heard = gainToDb(live.getRMSLevel(0, i * bar, bar));
+                    expectWithinAbsoluteError(heard, exported, i % 8 == 0 ? 4.0f : 2.5f, song.name + ", bar " + juce::String(i + 1));
+                }
             }
 
             session.run("project.set", makeArgs({ { "title", "Finished song" }, { "bpm", 133.0 } }));

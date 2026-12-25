@@ -33,6 +33,7 @@ public:
     Engine& audioEngine() { return engine; }
     AudioHost& audio() { return host; }
     ProjectStore& projectStore() { return store; }
+    PluginProvider* plugins() const { return pluginProvider; }
 
     void addListener(Listener* l) { listeners.add(l); }
     void removeListener(Listener* l) { listeners.remove(l); }
@@ -110,6 +111,7 @@ private:
     void notifySelection() { listeners.call([](Listener& l) { l.selectionChanged(); }); }
     void notifyTransport() { listeners.call([](Listener& l) { l.transportChanged(); }); }
 
+    PluginProvider* pluginProvider;
     Preferences prefs;
     ProjectStore store;
     CommandDispatcher dispatcher { store };

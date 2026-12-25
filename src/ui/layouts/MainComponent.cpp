@@ -54,11 +54,15 @@ MainComponent::MainComponent(Session& s, AeroLookAndFeel& l)
         panels[type] = &window;
     }
     owner.addListener(this);
+    manager.getKeyMappings()->addChangeListener(this);
+    owner.audio().devices().addChangeListener(this);
     startTimer(100);
 }
 
 MainComponent::~MainComponent() {
     releaseTypedKeys();
+    owner.audio().devices().removeChangeListener(this);
+    manager.getKeyMappings()->removeChangeListener(this);
     owner.removeListener(this);
     setApplicationCommandManagerToWatch(nullptr);
 }
@@ -293,6 +297,16 @@ void MainComponent::timerCallback() {
     if (text.isEmpty())
         text = owner.isRecording() ? "Recording..." : owner.isRecordArmed() ? "Ready to record: press Play" : owner.songMode() ? "Song mode" : "Pattern mode";
     topBar.setHint(text);
+}
+
+void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
+    auto& values = owner.preferences().values();
+    if (source == manager.getKeyMappings()) {
+        if (const auto xml = manager.getKeyMappings()->createXml(true))
+            values.setValue("shortcuts", xml.get());
+    } else if (const auto xml = owner.audio().devices().createStateXml()) { // null while the defaults are in use
+        values.setValue("audioDevice", xml.get());
+    }
 }
 
 void MainComponent::onFrame() {

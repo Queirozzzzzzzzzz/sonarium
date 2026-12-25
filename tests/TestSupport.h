@@ -37,4 +37,7 @@ struct TemporaryFolder {
     juce::File file(const juce::String& name) const { return folder.getChildFile(name); }
 };
 
+/** Lets timers and asynchronous updates run. */
+void runMessages(int milliseconds);
+
 } // namespace sonarium::test

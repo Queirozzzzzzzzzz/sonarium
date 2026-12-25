@@ -19,7 +19,7 @@ class Rack;
 /** The steps of one channel, or a small view of its piano roll. */
 class StepGrid : public juce::Component, public juce::SettableTooltipClient {
 public:
-    StepGrid(Rack& r, Id id) : rack(r), channel(id) {}
+    StepGrid(Rack& r, Id id) : rack(r), channel(id) { setComponentID("steps" + juce::String(id)); }
     void paint(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
@@ -396,6 +396,8 @@ void StepGrid::editAt(const juce::MouseEvent& e) {
 static ParamSpec routeSpec() { return { "route", "Mixer track", 0, 999, 0, "", ParamSpec::Scale::integer, {} }; }
 
 ChannelRow::ChannelRow(Rack& r, Id channelId) : id(channelId), steps(r, channelId), rack(r), route(ValueControl::Style::number, routeSpec()) {
+    light.setComponentID("mute" + juce::String(id));
+    volume.setComponentID("volume" + juce::String(id));
     light.onMute = [this](bool on) { set("mute", on); };
     light.onSolo = [this](bool on) { set("solo", on); };
     pan.setTooltip("Channel panning");

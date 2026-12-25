@@ -1,0 +1,501 @@
+{
+ "synth": [
+  {
+   "name": "Sky Pad",
+   "params": {
+    "osc1Wave": "Saw",
+    "osc2Wave": "Saw",
+    "osc2Octave": 1,
+    "oscMix": 0.3,
+    "osc2Detune": 9,
+    "unison": 5,
+    "spread": 18,
+    "cutoff": 1500,
+    "resonance": 0.12,
+    "attack": 700,
+    "decay": 2000,
+    "sustain": 0.85,
+    "release": 1600,
+    "lfoRate": 0.2,
+    "lfoCutoff": 0.4
+   }
+  },
+  {
+   "name": "Warm Strings",
+   "params": {
+    "osc1Wave": "Saw",
+    "osc2Wave": "Saw",
+    "osc2Detune": -8,
+    "unison": 3,
+    "spread": 14,
+    "cutoff": 2600,
+    "resonance": 0.08,
+    "attack": 180,
+    "decay": 900,
+    "sustain": 0.9,
+    "release": 450,
+    "lfoRate": 5,
+    "lfoPitch": 4
+   }
+  },
+  {
+   "name": "Breeze Lead",
+   "params": {
+    "osc1Wave": "Sine",
+    "osc2Wave": "Triangle",
+    "osc2Octave": 1,
+    "oscMix": 0.22,
+    "noise": 0.03,
+    "cutoff": 5000,
+    "attack": 25,
+    "decay": 600,
+    "sustain": 0.7,
+    "release": 280,
+    "lfoRate": 5.2,
+    "lfoPitch": 9
+   }
+  },
+  {
+   "name": "Bright Lead",
+   "params": {
+    "osc1Wave": "Saw",
+    "osc2Wave": "Square",
+    "osc2Detune": 6,
+    "unison": 3,
+    "spread": 12,
+    "cutoff": 7500,
+    "resonance": 0.2,
+    "attack": 3,
+    "decay": 300,
+    "sustain": 0.8,
+    "release": 120,
+    "drive": 0.25,
+    "lfoRate": 5.5,
+    "lfoPitch": 6,
+    "gain": -3
+   }
+  },
+  {
+   "name": "Dew Pluck",
+   "params": {
+    "osc1Wave": "Triangle",
+    "osc2Wave": "Saw",
+    "osc2Octave": 1,
+    "oscMix": 0.35,
+    "cutoff": 700,
+    "resonance": 0.25,
+    "envAmount": 3.5,
+    "filterAttack": 0.5,
+    "filterDecay": 160,
+    "filterSustain": 0,
+    "filterRelease": 150,
+    "attack": 0.5,
+    "decay": 420,
+    "sustain": 0,
+    "release": 260
+   }
+  },
+  {
+   "name": "Water Keys",
+   "params": {
+    "osc1Wave": "Sine",
+    "osc2Wave": "Triangle",
+    "osc2Octave": 2,
+    "osc2Detune": 2,
+    "oscMix": 0.2,
+    "cutoff": 3800,
+    "envAmount": 1,
+    "filterDecay": 350,
+    "filterSustain": 0.2,
+    "attack": 1,
+    "decay": 1200,
+    "sustain": 0.25,
+    "release": 420
+   }
+  },
+  {
+   "name": "Glass Organ",
+   "params": {
+    "osc1Wave": "Sine",
+    "osc2Wave": "Sine",
+    "osc2Octave": 1,
+    "osc2Detune": 0,
+    "oscMix": 0.45,
+    "cutoff": 12000,
+    "attack": 8,
+    "decay": 200,
+    "sustain": 1,
+    "release": 90,
+    "lfoRate": 6,
+    "lfoPitch": 3
+   }
+  },
+  {
+   "name": "Round Bass",
+   "params": {
+    "osc1Wave": "Triangle",
+    "osc2Wave": "Saw",
+    "osc2Octave": 0,
+    "oscMix": 0.28,
+    "osc2Detune": 4,
+    "cutoff": 520,
+    "resonance": 0.2,
+    "envAmount": 1.6,
+    "filterDecay": 260,
+    "filterSustain": 0.2,
+    "attack": 3,
+    "decay": 500,
+    "sustain": 0.75,
+    "release": 90
+   }
+  },
+  {
+   "name": "Deep Sub",
+   "params": {
+    "osc1Wave": "Sine",
+    "osc2Wave": "Sine",
+    "osc2Octave": -1,
+    "osc2Detune": 0,
+    "oscMix": 0.35,
+    "cutoff": 900,
+    "attack": 4,
+    "decay": 300,
+    "sustain": 0.95,
+    "release": 110,
+    "gain": 2
+   }
+  },
+  {
+   "name": "Acid Bass",
+   "params": {
+    "osc1Wave": "Saw",
+    "osc2Wave": "Square",
+    "osc2Octave": -1,
+    "oscMix": 0.25,
+    "cutoff": 320,
+    "resonance": 0.78,
+    "envAmount": 3.4,
+    "filterDecay": 190,
+    "filterSustain": 0.05,
+    "attack": 1,
+    "decay": 350,
+    "sustain": 0.5,
+    "release": 60,
+    "drive": 0.45,
+    "gain": -4
+   }
+  },
+  {
+   "name": "Trance Stack",
+   "params": {
+    "osc1Wave": "Saw",
+    "osc2Wave": "Saw",
+    "osc2Octave": 1,
+    "osc2Detune": 8,
+    "oscMix": 0.4,
+    "unison": 7,
+    "spread": 32,
+    "cutoff": 9000,
+    "resonance": 0.1,
+    "attack": 4,
+    "decay": 500,
+    "sustain": 0.8,
+    "release": 350,
+    "gain": -3
+   }
+  },
+  {
+   "name": "Ocean Noise",
+   "params": {
+    "osc1Wave": "Sine",
+    "osc2Wave": "Sine",
+    "oscMix": 0,
+    "noise": 1,
+    "cutoff": 900,
+    "resonance": 0.3,
+    "attack": 1500,
+    "decay": 1000,
+    "sustain": 1,
+    "release": 2500,
+    "lfoRate": 0.12,
+    "lfoCutoff": 2,
+    "gain": -6
+   }
+  }
+ ],
+ "eq": [
+  {
+   "name": "Low cut",
+   "params": {
+    "lowCut": 90
+   }
+  },
+  {
+   "name": "Brighten",
+   "params": {
+    "highFreq": 7000,
+    "highGain": 4,
+    "highMidFreq": 3200,
+    "highMidGain": 1.5
+   }
+  },
+  {
+   "name": "Warm",
+   "params": {
+    "lowFreq": 140,
+    "lowGain": 3,
+    "highFreq": 9000,
+    "highGain": -2.5
+   }
+  },
+  {
+   "name": "Telephone",
+   "params": {
+    "lowCut": 420,
+    "highCut": 3200,
+    "midFreq": 1400,
+    "midGain": 5
+   }
+  }
+ ],
+ "compressor": [
+  {
+   "name": "Gentle",
+   "params": {
+    "threshold": -20,
+    "ratio": 2,
+    "attack": 20,
+    "release": 180,
+    "makeup": 2
+   }
+  },
+  {
+   "name": "Drum punch",
+   "params": {
+    "threshold": -18,
+    "ratio": 4,
+    "attack": 25,
+    "release": 80,
+    "makeup": 4
+   }
+  },
+  {
+   "name": "Vocal",
+   "params": {
+    "threshold": -22,
+    "ratio": 3.5,
+    "attack": 6,
+    "release": 120,
+    "makeup": 5
+   }
+  },
+  {
+   "name": "Parallel squash",
+   "params": {
+    "threshold": -35,
+    "ratio": 12,
+    "attack": 1,
+    "release": 60,
+    "makeup": 12,
+    "mix": 0.4
+   }
+  }
+ ],
+ "limiter": [
+  {
+   "name": "Safety",
+   "params": {
+    "gain": 0,
+    "ceiling": -0.3,
+    "release": 100
+   }
+  },
+  {
+   "name": "Louder",
+   "params": {
+    "gain": 6,
+    "ceiling": -0.8,
+    "release": 80
+   }
+  }
+ ],
+ "reverb": [
+  {
+   "name": "Small room",
+   "params": {
+    "size": 0.25,
+    "damping": 0.6,
+    "preDelay": 2,
+    "mix": 0.15
+   }
+  },
+  {
+   "name": "Hall",
+   "params": {
+    "size": 0.75,
+    "damping": 0.35,
+    "preDelay": 25,
+    "mix": 0.28
+   }
+  },
+  {
+   "name": "Underwater cave",
+   "params": {
+    "size": 0.95,
+    "damping": 0.8,
+    "preDelay": 60,
+    "mix": 0.45
+   }
+  },
+  {
+   "name": "Plate",
+   "params": {
+    "size": 0.5,
+    "damping": 0.1,
+    "preDelay": 0,
+    "lowCut": 250,
+    "mix": 0.25
+   }
+  }
+ ],
+ "delay": [
+  {
+   "name": "Dotted eighth",
+   "params": {
+    "sync": "On",
+    "division": "1/8 D",
+    "feedback": 0.4,
+    "pingPong": "On",
+    "mix": 0.28
+   }
+  },
+  {
+   "name": "Slapback",
+   "params": {
+    "sync": "Off",
+    "time": 110,
+    "feedback": 0.1,
+    "pingPong": "Off",
+    "mix": 0.3
+   }
+  },
+  {
+   "name": "Quarter echo",
+   "params": {
+    "sync": "On",
+    "division": "1/4",
+    "feedback": 0.5,
+    "pingPong": "Off",
+    "highCut": 3500,
+    "mix": 0.3
+   }
+  }
+ ],
+ "filter": [
+  {
+   "name": "Slow sweep",
+   "params": {
+    "mode": "Low-pass",
+    "cutoff": 900,
+    "resonance": 0.45,
+    "lfoRate": 0.1,
+    "lfoDepth": 2.5
+   }
+  },
+  {
+   "name": "Radio",
+   "params": {
+    "mode": "Band-pass",
+    "cutoff": 1600,
+    "resonance": 0.4,
+    "drive": 0.3
+   }
+  }
+ ],
+ "chorus": [
+  {
+   "name": "Shimmer",
+   "params": {
+    "rate": 0.6,
+    "depth": 0.35,
+    "mix": 0.5
+   }
+  },
+  {
+   "name": "Wide and slow",
+   "params": {
+    "rate": 0.15,
+    "depth": 0.6,
+    "centre": 14,
+    "mix": 0.5
+   }
+  },
+  {
+   "name": "Flanger",
+   "params": {
+    "rate": 0.2,
+    "depth": 0.5,
+    "centre": 2,
+    "feedback": 0.7,
+    "mix": 0.5
+   }
+  }
+ ],
+ "saturator": [
+  {
+   "name": "Warmth",
+   "params": {
+    "drive": 5,
+    "tone": 12000,
+    "output": -2,
+    "mix": 0.6
+   }
+  },
+  {
+   "name": "Crunch",
+   "params": {
+    "drive": 18,
+    "tone": 8000,
+    "output": -9,
+    "mix": 1
+   }
+  }
+ ],
+ "sampler": [
+  {
+   "name": "One-shot",
+   "params": {
+    "oneShot": "On",
+    "attack": 0.1,
+    "sustain": 1,
+    "release": 20
+   }
+  },
+  {
+   "name": "Playable",
+   "params": {
+    "oneShot": "Off",
+    "attack": 2,
+    "sustain": 1,
+    "release": 250
+   }
+  },
+  {
+   "name": "Short and tight",
+   "params": {
+    "oneShot": "Off",
+    "attack": 0.1,
+    "decay": 120,
+    "sustain": 0,
+    "release": 30
+   }
+  },
+  {
+   "name": "Reverse",
+   "params": {
+    "reverse": "On",
+    "oneShot": "On"
+   }
+  }
+ ]
+}

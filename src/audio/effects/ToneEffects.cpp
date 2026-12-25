@@ -1,5 +1,6 @@
 #include "audio/effects/Effects.h"
 #include "audio/effects/EffectSupport.h"
+#include "audio/effects/EqCurve.h"
 
 /** Effects that shape the spectrum: equalizer, filter, saturator. */
 namespace sonarium {
@@ -11,26 +12,20 @@ public:
     void reset() override { for (auto& b : bands) b.reset(); }
 
     void process(juce::AudioBuffer<float>& audio, int numSamples, const ProcessContext& context) override {
-        const auto& p = context.params;
-        const auto hz = [&](int index) { return std::min(p[(size_t) index], (float) sampleRate * 0.45f); };
-        const auto gain = [&](int index) { return dbToGain(p[(size_t) index]); };
-        const auto run = [&](int band, bool active, auto&& coefficients) {
-            if (! active)
-                return bands[(size_t) band].reset();
-            bands[(size_t) band].set(coefficients());
+        std::array<float, 6> coefficients;
+        for (int band = 0; band < eqBands; ++band) {
+            if (! eqBand(band, context.params.data(), sampleRate, coefficients)) {
+                bands[(size_t) band].reset();
+                continue;
+            }
+            bands[(size_t) band].set(coefficients);
             bands[(size_t) band].process(audio, numSamples);
-        };
-        run(0, p[eq::lowCut] > 10.5f, [&] { return Coefficients::makeHighPass(sampleRate, hz(eq::lowCut)); });
-        run(1, p[eq::lowGain] != 0.0f, [&] { return Coefficients::makeLowShelf(sampleRate, hz(eq::lowFreq), 0.707f, gain(eq::lowGain)); });
-        run(2, p[eq::midGain] != 0.0f, [&] { return Coefficients::makePeakFilter(sampleRate, hz(eq::midFreq), p[eq::midQ], gain(eq::midGain)); });
-        run(3, p[eq::highMidGain] != 0.0f, [&] { return Coefficients::makePeakFilter(sampleRate, hz(eq::highMidFreq), p[eq::highMidQ], gain(eq::highMidGain)); });
-        run(4, p[eq::highGain] != 0.0f, [&] { return Coefficients::makeHighShelf(sampleRate, hz(eq::highFreq), 0.707f, gain(eq::highGain)); });
-        run(5, p[eq::highCut] < 19900.0f, [&] { return Coefficients::makeLowPass(sampleRate, hz(eq::highCut)); });
+        }
     }
 
 private:
     double sampleRate = 44100.0;
-    std::array<Biquad, 6> bands;
+    std::array<Biquad, eqBands> bands;
 };
 
 class Filter final : public Effect {

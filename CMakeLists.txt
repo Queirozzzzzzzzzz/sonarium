@@ -18,7 +18,7 @@ add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/utf-8;/Zc:__cplusplus;/MP>")
 include(cmake/Juce.cmake)
 
 # Factory sounds and artwork are compiled into the executables.
-file(GLOB_RECURSE SONARIUM_ASSETS CONFIGURE_DEPENDS assets/factory/*.wav assets/factory/*.json assets/art/*.svg assets/demo/*.json)
+file(GLOB_RECURSE SONARIUM_ASSETS CONFIGURE_DEPENDS assets/factory/*.wav assets/factory/*.json assets/art/*.svg assets/demo/*.json assets/presets/*.json)
 juce_add_binary_data(sonarium_assets NAMESPACE assets HEADER_NAME SonariumAssets.h SOURCES ${SONARIUM_ASSETS})
 
 # Everything that does not draw: model, commands, persistence, audio engine.
@@ -60,7 +60,7 @@ juce_add_console_app(SonariumTests PRODUCT_NAME "SonariumTests")
 target_sources(SonariumTests PRIVATE ${SONARIUM_TEST_SOURCES})
 target_link_libraries(SonariumTests PRIVATE sonarium_ui)
 # One entry per category, so that ctest can run them in parallel.
-foreach(category Commands Project Midi Engine Devices Render Realtime)
+foreach(category Commands Project Midi Engine Devices Render Realtime Session Ui)
     add_test(NAME ${category} COMMAND SonariumTests ${category})
     set_tests_properties(${category} PROPERTIES ENVIRONMENT "SONARIUM_DATA=${CMAKE_BINARY_DIR}/test-data/${category}")
 endforeach()

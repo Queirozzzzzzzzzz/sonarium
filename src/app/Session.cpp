@@ -7,8 +7,8 @@
 
 namespace sonarium {
 
-Session::Session(PluginProvider* plugins)
-    : engine([this](const juce::String& path) { return library.get(path); }, plugins),
+Session::Session(PluginProvider* provider)
+    : pluginProvider(provider), engine([this](const juce::String& path) { return library.get(path); }, provider),
       host(engine, recorder), recovery(appDataFolder().getChildFile("Recovery")) {
     FactoryContent::unpack();
     store.addListener(this);

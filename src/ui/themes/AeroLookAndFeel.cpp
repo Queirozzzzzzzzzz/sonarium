@@ -541,7 +541,8 @@ void AeroLookAndFeel::drawKeymapChangeButton(Graphics& g, int w, int h, juce::Bu
     paint::button(g, r, current, stateOf(b, b.isOver(), b.isDown()), 2.0f);
     g.setColour(key.isEmpty() ? current.leaf : current.text);
     g.setFont(Theme::font(key.isEmpty() ? 14.0f : 11.0f, key.isEmpty()));
-    g.drawText(key.isEmpty() ? "+" : key, r, Justification::centred);
+    const auto label = key.replace(" + ", "+").replace("ctrl", "Ctrl").replace("shift", "Shift").replace("alt", "Alt");
+    g.drawText(key.isEmpty() ? "+" : label, r, Justification::centred);
 }
 
 } // namespace sonarium

@@ -1,0 +1,191 @@
+#include "TestSupport.h"
+
+#include "app/Session.h"
+#include "modules/piano_roll/Scales.h"
+#include "project/FactoryContent.h"
+#include "project/Presets.h"
+
+using namespace sonarium;
+
+struct SessionTests : juce::UnitTest {
+    SessionTests() : UnitTest("Session", "Session") {}
+
+    /** Runs the engine as an audio device would. */
+    static void process(Engine& engine, int blocks) {
+        juce::AudioBuffer<float> out(2, 512);
+        float* channels[] = { out.getWritePointer(0), out.getWritePointer(1) };
+        for (int i = 0; i < blocks; ++i)
+            engine.process(channels, 2, 512);
+    }
+
+    void runTest() override {
+        beginTest("Selection follows the project");
+        {
+            Session s;
+            const auto id = s.addSampleChannel("factory:Drums/Rim.wav");
+            expectEquals(s.currentChannel(), id);
+            s.undo();
+            expect(s.currentChannel() != id && s.project().findChannel(s.currentChannel()) != nullptr);
+            s.newProject(true);
+            expect(s.project().channels.empty() && s.currentChannel() == 0 && s.currentPattern() != 0);
+            expect(! s.run("channel.set", makeArgs({ { "channel", 999999 }, { "volume", 1 } })).ok());
+        }
+
+        beginTest("Unsaved work is recovered after a crash");
+        {
+            juce::File leftover;
+            const auto folder = appDataFolder().getChildFile("Recovery");
+            folder.deleteRecursively();
+            {
+                Session s;
+                s.run("project.set", makeArgs({ { "title", "Precious" } }));
+                expect(s.hasUnsavedChanges());
+                s.autosave();
+                const auto files = folder.findChildFiles(juce::File::findFiles, false, "*.recovery");
+                expectEquals(files.size(), 1);
+                {
+                    Session other;
+                    expect(! other.findRecovery().has_value(), "a running instance's copy is left alone");
+                }
+                leftover = folder.getChildFile("crashed.recovery"); // a normal exit deletes the copy, a crash does not
+                files[0].copyFileTo(leftover);
+            }
+            Session s;
+            auto found = s.findRecovery();
+            expect(found.has_value());
+            if (found) {
+                s.restore(std::move(*found));
+                expectEquals(s.project().title, juce::String("Precious"));
+                expect(s.hasUnsavedChanges());
+                expect(! leftover.existsAsFile());
+                expect(! s.findRecovery().has_value());
+                const test::TemporaryFolder target;
+                expect(s.save(target.file("Saved.sonarium")).wasOk());
+                expectEquals(folder.getNumberOfChildFiles(juce::File::findFiles), 0, "saving makes the copy unnecessary");
+            }
+        }
+
+        beginTest("Damaged recovery copies and projects do not stop the program");
+        {
+            const auto folder = appDataFolder().getChildFile("Recovery");
+            folder.createDirectory();
+            folder.getChildFile("bad.recovery").replaceWithText("{ not json");
+            Session s;
+            expect(! s.findRecovery().has_value());
+            const test::TemporaryFolder t;
+            t.file("bad.sonarium").replaceWithText("[1, 2");
+            const auto before = ProjectSerializer::toJson(s.project());
+            expect(s.open(t.file("bad.sonarium")).failed());
+            expect(ProjectSerializer::toJson(s.project()) == before, "a failed open keeps the current project");
+            s.discardRecovery();
+        }
+
+        beginTest("Recording audio from synthetic input");
+        {
+            const test::TemporaryFolder folder;
+            Recorder recorder;
+            const auto file = folder.file("Take.wav");
+            expect(recorder.start(file, 48000.0, 2).wasOk());
+            juce::AudioBuffer<float> in(2, 480);
+            for (int i = 0; i < 480; ++i) {
+                in.setSample(0, i, 0.5f * (float) i / 480.0f);
+                in.setSample(1, i, -0.25f);
+            }
+            for (int i = 0; i < 100; ++i) {
+                recorder.write(in.getArrayOfReadPointers(), 2, 480);
+                juce::Thread::sleep(1);
+            }
+            recorder.stop();
+            expect(! recorder.lostAudio());
+            juce::AudioFormatManager formats;
+            formats.registerBasicFormats();
+            const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
+            expect(reader != nullptr);
+            if (reader != nullptr) {
+                expectEquals(reader->lengthInSamples, (juce::int64) 48000);
+                juce::AudioBuffer<float> read(2, 48000);
+                reader->read(&read, 0, 48000, 0, true, true);
+                expectWithinAbsoluteError(read.getSample(0, 480 * 50 + 240), 0.25f, 0.001f);
+                expectWithinAbsoluteError(read.getSample(1, 40000), -0.25f, 0.001f);
+            }
+        }
+
+        beginTest("Recording notes played by hand");
+        {
+            Session s;
+            const auto channel = s.project().channels.front().id;
+            auto& engine = s.audioEngine();
+            engine.prepare(48000.0);
+            s.setSongMode(false);
+            s.setRecordArmed(true);
+            s.togglePlay();
+            process(engine, 20);
+            s.playNote(channel, 64, 0.7f, true);
+            process(engine, 20);
+            s.playNote(channel, 64, 0.0f, false);
+            process(engine, 5);
+            test::runMessages(150);
+            s.stop();
+            const auto& notes = s.project().findPattern(s.currentPattern())->notesFor(channel);
+            expectEquals((int) notes.size(), 1);
+            if (! notes.empty()) {
+                expectEquals(notes.front().key, 64);
+                // 20 blocks of 512 at 48 kHz and 120 bpm: 409.6 ticks
+                expectWithinAbsoluteError(notes.front().start, 410, 12);
+                expectWithinAbsoluteError(notes.front().length, 410, 12);
+            }
+            s.undo();
+            expect(s.project().findPattern(s.currentPattern())->notesFor(channel).empty());
+        }
+
+        beginTest("Preferences survive a restart");
+        {
+            {
+                Session s;
+                s.preferences().setAero(false);
+                s.preferences().setSampleFolders({ "C:\\One", "C:\\Two" });
+            }
+            Session s;
+            expect(! s.preferences().aero());
+            expectEquals(s.preferences().sampleFolders().size(), 2);
+            s.preferences().setAero(true);
+            s.preferences().setSampleFolders({});
+        }
+
+        beginTest("Presets");
+        for (const auto& type : deviceTypes()) {
+            for (const auto& preset : Presets::list(type.id)) {
+                test::Session s;
+                const auto id = type.kind == DeviceType::Kind::instrument
+                                  ? s.project().findChannel(s.run("channel.add", makeArgs({ { "instrument", type.id } })).id())->instrument.id
+                                  : s.run("effect.add", makeArgs({ { "track", s.project().master().id }, { "type", type.id } })).id();
+                const auto result = s.run("device.set", Presets::argsFor(*s.project().findDevice(id), preset));
+                expect(result.ok(), type.id + " / " + preset.name + ": " + result.error());
+            }
+        }
+        {
+            test::Session s;
+            s.run("channel.add", makeArgs({ { "instrument", "synth" }, { "params", makeArgs({ { "cutoff", 777 } }) } }));
+            const auto device = s.project().channels.back().instrument;
+            const auto count = Presets::list("synth").size();
+            expect(Presets::save(device, "My sound").wasOk());
+            const auto presets = Presets::list("synth");
+            expectEquals(presets.size(), count + 1);
+            const auto mine = std::find_if(presets.begin(), presets.end(), [](const auto& p) { return p.name == "My sound"; });
+            expect(mine != presets.end() && (int) mine->params["cutoff"] == 777);
+        }
+
+        beginTest("Scales");
+        {
+            const auto& major = *std::find_if(scaleTypes().begin(), scaleTypes().end(), [](const auto& s) { return juce::String(s.name).containsIgnoreCase("major"); });
+            for (int key : { 60, 62, 64, 65, 67, 69, 71, 72 })
+                expect(isInScale(key, 0, major));
+            for (int key : { 61, 63, 66, 68, 70 })
+                expect(! isInScale(key, 0, major));
+            expect(isInScale(66, 7, major) && ! isInScale(65, 7, major), "G major has F sharp");
+            for (int key = 0; key < 128; ++key)
+                expect(isInScale(nearestInScale(key, 3, major), 3, major) && std::abs(nearestInScale(key, 3, major) - key) <= 1);
+        }
+    }
+};
+static SessionTests sessionTests;

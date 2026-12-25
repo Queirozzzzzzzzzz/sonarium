@@ -15,6 +15,7 @@ class MainComponent : public juce::Component,
                       private juce::ApplicationCommandTarget,
                       private juce::KeyListener,
                       private juce::Timer,
+                      private juce::ChangeListener,
                       private Session::Listener {
 public:
     MainComponent(Session&, AeroLookAndFeel&);
@@ -48,6 +49,7 @@ public:
     void automate(Id target, const juce::String& param) override;
     void openProjectFile(const juce::File&) override;
     std::vector<PluginChoice> plugins(bool instruments) override;
+    void browserFoldersChanged() override { browser.refresh(); }
     juce::ApplicationCommandManager& commands() override { return manager; }
 
     void paint(juce::Graphics&) override;
@@ -79,6 +81,8 @@ private:
     void releaseTypedKeys();
 
     void timerCallback() override;
+    /** Stores changed shortcuts and audio settings. */
+    void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void onFrame();
     void applyDefaultLayout();
     void restoreLayout();

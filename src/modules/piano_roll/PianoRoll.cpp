@@ -454,6 +454,8 @@ Roll::Roll(Shell& s) : Panel(s), snap(session, "pianoRollSnap"), ruler(session, 
     keys = std::make_unique<Keys>(*this);
     grid = std::make_unique<Grid>(*this);
     lane = std::make_unique<Lane>(*this);
+    grid->setComponentID("pianoGrid"); // for automated tests
+    lane->setComponentID("pianoVelocities");
     drawTool.onClick = [this] { tool = Tool::draw; drawTool.setToggleState(true, juce::dontSendNotification); selectTool.setToggleState(false, juce::dontSendNotification); };
     selectTool.onClick = [this] { tool = Tool::select; drawTool.setToggleState(false, juce::dontSendNotification); selectTool.setToggleState(true, juce::dontSendNotification); };
     drawTool.setToggleState(true, juce::dontSendNotification);

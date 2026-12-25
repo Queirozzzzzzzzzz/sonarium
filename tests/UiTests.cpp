@@ -1,0 +1,263 @@
+#include "TestSupport.h"
+
+#include "audio/OfflineRenderer.h"
+#include "ui/layouts/MainWindow.h"
+
+using namespace sonarium;
+
+/** The real main window with simulated mouse input, checked against the project. */
+struct UiTests : juce::UnitTest {
+    UiTests() : UnitTest("User interface", "Ui") {}
+
+    struct App {
+        AeroLookAndFeel look;
+        std::unique_ptr<Session> session;
+        std::unique_ptr<MainWindow> window;
+
+        App() {
+            juce::LookAndFeel::setDefaultLookAndFeel(&look);
+            look.setTheme(Theme::create(false, true, 200));
+            session = std::make_unique<Session>();
+            window = std::make_unique<MainWindow>(*session, look, false);
+            window->setBounds(0, 0, 1536, 820);
+        }
+        ~App() {
+            window.reset();
+            session.reset();
+            juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+        }
+        MainComponent& main() { return window->contents(); }
+        const Project& project() const { return session->project(); }
+        /** Shows one panel and hides the others, so nothing covers it. */
+        void showOnly(PanelType type) {
+            for (auto t : { PanelType::channelRack, PanelType::pianoRoll, PanelType::playlist, PanelType::mixer })
+                main().setPanelVisible(t, t == type);
+            main().showPanel(type);
+            main().runFrame();
+        }
+    };
+
+    static juce::Component* findVisible(juce::Component& root, const juce::String& id) {
+        for (auto* c : root.getChildren()) {
+            if (! c->isVisible())
+                continue;
+            if (c->getComponentID() == id)
+                return c;
+            if (auto* inside = findVisible(*c, id))
+                return inside;
+        }
+        return nullptr;
+    }
+
+    using Point = juce::Point<float>;
+    static constexpr auto left = juce::ModifierKeys::leftButtonModifier, right = juce::ModifierKeys::rightButtonModifier;
+
+    static juce::MouseEvent event(juce::Component& c, Point at, Point down, int modifiers, int clicks = 1) {
+        const auto now = juce::Time::getCurrentTime();
+        return { juce::Desktop::getInstance().getMainMouseSource(), at, modifiers, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, down, now, clicks, at != down };
+    }
+    /** Presses, moves through the given points and releases. Fails if something covers the component. */
+    void drag(App& app, const juce::String& id, std::vector<Point> path, int modifiers = left) {
+        auto* c = findVisible(*app.window, id);
+        expect(c != nullptr, "missing component " + id);
+        if (c == nullptr)
+            return;
+        const auto inWindow = app.main().getLocalPoint(c, path.front());
+        auto* top = app.main().getComponentAt(inWindow);
+        expect(top == c, id + " is covered at " + path.front().toString() + " by " + (top != nullptr ? top->getName() + top->getComponentID() : juce::String("nothing")));
+        juce::Component::SafePointer<juce::Component> alive(c);
+        c->mouseDown(event(*c, path.front(), path.front(), modifiers));
+        for (size_t i = 1; i < path.size() && alive != nullptr; ++i)
+            c->mouseDrag(event(*c, path[i], path.front(), modifiers));
+        if (alive != nullptr)
+            c->mouseUp(event(*c, path.back(), path.front(), modifiers));
+    }
+    void click(App& app, const juce::String& id, Point at, int modifiers = left) { drag(app, id, { at }, modifiers); }
+
+    static const NoteList& notes(App& app) { return app.project().findPattern(app.session->currentPattern())->notesFor(app.session->currentChannel()); }
+
+    void runTest() override {
+        beginTest("Step grid");
+        {
+            App app;
+            app.showOnly(PanelType::channelRack);
+            const auto channel = app.project().channels.front().id;
+            const auto grid = "steps" + juce::String(channel);
+            const float width = (float) findVisible(*app.window, grid)->getWidth() / 16.0f;
+            const auto count = [&] { return (int) app.project().patterns.front().notesFor(channel).size(); };
+            click(app, grid, { 10.0f, 12.0f });
+            expectEquals(count(), 1);
+            expectEquals(app.session->currentChannel(), channel);
+            click(app, grid, { 10.0f, 12.0f });
+            expectEquals(count(), 0, "a second click removes the step");
+            drag(app, grid, { { 10.0f, 12.0f }, { width * 2.0f, 12.0f }, { width * 4.0f, 12.0f }, { width * 6.0f, 12.0f } });
+            expect(count() >= 3, "dragging paints steps");
+            app.session->undo();
+            expectEquals(count(), 0, "one stroke is one undo step");
+        }
+
+        beginTest("Piano roll");
+        {
+            App app;
+            app.main().perform(app::newEmptyProject);
+            app.main().perform(app::addSynth);
+            app.showOnly(PanelType::pianoRoll);
+            app.main().windowFor(PanelType::pianoRoll)->setSnap(PanelWindow::Snap::maximised);
+            app.main().runFrame();
+            click(app, "pianoGrid", { 200.0f, 200.0f });
+            expectEquals((int) notes(app).size(), 1);
+            const auto first = notes(app).front();
+            drag(app, "pianoGrid", { { 205.0f, 200.0f }, { 260.0f, 200.0f }, { 400.0f, 170.0f } });
+            const auto moved = notes(app).front();
+            expect(moved.start > first.start && moved.key > first.key && moved.length == first.length && moved.id == first.id);
+            app.session->undo();
+            expect(notes(app).front().start == first.start && notes(app).front().key == first.key, "a drag is one undo step");
+            click(app, "pianoGrid", { 500.0f, 300.0f });
+            expectEquals((int) notes(app).size(), 2);
+            drag(app, "pianoVelocities", { { 0.0f, 40.0f }, { 900.0f, 40.0f } });
+            const float softer = notes(app).back().velocity;
+            drag(app, "pianoVelocities", { { 0.0f, 10.0f }, { 900.0f, 10.0f } });
+            expectGreaterThan(notes(app).back().velocity, softer);
+            app.main().perform(app::selectAll);
+            click(app, "pianoGrid", { 205.0f, 200.0f }, right);
+            expectEquals((int) notes(app).size(), 1, "the right button deletes");
+        }
+
+        beginTest("Playlist");
+        {
+            App app;
+            app.main().perform(app::newEmptyProject);
+            app.showOnly(PanelType::playlist);
+            app.main().windowFor(PanelType::playlist)->setSnap(PanelWindow::Snap::maximised);
+            app.main().runFrame();
+            const auto& clips = [&]() -> const auto& { return *app.project().clips; };
+            click(app, "playlistGrid", { 300.0f, 60.0f });
+            expectEquals((int) clips().size(), 1);
+            const auto first = clips().front();
+            drag(app, "playlistGrid", { { 310.0f, 60.0f }, { 360.0f, 60.0f }, { 420.0f, 100.0f } });
+            expect(clips().front().start > first.start && clips().front().track != first.track);
+            app.session->undo();
+            expect(clips().front().start == first.start && clips().front().track == first.track);
+            click(app, "playlistGrid", { 310.0f, 60.0f }, right);
+            expectEquals((int) clips().size(), 0);
+        }
+
+        beginTest("Mixer");
+        {
+            App app;
+            app.showOnly(PanelType::mixer);
+            const auto track = app.project().mixer[1].id;
+            const auto volume = [&] { return app.project().findMixerTrack(track)->volume; };
+            const float before = volume();
+            auto* fader = findVisible(*app.window, "trackVolume" + juce::String(track));
+            expect(fader != nullptr);
+            const Point middle = fader->getLocalBounds().getCentre().toFloat();
+            drag(app, "trackVolume" + juce::String(track), { middle, middle.translated(0.0f, 15.0f), middle.translated(0.0f, 40.0f) });
+            expect(volume() < before);
+            app.session->undo();
+            expectEquals(volume(), before, "a fader move is one undo step");
+            drag(app, "trackPan" + juce::String(track), { { 12.0f, 12.0f }, { 12.0f, -10.0f }, { 12.0f, -30.0f } });
+            expect(app.project().findMixerTrack(track)->pan > 0.0f);
+            click(app, "trackMute" + juce::String(track), { 9.0f, 9.0f });
+            expect(app.project().findMixerTrack(track)->mute);
+        }
+
+        beginTest("The whole workflow: load, compose, arrange, play, mix, save, reopen");
+        {
+            App app;
+            const test::TemporaryFolder folder;
+            auto& session = *app.session;
+            app.main().perform(app::newEmptyProject);
+            // Instruments
+            const auto kick = session.addSampleChannel("factory:Drums/Kick Deep.wav");
+            app.main().perform(app::addSynth);
+            const auto synth = session.currentChannel();
+            expect(kick != 0 && synth != 0 && kick != synth);
+            // A beat
+            app.showOnly(PanelType::channelRack);
+            auto* grid = findVisible(*app.window, "steps" + juce::String(kick));
+            expect(grid != nullptr);
+            const float step = 28.0f < (float) grid->getWidth() / 16.0f ? 28.0f : (float) (grid->getWidth() / 16);
+            for (int i = 0; i < 16; i += 4)
+                click(app, "steps" + juce::String(kick), { step * ((float) i + 0.5f), 12.0f });
+            const auto pattern = session.currentPattern();
+            expectEquals((int) app.project().findPattern(pattern)->notesFor(kick).size(), 4);
+            // A melody
+            session.selectChannel(synth);
+            app.showOnly(PanelType::pianoRoll);
+            for (int i = 0; i < 3; ++i)
+                click(app, "pianoGrid", { 40.0f + 70.0f * (float) i, 100.0f + 20.0f * (float) i });
+            expectEquals((int) app.project().findPattern(pattern)->notesFor(synth).size(), 3);
+            // The song
+            app.showOnly(PanelType::playlist);
+            click(app, "playlistGrid", { 5.0f, 20.0f });
+            click(app, "playlistGrid", { 205.0f, 20.0f });
+            expectEquals((int) app.project().clips->size(), 2);
+            // The mix
+            app.showOnly(PanelType::mixer);
+            const auto master = app.project().master().id;
+            drag(app, "trackVolume" + juce::String(master), { { 15.0f, 60.0f }, { 15.0f, 80.0f } });
+            const float level = app.project().master().volume;
+
+            // Playback, driven by hand as an audio device would
+            session.setSongMode(true);
+            auto& engine = session.audioEngine();
+            engine.prepare(48000.0);
+            for (const auto& s : app.project().samples)
+                session.samples().getNow(s.path);
+            engine.refresh();
+            session.togglePlay();
+            expect(session.isPlaying());
+            juce::AudioBuffer<float> out(2, 512);
+            float peak = 0.0f;
+            for (int i = 0; i < 100; ++i) {
+                float* channels[] = { out.getWritePointer(0), out.getWritePointer(1) };
+                engine.process(channels, 2, 512);
+                peak = juce::jmax(peak, out.getMagnitude(0, 512));
+            }
+            expectGreaterThan(peak, 0.05f);
+            expectGreaterThan(session.position(), 100.0);
+            app.main().runFrame();
+            session.stop();
+
+            // Save, start another project, reopen
+            const auto file = folder.file("Song.sonarium");
+            expect(session.save(file).wasOk());
+            expect(! session.hasUnsavedChanges());
+            const auto saved = ProjectSerializer::toJson(app.project());
+            app.main().perform(app::newProject);
+            expect(ProjectSerializer::toJson(app.project()) != saved);
+            app.main().openProjectFile(file);
+            expect(ProjectSerializer::toJson(app.project()) == saved, "reopening gives the same project");
+            expectEquals(app.project().master().volume, level);
+            RenderOptions options;
+            OfflineRenderer renderer(app.project(), options, session.samples());
+            expectGreaterThan(renderer.renderToBuffer().getMagnitude(0, 44100), 0.05f);
+        }
+
+        beginTest("Every theme and panel draws at the smallest window size");
+        for (int variant = 0; variant < 4; ++variant) {
+            App app;
+            app.look.setTheme(Theme::create((variant & 1) != 0, (variant & 2) != 0, 200));
+            app.window->setBounds(0, 0, 1000, 600);
+            app.session->openDemo();
+            for (auto t : { PanelType::browser, PanelType::channelRack, PanelType::pianoRoll, PanelType::playlist, PanelType::mixer })
+                app.main().setPanelVisible(t, true);
+            for (const auto& c : app.project().channels)
+                app.main().editDevice(c.instrument.id);
+            for (const auto& t : app.project().mixer)
+                for (const auto& e : t.effects)
+                    app.main().editDevice(e.id);
+            app.main().runFrame();
+            expect(app.window->createComponentSnapshot(app.window->getLocalBounds()).isValid());
+            // Editors must survive their device disappearing
+            while (! app.project().channels.empty())
+                app.session->run("channel.remove", makeArgs({ { "channel", app.project().channels.front().id } }));
+            app.main().perform(app::newEmptyProject);
+            app.session->undo();
+            app.main().runFrame();
+            expect(app.window->createComponentSnapshot(app.window->getLocalBounds()).isValid());
+        }
+    }
+};
+static UiTests uiTests;

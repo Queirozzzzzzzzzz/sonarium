@@ -32,6 +32,8 @@ public:
     struct PluginChoice { juce::String id, name; };
     virtual std::vector<PluginChoice> plugins(bool instruments) = 0;
 
+    /** The list of sample folders, or the available plugins, changed. */
+    virtual void browserFoldersChanged() = 0;
     virtual juce::ApplicationCommandManager& commands() = 0;
 
     /** The shell that contains a component, or nullptr. */

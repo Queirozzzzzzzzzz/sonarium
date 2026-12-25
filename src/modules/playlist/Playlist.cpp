@@ -751,6 +751,7 @@ List::List(Shell& s) : Panel(s), snap(session, "playlistSnap"), ruler(session, a
     picker = std::make_unique<Picker>(*this);
     headers = std::make_unique<Headers>(*this);
     grid = std::make_unique<Grid>(*this);
+    grid->setComponentID("playlistGrid"); // for automated tests
     drawTool.onClick = [this] { setTool(Tool::draw); };
     selectTool.onClick = [this] { setTool(Tool::select); };
     sliceTool.onClick = [this] { setTool(Tool::slice); };

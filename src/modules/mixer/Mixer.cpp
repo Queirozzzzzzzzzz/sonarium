@@ -176,6 +176,9 @@ private:
 // ---- Strip ----
 
 Strip::Strip(Desk& d, Id trackId) : id(trackId), desk(d) {
+    light.setComponentID("trackMute" + juce::String(id)); // for automated tests
+    pan.setComponentID("trackPan" + juce::String(id));
+    fader.setComponentID("trackVolume" + juce::String(id));
     light.onMute = [this](bool on) { set("mute", on); };
     light.onSolo = [this](bool on) { set("solo", on); };
     pan.setTooltip("Panning");

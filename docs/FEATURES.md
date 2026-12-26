@@ -87,7 +87,7 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 | Notes, rhythms, arrangements and automation as short text | Done | `pattern.write`, `clips.place`, `automation.write`; [AI_COMPOSITION.md](AI_COMPOSITION.md) |
 | MIDI in and out, stems and dry runs from the command line | Done | `SonariumCli run --import --midi --stems` |
 | Report on faults, loudness, frequency balance, bass conflicts, compression and arrangement | Done | `SonariumCli check`. Measurements, not a judgement of the music |
-| Example song written through the interface | Done | `examples/pharaohs-legacy`: 96 bars, lyrics with times, vocal guide |
+| Example song written with the command-line tool | Done | `examples/gravity-collapse`: dark trap and trip-hop, automated drive, tone and levels |
 | Vocals from lyrics and notes, rendered from the command line | Done | `vocal.write`, `SonariumCli vocals render` |
 | Inspecting and rendering without the interface | Done | Includes VST3 plugins |
 | Inference, chat, generation | Not started | Design in [AI_INTEGRATION.md](AI_INTEGRATION.md) |

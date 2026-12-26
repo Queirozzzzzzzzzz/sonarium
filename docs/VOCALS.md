@@ -96,7 +96,7 @@ Rises of the sound were compared with the starts of the notes:
 
 ### The whole song
 
-`examples/pharaohs-legacy-vocals`: 89 phrases, 304 s of audio with all doubles, balanced quality on Iris Xe.
+A song with verses, sung hooks and a bridge, not part of this repository: 89 phrases, 304 s of audio with all doubles, balanced quality on Iris Xe.
 
 | Check | Result |
 |---|---|

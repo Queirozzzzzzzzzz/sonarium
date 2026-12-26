@@ -161,7 +161,7 @@ Lyrics can be written without them.
 | Delivery | `rap` keeps to the pitch of speech around the notes: write them within about a fifth, falling at the end of a line. `sung` follows them exactly |
 | Fast and clear, for a draft | `"engine": "kokoro"` |
 | Doubles and ad-libs | another vocal track with the same phrases, another `seed`, its own playlist and mixer track, quieter and panned |
-| Fast rap | one note per sixteenth (`1`) or triplet (`4/3`), stressed syllables on the beats, a rest of one or two sixteenths after each two bars. Up to 10 syllables per second work. Long words with open syllables and rhymes inside the line (`pop-u-lace is / drop-ping to the`) stay clearer than many short words. `examples/pharaohs-legacy-vocals/verses.py` has 16 such lines |
+| Fast rap | one note per sixteenth (`1`) or triplet (`4/3`), stressed syllables on the beats, a rest of one or two sixteenths after each two bars. Up to 10 syllables per second work. Long words with open syllables and rhymes inside the line (`pop-u-lace is / drop-ping to the`) stay clearer than many short words. |
 | Clear words | leave a sixteenth of rest before a new line; listen, and try other seeds for what fails |
 
 Listen before rendering a whole song: `SonariumCli vocals preview song.sonarium take.wav --phrase 31`.
@@ -196,7 +196,7 @@ These are measurements, not ears: they find faults, but do not say whether the m
 
 - One script per song, one `pattern.write` per section with all its channels, one `clips.place` for the arrangement.
 - `describe --brief` once; `inspect --summary` instead of `inspect`; errors tell the valid names, so do not look them up first.
-- For long songs, let a small program write the script. `examples/pharaohs-legacy/compose.py` does (96 bars, 2:40, plain Python):
+- For long songs, let a small program, for example in plain Python, write the script:
   phrases as variables, chords from a table, clips computed from bars.
 
 ## Limits

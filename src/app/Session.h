@@ -6,6 +6,7 @@
 #include "app/Preferences.h"
 #include "app/Recovery.h"
 #include "app/Templates.h"
+#include "app/VocalJob.h"
 #include "audio/plugins/PluginHost.h"
 #include "commands/Commands.h"
 
@@ -26,6 +27,8 @@ public:
         virtual void selectionChanged() {}
         virtual void transportChanged() {}
         virtual void samplesChanged() {}
+        /** Vocals began or ended to render. */
+        virtual void vocalsChanged() {}
         /** Something to tell the user. */
         virtual void messagePosted(const juce::String&, bool /*isError*/) {}
     };
@@ -127,7 +130,15 @@ public:
     Id freeTrack(int start, int length, const juce::String& nameIfNew = {}, Id mixerTrack = 0);
     juce::Result importMidi(const juce::File&);
 
+    // ---- Vocals ----
+    /** Renders phrases in the background, as the preferences say, and places their takes one after the other. */
+    void renderVocals(const std::vector<Id>& phrases);
+    void cancelVocals();
+    /** The job that is running, or nullptr. */
+    const VocalJob* vocalJob() const { return vocals.get(); }
+
 private:
+    void updateVocals();
     void addSliceNotes(Id channel);
     void finishClipRender();
     void cancelClipRender();
@@ -175,6 +186,7 @@ private:
 
     struct ClipRender;
     std::unique_ptr<ClipRender> clipRender;
+    std::unique_ptr<VocalJob> vocals;
 
     juce::int64 autosavedRevision = 0;
     juce::uint32 lastAutosave = 0, lastPluginCheck = 0, lastPluginChange = 0;

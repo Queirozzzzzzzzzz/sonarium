@@ -1,7 +1,7 @@
 # AI integration
 
-There is no AI inside Sonarium yet. What exists is the part an agent needs: a documented command interface
-that can build and edit whole projects with the same rules and undo as the interface.
+Two things exist: a documented command interface, with which an agent can build and edit whole projects with the same rules and undo as the
+interface, and optional offline vocal engines ([VOCALS.md](VOCALS.md)). There is no chat or composing AI inside Sonarium.
 **To compose or edit songs, read [AI_COMPOSITION.md](AI_COMPOSITION.md)**; this page is about how it is built and what comes next.
 
 ## Available now
@@ -12,6 +12,7 @@ that can build and edit whole projects with the same rules and undo as the inter
 | Read a project | `SonariumCli inspect song.sonarium` (`--summary`, `--pattern`), or `ProjectSerializer::toVar` inside the program |
 | Change a project | `SonariumCli run script.json --project in.sonarium --save out.sonarium` |
 | Hear it | `SonariumCli render song.sonarium out.wav` |
+| Make vocals | `SonariumCli vocals render song.sonarium --save song.sonarium` |
 | Judge it without ears | `SonariumCli check song.sonarium`, or `ProjectReport::check` |
 | Apply inside the program | `Session::runScript(script, "label")`: all or nothing, one undo step |
 | Propose first | `beginTransaction`, run, let the user look and listen, then `commitTransaction` or `rollbackTransaction` |
@@ -50,7 +51,7 @@ an agent can correct itself. `assets/demo/demo-song.json` and `assets/templates/
 3. **MCP server** over the same registry (`describe`, `run`, `inspect`, `render`), so that external agents can work on
    a project.
 4. **Audio models** (stem separation, transcription, generation) as background jobs that end in ordinary commands
-   (`sample.add`, `notes.add`), with progress and cancel as in the export window.
+   (`sample.add`, `notes.add`), with progress and cancel. Vocals work this way; `src/vocals/Generation` can run other models of audio.cpp.
 
 Rules for all of it: agents only use commands; every change is one named undo step; nothing is applied without
 the user seeing it; no project data is sent anywhere without consent.

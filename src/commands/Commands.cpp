@@ -13,6 +13,7 @@ const CommandRegistry& CommandRegistry::instance() {
         registerPatternCommands(r);
         registerMixerCommands(r);
         registerPlaylistCommands(r);
+        registerVocalCommands(r);
         return r;
     }();
     return registry;
@@ -55,7 +56,11 @@ CommandResult CommandDispatcher::run(const juce::String& name, const juce::var& 
     result.status = validateArgs(command->params, args);
     if (result.ok()) {
         const Args reader(args);
-        result.status = store.apply(command->label, mergeKey, [&](Project& p) { return command->run(p, reader, result.output); });
+        result.status = store.apply(command->label, mergeKey, [&](Project& p) {
+            const auto done = command->run(p, reader, result.output);
+            edit::forgetLostTakes(p); // clips and tracks go away in many commands
+            return done;
+        });
     }
     return result;
 }
@@ -129,6 +134,23 @@ juce::Result applyParams(Device& device, const juce::var& params) {
 }
 
 Device* findDevice(Project& p, Id id) { return const_cast<Device*>(p.findDevice(id)); }
+
+void forgetLostTakes(Project& p) {
+    for (auto& v : p.vocals) {
+        if (v.track != 0 && p.findTrack(v.track) == nullptr)
+            v.track = 0;
+        const auto lost = [&](const VocalPhrase& x) {
+            const auto* clip = x.clip == 0 ? nullptr : p.findClip(x.clip);
+            return x.clip != 0 && (clip == nullptr || clip->kind != ClipKind::audio);
+        };
+        if (std::any_of(v.phrases->begin(), v.phrases->end(), lost))
+            for (auto& x : v.phrases.edit())
+                if (lost(x)) {
+                    x.clip = x.takeStart = x.takeLength = 0;
+                    x.take.clear();
+                }
+    }
+}
 
 void removeAutomationsOf(Project& p, const std::vector<Id>& targets) {
     removeAutomationsIf(p, [&](const Automation& a) { return std::find(targets.begin(), targets.end(), a.target) != targets.end(); });

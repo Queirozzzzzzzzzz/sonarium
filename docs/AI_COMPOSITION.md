@@ -76,7 +76,7 @@ The longer form `{"command": …, "args": …, "as": …}` means the same.
 | `$master`, `$pattern`, `$track1` to `$track12` | what an empty project has: the master, one empty pattern, twelve playlist tracks |
 | `$channel:Kick`, `$channel:Kick.device` | the channel called Kick, and its instrument |
 | `$mixer:Drums`, `$mixer:Drums.effect1` | a mixer track, and its first effect |
-| `$pattern:Verse`, `$track:Lead`, `$sample:Rain`, `$automation:Sweep`, `$marker:Chorus` | anything else in the project |
+| `$pattern:Verse`, `$track:Lead`, `$vocal:Lead`, `$sample:Rain`, `$automation:Sweep`, `$marker:Chorus` | anything else in the project |
 | `$preset:Sky Pad` | as `params`: a preset. To change some of it, follow with `device.set` |
 
 If two things have the same name, or none has it, the error lists what there is. Relative sample paths start at the script's folder.
@@ -131,6 +131,41 @@ Order after a note: length, velocity, accent, slide. Options of a part: `at` (st
 
 `SonariumCli run edit.json --project song.sonarium --save song.sonarium`
 
+## Vocals
+
+Offline voices that rap, sing or speak. `SonariumCli vocals status` says whether they are installed; if not, a person has to run `scripts\install_vocals.ps1` once.
+Lyrics can be written without them.
+
+```json vocals.json
+[
+["mixer.add", {"name": "Voice", "effects": [{"type": "eq", "params": {"lowCut": 100}}, {"type": "compressor", "params": {"threshold": -20, "ratio": 3}}]}, "voiceBus"],
+["vocal.addTrack", {"name": "Lead", "engine": "soulx", "voice": "am_michael", "delivery": "rap"}, "lead"],
+["track.set", {"track": "$lead.track", "mixerTrack": "$voiceBus"}],
+["vocal.write", {"vocal": "$lead", "phrases": [
+  {"bar": 9, "text": "Pha-raoh's le-ga-cy, gold in my veins", "notes": "A4:3 Bb4:1 A4:2 G4 F#4:4 r:4 | G4:3 F#4:1 D#4:2 G4:8"},
+  {"bar": 11, "text": "xy-lo morn-ing", "notes": "A4:2 A4 G4:4 F#4:8", "pronounce": "xylo = Z AY1 L OW0"}]}]
+]
+```
+
+1. `SonariumCli run vocals.json --project song.sonarium --save song.sonarium`. The output of `vocal.write` lists `unknownWords`: give them a `pronounce`, or the phrase is refused.
+2. `SonariumCli vocals render song.sonarium --save song.sonarium` renders what is new or changed and places it as clips. On a notebook this takes 4 to 12 seconds for each second
+   of voice, so allow minutes. If it is interrupted, run it again: finished phrases are kept.
+3. `SonariumCli inspect song.sonarium --summary` lists phrases with ids and state; `check` warns about missing and outdated takes.
+4. Change a phrase with `vocal.setPhrase`, or ask for another take: `vocals render song.sonarium --save song.sonarium --phrases 31,32 --seed 5`.
+
+| Need | How |
+|---|---|
+| One note for each syllable | divide words with hyphens. Without hyphens a word is divided by the dictionary if the notes ask for it |
+| Words on a melody that exists | `vocal.fromNotes` with the `channel` and one line of `text` per phrase |
+| Lyrics without rhythm, `.txt` or `.lrc` | `SonariumCli vocals import song.sonarium lyrics.lrc --save song.sonarium`: even syllables, to be refined |
+| Delivery | `rap` keeps to the pitch of speech around the notes: write them within about a fifth, falling at the end of a line. `sung` follows them exactly |
+| Fast and clear, for a draft | `"engine": "kokoro"` |
+| Doubles and ad-libs | another vocal track with the same phrases, another `seed`, its own playlist and mixer track, quieter and panned |
+| Fast rap | one note per sixteenth (`1`) or triplet (`4/3`), stressed syllables on the beats, a rest of one or two sixteenths after each two bars. Up to 10 syllables per second work. Long words with open syllables and rhymes inside the line (`pop-u-lace is / drop-ping to the`) stay clearer than many short words. `examples/pharaohs-legacy-vocals/verses.py` has 16 such lines |
+| Clear words | leave a sixteenth of rest before a new line; listen, and try other seeds for what fails |
+
+Listen before rendering a whole song: `SonariumCli vocals preview song.sonarium take.wav --phrase 31`.
+
 ## Reading `check`
 
 `errors` must be fixed (clipping, silence, missing files); the exit code is 1 while there are any. `warnings` are advice.
@@ -172,5 +207,4 @@ These are measurements, not ears: they find faults, but do not say whether the m
 - `--import`: MIDI music that fits into one pattern (64 bars) becomes a pattern named after the file and is not on the playlist yet: use `clips.place`.
   Longer songs are placed on the playlist.
 - `$pattern` is the empty pattern of a new project. Write into it, or remove it with `pattern.remove`.
-- **Vocals:** there is no singing or speech synthesis. The example writes lyrics as syllables on notes and makes three things from them: a guide
-  melody on its own muted mixer track, an `.lrc` file with times, and a page to read from. A recorded voice goes in with `sample.add` and `clips.add`.
+- Vocals are English, with preset voices. A recorded voice goes in with `sample.add` and `clips.add`.

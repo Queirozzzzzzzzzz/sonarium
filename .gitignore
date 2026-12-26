@@ -7,4 +7,5 @@ CMakeUserPresets.json
 /.claude/settings.local.json
 *.log
 /examples/*/export/
+/examples/pharaohs-legacy-vocals/* samples/
 __pycache__/

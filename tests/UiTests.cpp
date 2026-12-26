@@ -35,7 +35,7 @@ struct UiTests : juce::UnitTest {
         const Project& project() const { return session->project(); }
         /** Shows one panel and hides the others, so nothing covers it. */
         void showOnly(PanelType type) {
-            for (auto t : { PanelType::channelRack, PanelType::pianoRoll, PanelType::playlist, PanelType::mixer })
+            for (auto t : { PanelType::channelRack, PanelType::pianoRoll, PanelType::playlist, PanelType::mixer, PanelType::vocals })
                 main().setPanelVisible(t, t == type);
             main().showPanel(type);
             main().runFrame();
@@ -79,6 +79,13 @@ struct UiTests : juce::UnitTest {
     }
     void click(App& app, const juce::String& id, Point at, int modifiers = left) { drag(app, id, { at }, modifiers); }
 
+    /** A vocal track with two phrases; the first one begins with the song. */
+    static Id addVocals(App& app) {
+        const auto vocal = app.session->run("vocal.addTrack", makeArgs({})).id();
+        const auto line = [](int bar, const char* text, const char* melody) { return makeArgs({ { "bar", bar }, { "text", text }, { "notes", melody } }); };
+        app.session->run("vocal.write", makeArgs({ { "vocal", vocal }, { "phrases", juce::Array<juce::var> { line(1, "Pha-raoh's le-ga-cy", "A4:4 Bb4 A4 G4 F4"), line(3, "gold in my veins", "A4:4 G4 F4 D4:8") } } }));
+        return vocal;
+    }
     static const NoteList& notes(App& app) { return app.project().findPattern(app.session->currentPattern())->notesFor(app.session->currentChannel()); }
 
     /** Random clicks, drags and keys in all panels. What a menu offers is left out, as some of it opens Windows dialogs. */
@@ -88,11 +95,12 @@ struct UiTests : juce::UnitTest {
         juce::Random random(seed);
         const auto below = [&](int n) { return random.nextInt(juce::jmax(1, n)); };
         s.openDemo();
+        addVocals(app);
         s.audioEngine().prepare(48000.0);
         juce::AudioBuffer<float> out(2, 512);
         const int commands[] = { app::undo, app::undo, app::redo, app::cut, app::copy, app::paste, app::paste, app::duplicate, app::remove, app::selectAll, app::quantize, app::playPause, app::stop, app::toggleMode,
                                  app::loop, app::rewind, app::addPattern, app::duplicatePattern, app::nextPattern, app::previousPattern, app::removePattern, app::addTrack, app::addMixerTrack, app::addAutomation, app::closePanel };
-        const PanelType types[] = { PanelType::channelRack, PanelType::pianoRoll, PanelType::playlist, PanelType::mixer };
+        const PanelType types[] = { PanelType::channelRack, PanelType::pianoRoll, PanelType::playlist, PanelType::mixer, PanelType::vocals };
         const int modifiers[] = { left, left, left, left, right, left | juce::ModifierKeys::shiftModifier, left | juce::ModifierKeys::ctrlModifier, left | juce::ModifierKeys::altModifier, juce::ModifierKeys::middleButtonModifier };
         PanelType front = types[2];
         std::set<juce::String> done;
@@ -100,7 +108,7 @@ struct UiTests : juce::UnitTest {
             const auto context = "seed " + juce::String(seed) + ", step " + juce::String(step);
             const int kind = below(100);
             if (kind < 8 || step == 0) {
-                app.showOnly(front = types[below(4)]);
+                app.showOnly(front = types[below((int) std::size(types))]);
             } else if (kind < 25) {
                 app.main().perform(commands[below((int) std::size(commands))]);
             } else if (kind < 28) {
@@ -110,6 +118,7 @@ struct UiTests : juce::UnitTest {
                     app.main().editDevice(device);
             } else if (kind == 28 && below(6) == 0) {
                 random.nextBool() ? s.newProject(random.nextBool()) : (void) s.openDemo();
+                addVocals(app);
             } else {
                 const juce::Point<int> from(below(app.main().getWidth()), 100 + below(app.main().getHeight() - 100));
                 auto* c = app.main().getComponentAt(from);
@@ -593,6 +602,60 @@ struct UiTests : juce::UnitTest {
             expect(name("Song") != "Song.sonarium" && name("Song").endsWith(".sonarium"));
         }
 
+        beginTest("Syllables and words are edited in the vocals panel");
+        {
+            App app;
+            app.session->newProject(true);
+            app.main().perform(app::addVocals);
+            expect(app.main().windowFor(PanelType::vocals)->isVisible() && app.project().vocals.size() == 1);
+            app.session->undo();
+            addVocals(app);
+            app.showOnly(PanelType::vocals);
+            const auto phrase = [&]() -> const VocalPhrase& { return app.project().vocals[0].phrases->front(); };
+            const auto* lane = findVisible(*app.window, "syllables");
+            expect(lane != nullptr);
+            if (lane == nullptr)
+                return;
+            // Six and a half beats and 15 keys from D#5 down are in view
+            const auto at = [&](int tick, int key) { return Point(34.0f + (float) ((lane->getWidth() - 34) * tick) / 6240.0f, ((float) (63 - key) + 0.5f) * (float) lane->getHeight() / 15.0f); };
+            const auto before = phrase();
+            drag(app, "syllables", { at(4000, 53), at(4200, 55), at(4480, 54) });
+            expectEquals(phrase().syllables[4].start, 4320);
+            expectEquals(phrase().syllables[4].key, 54);
+            expectEquals(phrase().syllables[3].length, before.syllables[3].length);
+            app.session->undo();
+            expect(phrase() == before, "one drag is one step");
+            app.main().runFrame();
+            drag(app, "syllables", { at(4790, 53), at(5270, 53) });
+            expectEquals(phrase().syllables[4].length, 1440);
+            app.session->undo();
+            app.main().runFrame();
+            drag(app, "syllables", { at(100, 57), at(100, 58) }, left | juce::ModifierKeys::shiftModifier);
+            expectEquals(phrase().syllables[0].key, 58);
+            expectEquals(phrase().syllables[4].key, 54);
+            app.session->undo();
+            app.main().runFrame();
+
+            auto* words = dynamic_cast<juce::TextEditor*>(findVisible(*app.window, "words"));
+            auto* sounds = dynamic_cast<juce::TextEditor*>(findVisible(*app.window, "sounds"));
+            expect(words != nullptr && sounds != nullptr);
+            if (words == nullptr || sounds == nullptr)
+                return;
+            expectEquals(words->getText(), juce::String("Pha-raoh's le-ga-cy"));
+            words->setText("Pha-raoh's gold", false);
+            words->onFocusLost();
+            expectEquals((int) phrase().syllables.size(), 3);
+            sounds->setText("f ey1 r ow0 z", false);
+            sounds->onFocusLost();
+            expectEquals(phrase().syllables[0].phonemes, juce::String("F EY1 R OW0 Z"));
+            sounds->setText({}, false);
+            sounds->onFocusLost();
+            expect(phrase().syllables[0].phonemes.isEmpty() && sounds->getText().isNotEmpty(), "back to the dictionary");
+            app.session->run("vocal.removeTrack", makeArgs({ { "vocal", app.project().vocals[0].id } }));
+            app.main().runFrame();
+            expect(words->getText().isEmpty() && ! words->isEnabled());
+        }
+
         beginTest("Random clicks, drags and keys do no harm");
         {
             // Longer runs: set SONARIUM_MONKEY to "<steps> <first seed> <number of seeds>"
@@ -632,7 +695,9 @@ struct UiTests : juce::UnitTest {
             app.look.setTheme(variant == 4 ? Theme::createBlack(200) : Theme::create((variant & 1) != 0, (variant & 2) != 0, 200));
             app.window->setBounds(0, 0, 1120, 600);
             app.session->openDemo();
-            for (auto t : { PanelType::browser, PanelType::channelRack, PanelType::pianoRoll, PanelType::playlist, PanelType::mixer })
+            addVocals(app);
+            app.main().perform(app::vocalSettings);
+            for (auto t : { PanelType::browser, PanelType::channelRack, PanelType::pianoRoll, PanelType::playlist, PanelType::mixer, PanelType::vocals })
                 app.main().setPanelVisible(t, true);
             for (const auto& c : app.project().channels)
                 app.main().editDevice(c.instrument.id);

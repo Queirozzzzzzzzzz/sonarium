@@ -43,6 +43,7 @@ MainComponent::MainComponent(Session& s, AeroLookAndFeel& l)
     addAndMakeVisible(topBar);
 
     const std::tuple<PanelType, Icon, std::unique_ptr<Panel> (*)(Shell&)> kinds[] = {
+        { PanelType::vocals, Icon::microphone, createVocals },
         { PanelType::mixer, Icon::mixer, createMixer },
         { PanelType::playlist, Icon::playlist, createPlaylist },
         { PanelType::channelRack, Icon::channelRack, createChannelRack },
@@ -138,6 +139,7 @@ void MainComponent::applyDefaultLayout() {
         { PanelType::playlist, { split, 0, area.getWidth() - split, upper }, true },
         { PanelType::mixer, { 0, upper, area.getWidth(), mixerHeight }, true },
         { PanelType::pianoRoll, area.withSizeKeepingCentre(area.getWidth() * 7 / 8, area.getHeight() * 7 / 8), false },
+        { PanelType::vocals, area.withSizeKeepingCentre(juce::jmin(960, area.getWidth() * 7 / 8), juce::jmin(520, area.getHeight() * 7 / 8)), false },
     };
     for (const auto& [type, bounds, visible] : positions) {
         auto* window = panels.at(type);
@@ -151,7 +153,7 @@ void MainComponent::applyDefaultLayout() {
 }
 
 static const std::pair<PanelType, const char*> layoutNames[] = {
-    { PanelType::channelRack, "channelRack" }, { PanelType::pianoRoll, "pianoRoll" }, { PanelType::playlist, "playlist" }, { PanelType::mixer, "mixer" },
+    { PanelType::channelRack, "channelRack" }, { PanelType::pianoRoll, "pianoRoll" }, { PanelType::playlist, "playlist" }, { PanelType::mixer, "mixer" }, { PanelType::vocals, "vocals" },
 };
 
 void MainComponent::saveLayout() {
@@ -574,6 +576,7 @@ const std::vector<CommandSpec>& commandSpecs() {
         { app::addTrack, "Playlist track", "Add a track to the playlist", "Add", Icon::playlist, {} },
         { app::addMixerTrack, "Mixer track", "Add an insert to the mixer", "Add", Icon::mixer, {} },
         { app::addAutomation, "Tempo automation", "Add an automation clip for the tempo", "Add", Icon::count, {} },
+        { app::addVocals, "Vocal track", "Add a voice that sings or raps your lyrics", "Add", Icon::microphone, {} },
         { app::duplicatePattern, "Duplicate pattern", "Copy the current pattern", "Patterns", Icon::count, { K(K::F4Key, shift, 0) } },
         { app::nextPattern, "Next pattern", "Select the next pattern", "Patterns", Icon::count, { K(K::numberPadAdd) } },
         { app::previousPattern, "Previous pattern", "Select the previous pattern", "Patterns", Icon::count, { K(K::numberPadSubtract) } },
@@ -583,6 +586,7 @@ const std::vector<CommandSpec>& commandSpecs() {
         { app::showPianoRoll, "Piano roll", "Show or hide the piano roll", "View", Icon::pianoRoll, { K(K::F7Key) } },
         { app::showBrowser, "Browser", "Show or hide the browser", "View", Icon::browser, { K(K::F8Key) } },
         { app::showMixer, "Mixer", "Show or hide the mixer", "View", Icon::mixer, { K(K::F9Key) } },
+        { app::showVocals, "Vocals", "Show or hide the vocals", "View", Icon::microphone, { K(K::F3Key) } },
         { app::closePanel, "Close front window", "Close the window in front", "View", Icon::count, { K('w', ctrl, 0), K(K::escapeKey) } },
         { app::aeroMode, "Windows 7 Aero mode", "Windows 7 styling for the whole interface", "View", Icon::bubble, {} },
         { app::darkMode, "Dark theme", "Deep ocean colours", "View", Icon::moon, { K('d', ctrl | alt, 0) } },
@@ -592,6 +596,7 @@ const std::vector<CommandSpec>& commandSpecs() {
         { app::settings, "Settings...", "Appearance, audio, MIDI, folders and shortcuts", "Options", Icon::settings, { K(K::F10Key) } },
         { app::sampleFolders, "Sample folders...", "Choose folders shown in the browser", "Options", Icon::folder, {} },
         { app::scanPlugins, "VST3 plugins...", "Find installed instruments and effects", "Options", Icon::plugin, {} },
+        { app::vocalSettings, "Vocal engines...", "See what is installed, and choose the processor and quality", "Options", Icon::microphone, {} },
         { app::guide, "Guide", "How to make a song, and all mouse gestures", "Help", Icon::note, {} },
         { app::shortcuts, "Keyboard shortcuts...", "See and change the shortcuts", "Help", Icon::keyboard, { K(K::F1Key) } },
         { app::about, "About Sonarium", "Version and licences", "Help", Icon::bubble, {} },
@@ -652,6 +657,7 @@ void MainComponent::getCommandInfo(juce::CommandID id, juce::ApplicationCommandI
         case app::showChannelRack: info.setTicked(visible(PanelType::channelRack)); break;
         case app::showPianoRoll: info.setTicked(visible(PanelType::pianoRoll)); break;
         case app::showMixer: info.setTicked(visible(PanelType::mixer)); break;
+        case app::showVocals: info.setTicked(visible(PanelType::vocals)); break;
         case app::showBrowser: info.setTicked(browserVisible); break;
         case app::aeroMode: info.setTicked(look.theme().aero); break;
         case app::darkMode:
@@ -703,11 +709,11 @@ juce::PopupMenu MainComponent::getMenuForIndex(int index, const juce::String&) {
                 hosted.addItem(p.name, [this, p] { browser.activate({ DragItem::Type::instrument, p.id, 0, p.name }); });
             if (hosted.getNumItems() > 0)
                 menu.addSubMenu("Plugin channel", hosted, true, icons::create(Icon::plugin, look.theme()));
-            add({ 0, app::addPattern, app::duplicatePattern, app::removePattern, 0, app::addTrack, app::addMixerTrack, app::addAutomation });
+            add({ 0, app::addPattern, app::duplicatePattern, app::removePattern, 0, app::addTrack, app::addMixerTrack, app::addVocals, app::addAutomation });
             break;
         }
         case 3: {
-            add({ app::showPlaylist, app::showChannelRack, app::showPianoRoll, app::showBrowser, app::showMixer, 0, app::closePanel, app::resetLayout, app::fullScreen, 0, app::aeroMode, app::darkMode, app::blackMode });
+            add({ app::showPlaylist, app::showChannelRack, app::showPianoRoll, app::showBrowser, app::showMixer, app::showVocals, 0, app::closePanel, app::resetLayout, app::fullScreen, 0, app::aeroMode, app::darkMode, app::blackMode });
             juce::PopupMenu accents;
             const std::pair<const char*, int> hues[] = { { "Sky", 200 }, { "Lagoon", 182 }, { "Ocean", 215 }, { "Leaf", 140 }, { "Twilight", 260 }, { "Coral", 12 } };
             for (const auto& [name, hue] : hues)
@@ -716,7 +722,7 @@ juce::PopupMenu MainComponent::getMenuForIndex(int index, const juce::String&) {
             break;
         }
         case 4:
-            add({ app::playPause, app::stop, app::rewind, app::record, app::recordNotes, app::recordAudio, app::recordControls, app::countIn, 0, app::previousMarker, app::nextMarker, 0, app::toggleMode, app::metronome, app::loop, app::followPlayback, app::typingKeyboard, app::panic, 0, app::sampleFolders, app::scanPlugins, app::settings });
+            add({ app::playPause, app::stop, app::rewind, app::record, app::recordNotes, app::recordAudio, app::recordControls, app::countIn, 0, app::previousMarker, app::nextMarker, 0, app::toggleMode, app::metronome, app::loop, app::followPlayback, app::typingKeyboard, app::panic, 0, app::sampleFolders, app::scanPlugins, app::vocalSettings, app::settings });
             break;
         default: add({ app::guide, app::shortcuts, 0, app::about }); break;
     }
@@ -844,11 +850,13 @@ bool MainComponent::perform(const InvocationInfo& info) {
             showPanel(PanelType::mixer);
             break;
         case app::addAutomation: automate(0, "bpm"); break;
+        case app::addVocals: owner.run("vocal.addTrack", makeArgs({})); showPanel(PanelType::vocals); break;
 
         case app::showPlaylist: toggle(PanelType::playlist); break;
         case app::showChannelRack: toggle(PanelType::channelRack); break;
         case app::showPianoRoll: toggle(PanelType::pianoRoll); break;
         case app::showMixer: toggle(PanelType::mixer); break;
+        case app::showVocals: toggle(PanelType::vocals); break;
         case app::showBrowser: setPanelVisible(PanelType::browser, ! browserVisible); break;
         case app::closePanel:
             if (auto* front = workspace.front(); front != nullptr && front->isVisible() && front->onClose)
@@ -871,6 +879,7 @@ bool MainComponent::perform(const InvocationInfo& info) {
         case app::settings: showUtility("Settings", Icon::settings, [this] { return createSettings(*this, SettingsPage::appearance); }); break;
         case app::sampleFolders: showUtility("Settings", Icon::settings, [this] { return createSettings(*this, SettingsPage::folders); }); break;
         case app::scanPlugins: showUtility("Settings", Icon::settings, [this] { return createSettings(*this, SettingsPage::plugins); }); break;
+        case app::vocalSettings: showUtility("Settings", Icon::settings, [this] { return createSettings(*this, SettingsPage::vocals); }); break;
         case app::shortcuts: showUtility("Settings", Icon::settings, [this] { return createSettings(*this, SettingsPage::shortcuts); }); break;
         case app::guide: showUtility("Guide", Icon::note, [this] { return createGuide(*this); }, true); break;
         case app::about: showUtility("About", Icon::bubble, [this] { return createAbout(*this); }); break;

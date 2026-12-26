@@ -53,14 +53,14 @@ bool takeScreenshot(const juce::StringArray& args) {
         window.setBounds(0, 0, size.upToFirstOccurrenceOf("x", false, false).getIntValue(), size.fromFirstOccurrenceOf("x", false, false).getIntValue());
         auto& contents = window.contents();
         const std::pair<const char*, PanelType> names[] = { { "browser", PanelType::browser }, { "rack", PanelType::channelRack }, { "piano", PanelType::pianoRoll },
-                                                            { "playlist", PanelType::playlist }, { "mixer", PanelType::mixer } };
+                                                            { "playlist", PanelType::playlist }, { "mixer", PanelType::mixer }, { "vocals", PanelType::vocals } };
         if (! show.isEmpty())
             for (const auto& [name, type] : names)
                 contents.setPanelVisible(type, show.contains(name) || show.contains(juce::String(name) + "!"));
         for (const auto& [name, type] : names)
             if (show.contains(juce::String(name) + "!"))
                 contents.windowFor(type)->setSnap(PanelWindow::Snap::maximised);
-        const std::pair<const char*, int> dialogs[] = { { "settings", app::settings }, { "shortcuts", app::shortcuts }, { "export", app::exportAudio }, { "about", app::about }, { "guide", app::guide }, { "plugins", app::scanPlugins } };
+        const std::pair<const char*, int> dialogs[] = { { "settings", app::settings }, { "shortcuts", app::shortcuts }, { "export", app::exportAudio }, { "about", app::about }, { "guide", app::guide }, { "plugins", app::scanPlugins }, { "engines", app::vocalSettings } };
         for (const auto& [name, command] : dialogs)
             if (show.contains(name))
                 contents.perform(command);
@@ -104,6 +104,16 @@ bool takeScreenshot(const juce::StringArray& args) {
                     clipSettings->setTopLeftPosition(700, 420);
                     break;
                 }
+        std::optional<InstalledEngines> engines;
+        if (show.contains("rendering")) { // with SONARIUM_VOCALS
+            engines.emplace();
+            std::vector<Id> phrases;
+            for (const auto& v : session.project().vocals)
+                for (const auto& x : *v.phrases)
+                    phrases.push_back(x.id);
+            session.renderVocals(phrases);
+            runMessages(12000);
+        }
         runMessages(400); // lists and trees lay themselves out later
         auto& engine = session.audioEngine();
         juce::AudioBuffer<float> block(2, 1024);

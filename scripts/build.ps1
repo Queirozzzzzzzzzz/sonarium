@@ -53,6 +53,11 @@ if ($Package) {
     Copy-Item "$build\Sonarium_artefacts\Release\Sonarium.exe", "$build\SonariumCli_artefacts\Release\SonariumCli.exe" $stage
     Copy-Item "$root\README.md", "$root\LICENSE" $stage
     Copy-Item "$root\docs" $stage -Recurse # the README links to it
+    Copy-Item "$root\scripts\install_vocals.ps1" $stage
+    Copy-Item "$root\assets\vocals\catalogue.json" "$stage\vocals.json" # what that script installs
+    New-Item -ItemType Directory -Force "$stage\licences" | Out-Null
+    Copy-Item "$root\assets\vocals\cmudict-LICENSE.txt" "$stage\licences"
+    Copy-Item "$root\third_party\audiocpp\LICENSE" "$stage\licences\audiocpp-LICENSE.txt"
     $zip = Join-Path $dist "Sonarium-$version-win64.zip"
     if (Test-Path $zip) { Remove-Item -Force $zip }
     & "$env:SystemRoot\System32\tar.exe" -a -c -f $zip -C $dist "Sonarium-$version" # Compress-Archive writes backslashes, which some programs refuse

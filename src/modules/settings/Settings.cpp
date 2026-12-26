@@ -1,6 +1,8 @@
 #include "modules/Panels.h"
 #include "project/FactoryContent.h"
 #include "ui/components/Controls.h"
+#include "vocals/Catalogue.h"
+#include "vocals/Hardware.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_gui_extra/juce_gui_extra.h>
@@ -251,6 +253,121 @@ struct PluginsPage : juce::Component, juce::ListBoxModel, juce::ChangeListener {
     std::unique_ptr<juce::FileChooser> chooser;
 };
 
+struct VocalsPage : juce::Component, juce::ListBoxModel {
+    explicit VocalsPage(Shell& s) : shell(s) {
+        const auto hardware = Hardware::detect();
+        const auto gigabytes = [](juce::int64 bytes) { return juce::String((double) bytes / 1.0e9, 1) + " GB"; };
+        computer.setText(hardware.processor + ", " + gigabytes(hardware.freeMemory) + " of " + gigabytes(hardware.memory) + " free\n"
+                         + (hardware.graphics.isEmpty() ? juce::String("No graphics card that can help") : hardware.graphics + (hardware.sharedMemory ? ", uses the same memory" : ", " + gigabytes(hardware.videoMemory) + " usable")),
+                         juce::dontSendNotification);
+        const auto now = settings();
+        for (int i = 0; i < VocalSettings::backendNames().size(); ++i)
+            backend.addItem(VocalSettings::describe(VocalSettings::backendNames()[i]), i + 1);
+        backend.setSelectedId(VocalSettings::backendNames().indexOf(now.backend) + 1, juce::dontSendNotification);
+        backend.setTooltip("What does the work. Automatic takes a graphics card if it gives the same result as the processor. Projects do not depend on it");
+        int id = 1;
+        for (const auto* name : { "Automatic", "Draft: fastest", "Balanced", "High: slowest" })
+            quality.addItem(name, id++);
+        quality.setSelectedId((int) now.quality + 1, juce::dontSendNotification);
+        backend.onChange = quality.onChange = [this] {
+            shell.session().preferences().setVocalSettings({ VocalSettings::backendNames()[backend.getSelectedId() - 1], (VocalSettings::Quality) (quality.getSelectedId() - 1) });
+        };
+        list.setModel(this);
+        list.setRowHeight(22);
+        list.setOutlineThickness(1);
+        import.setTooltip("Takes over files that you downloaded yourself. Each one is compared with its checksum first");
+        import.onClick = [this] {
+            chooser = std::make_unique<juce::FileChooser>("Choose downloaded files", juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Downloads"), "*.zip;*.gguf");
+            chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems, [this](const juce::FileChooser& c) { take(c.getResults()); });
+        };
+        open.onClick = [] {
+            Catalogue::folder().createDirectory();
+            Catalogue::folder().startAsProcess();
+        };
+        for (auto* c : std::initializer_list<juce::Component*> { &computer, &backendLabel, &backend, &qualityLabel, &quality, &list, &note, &import, &open, &status })
+            addAndMakeVisible(*c);
+    }
+    ~VocalsPage() override { pool.removeAllJobs(true, 60000); }
+
+    VocalSettings settings() const { return shell.session().preferences().vocalSettings(); }
+    void take(const juce::Array<juce::File>& files) {
+        if (files.isEmpty())
+            return;
+        import.setEnabled(false);
+        status.setText("Checking " + files[0].getFileName() + "...", juce::dontSendNotification);
+        pool.addJob([safe = SafePointer(this), files] { // checksums of large files take a while
+            juce::StringArray messages;
+            for (const auto& f : files) {
+                juce::String message;
+                const auto result = Catalogue::import(f, message);
+                messages.add(result.failed() ? result.getErrorMessage() : message);
+            }
+            juce::MessageManager::callAsync([safe, text = messages.joinIntoString(". ")] {
+                if (! safe)
+                    return;
+                safe->import.setEnabled(true);
+                safe->status.setText(text, juce::dontSendNotification);
+                safe->list.repaint();
+            });
+        });
+    }
+    int getNumRows() override { return (int) Catalogue::packs().size(); }
+    void paintListBoxItem(int row, juce::Graphics& g, int w, int h, bool selected) override {
+        if (! juce::isPositiveAndBelow(row, getNumRows()))
+            return;
+        const auto& t = Theme::of(*this);
+        const auto r = juce::Rectangle<float>(0.0f, 0.0f, (float) w, (float) h);
+        if (selected)
+            paint::selection(g, r, t, false);
+        const auto& p = Catalogue::packs()[(size_t) row];
+        const bool there = Catalogue::isInstalled(p);
+        paint::led(g, r.withWidth(22.0f).withSizeKeepingCentre(9.0f, 9.0f), t.leaf, there, t);
+        g.setFont(Theme::font(12.0f));
+        g.setColour(there ? t.text : t.textMuted);
+        const auto text = r.withTrimmedLeft(26.0f).withTrimmedRight(6.0f);
+        g.drawText(p.name, text.withTrimmedRight(170.0f), juce::Justification::centredLeft);
+        g.drawText(there ? "Installed" : juce::String(juce::roundToInt((double) p.bytes() / 1.0e6)) + " MB, " + p.id, text, juce::Justification::centredRight);
+    }
+    juce::String getTooltipForRow(int row) override {
+        if (! juce::isPositiveAndBelow(row, getNumRows()))
+            return {};
+        const auto& p = Catalogue::packs()[(size_t) row];
+        juce::StringArray names;
+        for (const auto& f : p.files)
+            names.add(f.name);
+        return "Licence: " + p.licence + "\nFiles: " + names.joinIntoString(", ");
+    }
+    void resized() override {
+        auto r = getLocalBounds().reduced(12, 10);
+        computer.setBounds(r.removeFromTop(36));
+        r.removeFromTop(4);
+        auto line = r.removeFromTop(24);
+        backendLabel.setBounds(line.removeFromLeft(80));
+        backend.setBounds(line.removeFromLeft(180));
+        line.removeFromLeft(16);
+        qualityLabel.setBounds(line.removeFromLeft(56));
+        quality.setBounds(line.removeFromLeft(140));
+        r.removeFromTop(8);
+        auto buttons = r.removeFromBottom(30).withTrimmedTop(6);
+        import.setBounds(buttons.removeFromLeft(110));
+        buttons.removeFromLeft(6);
+        open.setBounds(buttons.removeFromLeft(110));
+        buttons.removeFromLeft(8);
+        status.setBounds(buttons);
+        note.setBounds(r.removeFromBottom(54));
+        list.setBounds(r);
+    }
+    Shell& shell;
+    Caption computer { {} }, backendLabel { "Calculate on" }, qualityLabel { "Quality" }, status { {} };
+    Caption note { "Sonarium does not use the internet. The script install_vocals.ps1 that comes with it downloads and checks these files. Processor, Kokoro and SoulX-Singer are "
+                   "enough; a graphics card is faster. Hover over a line for its licence." };
+    juce::ComboBox backend, quality;
+    juce::ListBox list;
+    juce::TextButton import { "Import files..." }, open { "Open folder" };
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::ThreadPool pool { juce::ThreadPoolOptions {}.withThreadName("Import").withNumberOfThreads(1) }; // last, so it ends first
+};
+
 struct ShortcutsPage : juce::Component {
     explicit ShortcutsPage(Shell& s) : editor(*s.commands().getKeyMappings(), true) { addAndMakeVisible(editor); }
     void resized() override { editor.setBounds(getLocalBounds().reduced(8, 6)); }
@@ -268,6 +385,7 @@ public:
         tabs.addTab("Sample folders", clear, new FoldersPage(s), true);
         tabs.addTab("Shortcuts", clear, new ShortcutsPage(s), true);
         tabs.addTab("Plugins", clear, new PluginsPage(s), true);
+        tabs.addTab("Vocals", clear, new VocalsPage(s), true);
         tabs.setCurrentTabIndex((int) page);
         addAndMakeVisible(tabs);
         setSize(560, 430);
@@ -287,7 +405,7 @@ class About : public Panel {
 public:
     explicit About(Shell& s) : Panel(s) {
         setName("About Sonarium");
-        setSize(420, 300);
+        setSize(420, 356);
     }
     void paint(juce::Graphics& g) override {
         const auto& t = theme();
@@ -304,8 +422,10 @@ public:
         g.setColour(t.text);
         g.drawFittedText("Sonarium is free software under the GNU Affero General Public License, version 3. It comes with no warranty.\n\n"
                          "Built with JUCE (AGPLv3). VST is a trademark of Steinberg Media Technologies GmbH. ASIO is a trademark and software of Steinberg Media Technologies GmbH.\n\n"
+                         "The pronunciation of English words comes from the CMU Pronouncing Dictionary, copyright 1993-2015 Carnegie Mellon University (BSD licence). "
+                         "Vocal engines are installed separately and have their own licences.\n\n"
                          "All sounds, artwork and the demo song are original works made for Sonarium and share its licence.",
-                         24, 122, getWidth() - 48, 160, juce::Justification::topLeft, 12, 1.0f);
+                         24, 122, getWidth() - 48, 220, juce::Justification::topLeft, 12, 1.0f);
     }
 };
 

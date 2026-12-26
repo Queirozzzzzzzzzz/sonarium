@@ -1,3 +1,5 @@
+#include "TestSupport.h"
+
 #include "app/Session.h"
 #include "project/FactoryContent.h"
 
@@ -22,6 +24,8 @@ int main(int argc, char** argv) {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
     if (const auto code = sonarium::PluginHost::runScanProcess(juce::StringArray(argv + 1, argc - 1)))
         return *code;
+    if (const auto code = sonarium::Generation::runWorkerProcess(juce::StringArray(argv + 1, argc - 1)))
+        return *code;
     struct Runner : juce::UnitTestRunner {
         void logMessage(const juce::String& message) override {
             if (! message.startsWith("Completed tests in") && ! message.startsWith("Starting tests in") && ! message.startsWith("Random seed")
@@ -41,6 +45,9 @@ int main(int argc, char** argv) {
     // Settings and recovery copies go to a folder of their own, never to the user's
     const auto data = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("SonariumTestData-" + juce::Uuid().toString());
     _wputenv_s(L"SONARIUM_DATA", data.getFullPathName().toWideCharPointer());
+    // Tests delete the engine folder, so the real one is out of reach except where InstalledEngines asks for it
+    sonarium::test::InstalledEngines::folder = juce::SystemStats::getEnvironmentVariable("SONARIUM_VOCALS", {});
+    _wputenv_s(L"SONARIUM_VOCALS", L"");
     sonarium::FactoryContent::unpack();
 
     const juce::StringArray args(argv + 1, argc - 1);

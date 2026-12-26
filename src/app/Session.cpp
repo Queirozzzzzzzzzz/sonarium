@@ -481,6 +481,7 @@ void Session::storeRecordedNote(RecordedNote started, double endTick) {
 
 void Session::timerCallback() {
     finishClipRender();
+    updateVocals();
     engine.collectGarbage();
     collectRecordedNotes();
     followControllers();
@@ -602,6 +603,45 @@ void Session::finishClipRender() {
     post("Rendered to " + file.getFileName() + ". The original clips are muted");
 }
 
+// ---- Vocals ---------------------------------------------------------------------------------
+
+void Session::renderVocals(const std::vector<Id>& phrases) {
+    if (vocals != nullptr) {
+        post("Vocals are being rendered already", true);
+        return;
+    }
+    if (phrases.empty()) {
+        post("All phrases have been rendered. Change one, or give it another seed");
+        return;
+    }
+    vocals = std::make_unique<VocalJob>(project(), phrases, prefs.vocalSettings(), recordingFolder());
+    listeners.call([](Listener& l) { l.vocalsChanged(); });
+}
+
+void Session::cancelVocals() {
+    if (vocals == nullptr)
+        return;
+    vocals->cancel(); // what is finished stays, and the timer takes the rest from here
+    post("Cancelled. Finished phrases are kept");
+}
+
+void Session::updateVocals() {
+    if (vocals == nullptr || store.inTransaction())
+        return;
+    const auto status = vocals->status(); // before update(), so that nothing is left behind
+    const auto placed = vocals->update(project(), [this](const auto& name, const auto& args, const auto& key) { return run(name, args, key); });
+    if (! status.finished && placed.wasOk())
+        return;
+    vocals.reset();
+    if (placed.failed())
+        post(placed.getErrorMessage(), true);
+    else if (status.result.failed() && status.text != "Cancelled")
+        post(status.text, true);
+    else if (status.result.wasOk())
+        post("Vocals are ready");
+    listeners.call([](Listener& l) { l.vocalsChanged(); });
+}
+
 // ---- Files ----------------------------------------------------------------------------------
 
 juce::String Session::displayName() const {
@@ -610,6 +650,7 @@ juce::String Session::displayName() const {
 
 void Session::replaceProject(Project replacement, const juce::File& file) {
     cancelClipRender();
+    vocals.reset();
     engine.stop();
     finishRecording();
     engine.seek(0);

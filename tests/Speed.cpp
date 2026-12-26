@@ -139,7 +139,7 @@ void printSpeed() {
         window.setBounds(0, 0, 1536, 820);
         auto& main = window.contents();
         edits("all panels open");
-        const std::pair<const char*, PanelType> panels[] = { { "Channel rack", PanelType::channelRack }, { "Piano roll", PanelType::pianoRoll }, { "Playlist", PanelType::playlist }, { "Mixer", PanelType::mixer } };
+        const std::pair<const char*, PanelType> panels[] = { { "Channel rack", PanelType::channelRack }, { "Piano roll", PanelType::pianoRoll }, { "Playlist", PanelType::playlist }, { "Mixer", PanelType::mixer }, { "Vocals", PanelType::vocals } };
         for (const auto& [name, type] : panels) {
             for (const auto& other : panels)
                 main.setPanelVisible(other.second, other.second == type);

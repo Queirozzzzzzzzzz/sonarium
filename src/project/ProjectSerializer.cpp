@@ -3,6 +3,7 @@
 #include "commands/Commands.h"
 #include "commands/Notation.h"
 #include "core/Scales.h"
+#include "vocals/VocalEngine.h"
 
 #include <algorithm>
 #include <set>
@@ -174,6 +175,55 @@ Automation automationFromVar(const Args& a) {
     return x;
 }
 
+var vocalToVar(const VocalTrack& v) {
+    return makeArgs({ { "id", v.id }, { "name", v.name }, { "engine", v.engine }, { "voice", v.voice }, { "delivery", deliveryNames()[(int) v.delivery] },
+                      { "transpose", v.transpose }, { "track", v.track }, { "phrases", listOf(*v.phrases, [](const VocalPhrase& x) {
+        auto phrase = makeArgs({ { "id", x.id }, { "start", x.start }, { "expression", x.expression }, { "seed", x.seed },
+                                 { "syllables", listOf(x.syllables, [](const Syllable& s) {
+            auto y = makeArgs({ { "text", s.text }, { "start", s.start }, { "length", s.length }, { "key", s.key } });
+            if (s.joined) y.getDynamicObject()->setProperty("joined", true);
+            if (s.phonemes.isNotEmpty()) y.getDynamicObject()->setProperty("phonemes", s.phonemes);
+            return y;
+        }) } });
+        if (x.clip != 0)
+            phrase.getDynamicObject()->setProperty("take", makeArgs({ { "clip", x.clip }, { "made", x.take }, { "start", x.takeStart }, { "length", x.takeLength } }));
+        return phrase;
+    }) } });
+}
+
+VocalTrack vocalFromVar(const Args& a) {
+    VocalTrack v;
+    v.id = a.id("id");
+    v.name = a.text("name");
+    v.engine = a.text("engine");
+    v.voice = a.text("voice");
+    v.delivery = (VocalDelivery) std::max(0, deliveryNames().indexOf(a.text("delivery")));
+    v.transpose = std::clamp(a.integer("transpose"), -24, 24);
+    v.track = a.id("track");
+    std::vector<VocalPhrase> phrases;
+    readList(a["phrases"], phrases, [](const Args& x) {
+        VocalPhrase phrase;
+        phrase.id = x.id("id");
+        phrase.start = std::min(tickFrom(x, "start"), maxPhraseStart);
+        phrase.expression = std::clamp(x.number("expression", 0.5f), 0.0f, 1.0f);
+        phrase.seed = std::max(0, x.integer("seed", 1));
+        readList(x["syllables"], phrase.syllables, [](const Args& s) {
+            return Syllable { s.text("text"), s.flag("joined"), std::clamp(s.integer("start"), 0, maxPatternTicks), std::clamp(s.integer("length", ticksPerStep), 1, maxPatternTicks),
+                              std::clamp(s.integer("key", 60), 0, 127), s.text("phonemes") };
+        });
+        const Args take(x["take"]);
+        phrase.clip = take.id("clip");
+        if (phrase.clip != 0) {
+            phrase.take = take.text("made");
+            phrase.takeStart = std::clamp(take.integer("start"), -maxTick, maxTick);
+            phrase.takeLength = tickFrom(take, "length");
+        }
+        return phrase;
+    });
+    v.phrases = std::move(phrases);
+    return v;
+}
+
 /** Upgrades older documents one version at a time: add `if (version < 2) { ... }` and so on.
     Version 1 is the first, so there is nothing to upgrade yet. */
 juce::Result migrate(var& document, int version) {
@@ -201,6 +251,9 @@ void repair(Project& p) {
     noticeAll(p.automations);
     noticeAll(*p.clips);
     noticeAll(p.markers);
+    noticeAll(p.vocals);
+    for (const auto& v : p.vocals)
+        noticeAll(*v.phrases);
     for (const auto& c : p.channels)
         notice(c.instrument.id);
     for (const auto& t : p.mixer)
@@ -218,6 +271,28 @@ void repair(Project& p) {
     keepUnique(p.automations);
     keepUnique(p.clips.edit());
     keepUnique(p.markers);
+    keepUnique(p.vocals);
+    for (auto& v : p.vocals) {
+        auto& phrases = v.phrases.edit();
+        keepUnique(phrases);
+        for (auto& x : phrases) { // in order, one at a time, beginning with the first
+            auto& list = x.syllables;
+            std::stable_sort(list.begin(), list.end(), [](const Syllable& a, const Syllable& b) { return a.start < b.start; });
+            list.erase(std::unique(list.begin(), list.end(), [](const Syllable& a, const Syllable& b) { return a.start == b.start; }), list.end());
+            if (list.size() > (size_t) maxSyllables)
+                list.resize((size_t) maxSyllables);
+            const int first = list.empty() ? 0 : list.front().start;
+            for (size_t i = 0; i < list.size(); ++i) {
+                list[i].start -= first;
+                if (i > 0)
+                    list[i - 1].length = std::min(list[i - 1].length, list[i].start - list[i - 1].start);
+            }
+            if (! list.empty())
+                list.front().joined = false;
+        }
+        std::erase_if(phrases, [](const VocalPhrase& x) { return x.syllables.empty(); });
+        std::stable_sort(phrases.begin(), phrases.end(), [](const VocalPhrase& a, const VocalPhrase& b) { return a.start < b.start; });
+    }
     std::stable_sort(p.markers.begin(), p.markers.end(), [](const Marker& a, const Marker& b) { return a.tick < b.tick; });
     if (p.mixer.empty())
         p.mixer.push_back({ p.newId(), "Master", 0xff4a90c0, 1.0f, 0.0f, false, false, 0, {} });
@@ -304,6 +379,7 @@ void repair(Project& p) {
             || (c.kind == ClipKind::audio && p.findSample(c.source) == nullptr)
             || (c.kind == ClipKind::automation && p.findAutomation(c.source) == nullptr);
     });
+    edit::forgetLostTakes(p);
     edit::sortClips(p);
 }
 
@@ -350,6 +426,8 @@ var toVar(const Project& p) {
         document.getDynamicObject()->setProperty("controllers", listOf(p.controllers, [](const ControllerLink& c) {
             return makeArgs({ { "channel", c.channel }, { "controller", c.controller }, { "target", c.target }, { "param", c.param } });
         }));
+    if (! p.vocals.empty())
+        document.getDynamicObject()->setProperty("vocals", listOf(p.vocals, vocalToVar));
     return document;
 }
 
@@ -425,6 +503,7 @@ juce::Result fromVar(const var& source, Project& result) {
     readList(a["controllers"], p.controllers, [](const Args& x) {
         return ControllerLink { juce::jlimit(1, 16, x.integer("channel", 1)), juce::jlimit(0, 127, x.integer("controller")), x.id("target"), x.text("param") };
     });
+    readList(a["vocals"], p.vocals, vocalFromVar);
     repair(p);
     result = std::move(p);
     return juce::Result::ok();

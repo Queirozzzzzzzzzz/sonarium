@@ -62,6 +62,22 @@ double Project::speedOf(const Clip& c) const { return std::clamp(c.tempo > 0.0 ?
 
 const Clip* Project::findClip(Id id) const { return findById(*clips, id); }
 
+const VocalTrack* Project::findVocal(Id id) const { return findById(vocals, id); }
+
+const VocalPhrase* Project::findPhrase(Id id) const {
+    for (const auto& v : vocals)
+        if (const auto* phrase = findById(*v.phrases, id))
+            return phrase;
+    return nullptr;
+}
+
+juce::String VocalPhrase::text() const {
+    juce::String result;
+    for (const auto& s : syllables)
+        result << (result.isEmpty() ? "" : s.joined ? "-" : " ") << s.text;
+    return result;
+}
+
 const Device* Project::findDevice(Id id) const {
     for (const auto& channel : channels)
         if (channel.instrument.id == id)

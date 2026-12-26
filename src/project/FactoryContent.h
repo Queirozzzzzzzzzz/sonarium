@@ -18,6 +18,8 @@ juce::File resolve(const juce::String& path);
 juce::String pathFor(const juce::File& file);
 /** A text asset compiled into the executable, or an empty string. */
 juce::String textAsset(const juce::String& fileName);
+/** Any asset compiled into the executable, or an empty block. */
+juce::MemoryBlock asset(const juce::String& fileName);
 }
 
 /** %APPDATA%/Sonarium, or the folder given by the SONARIUM_DATA environment variable. */

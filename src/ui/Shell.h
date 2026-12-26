@@ -8,7 +8,7 @@
 
 namespace sonarium {
 
-enum class PanelType { channelRack, pianoRoll, playlist, mixer, browser };
+enum class PanelType { channelRack, pianoRoll, playlist, mixer, browser, vocals };
 
 /** What panels need from the main window. */
 class Shell {

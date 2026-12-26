@@ -65,6 +65,7 @@ static var lookUp(const Project& project, const String& reference, String& probl
     if (kind == "sample") return idOf(project.samples, "sample");
     if (kind == "automation") return idOf(project.automations, "automation");
     if (kind == "marker") return idOf(project.markers, "marker");
+    if (kind == "vocal") return idOf(project.vocals, "vocal track");
     if (kind == "preset") {
         std::vector<Presets::Preset> all;
         for (const auto& type : deviceTypes())

@@ -40,6 +40,15 @@
 - **Knob movements** while the song plays become automation clips. So does the pitch wheel of a MIDI keyboard, for the selected channel.
   Recording over an older curve replaces just that part.
 
+## Vocals
+
+- Sonarium can rap, sing and speak lyrics. The voices are installed once with the script install_vocals.ps1; Options > Vocal engines shows what is there.
+- **Start:** open the Vocals window (F3), add a vocal track with the plus, press Lyrics and write one line for each phrase. Hyphens divide a word into syllables: le-ga-cy.
+- **Rhythm:** begin with even syllables, or let the words take the notes of a channel. Drag a syllable to change its time and pitch, its right edge to change its length. Shift moves the whole phrase.
+- **Render** makes the audio of everything that is new or was changed, while you go on working. The takes are audio clips in the playlist, and effects go on their mixer track.
+- **New take** renders the selected phrases once more, with a different result. The light of a phrase is green when it is ready and yellow when it was changed since.
+- **A word sounds wrong?** Select it and write its sounds, such as L EH1 G AH0 S IY0.
+
 ## MIDI devices
 
 - A MIDI device works as soon as it is plugged in. Options > Settings > Audio and MIDI can switch it off.

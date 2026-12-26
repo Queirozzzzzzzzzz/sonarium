@@ -54,8 +54,15 @@ struct FuzzTests : juce::UnitTest {
             if (name == "target" && command == "mixer.send") return anyOf(project.mixer);
             if (name == "target") return chance(0.1f) ? 0 : chance(0.4f) ? anyOf(project.channels) : chance(0.4f) ? anyOf(project.mixer) : device();
             if (name == "source") return chance(0.6f) ? anyOf(project.patterns) : chance(0.5f) ? anyOf(project.samples) : anyOf(project.automations);
+            if (name == "vocal") return anyOf(project.vocals);
+            if (name == "phrase") return phrase();
             if (name == "id") return command.startsWith("clips") ? anyOf(*project.clips) : noteId();
             return 0;
+        }
+
+        Id phrase() {
+            const auto* v = project.findVocal(anyOf(project.vocals));
+            return v == nullptr ? 0 : anyOf(*v->phrases);
         }
 
         double number(const Param& p) {
@@ -97,6 +104,14 @@ struct FuzzTests : juce::UnitTest {
                     chosen.add(list[chance(0.03f) ? below(list.size()) : below(p.name == "notes" ? 7 : p.name == "steps" ? 4 : p.name == "pitch" ? 2 : 3)]);
                 return chosen.joinIntoString(" ");
             }
+            if (p.name == "voice")
+                return chance(0.9f) ? "am_puck" : "nobody";
+            if (p.name == "pronounce")
+                return chance(0.7f) ? juce::String() : chance(0.5f) ? "legacy = L EH1 G AH0 S IY0" : "legacy = X";
+            if (p.name == "text") { // lyrics
+                static const juce::StringArray lines { "one two", "le-ga-cy", "red,", "fire a-gain", "- -- -", "[00:12.50]one\n[00:14]two three", "[ar:x]\nxqzv 42" };
+                return lines[below(lines.size())];
+            }
             if (p.name == "path" || p.name == "sample")
                 return chance(0.8f) ? "factory:Drums/Sound " + juce::String(below(6)) + ".wav" : "C:/none/" + juce::String(below(4)) + ".wav";
             static const juce::StringArray texts { "", "A", "Loud \"quoted\" {name}", juce::CharPointer_UTF8("S\xc3\xa3o \xe2\x99\xab"), "../..\\x", "  " };
@@ -118,7 +133,7 @@ struct FuzzTests : juce::UnitTest {
             }
             juce::Array<var> list;
             for (int i = below(p.name == "points" ? 9 : 5); i >= 0; --i)
-                list.add(p.items.empty() ? var(command.startsWith("clips") ? anyOf(*project.clips) : noteId()) : arguments(command, p.items));
+                list.add(p.items.empty() ? var(command.startsWith("clips") ? anyOf(*project.clips) : command.startsWith("vocal") ? phrase() : noteId()) : arguments(command, p.items));
             return list;
         }
 

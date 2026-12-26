@@ -159,6 +159,49 @@ struct ControllerLink {
     bool operator==(const ControllerLink&) const = default;
 };
 
+/** One syllable of a line, with its note. */
+struct Syllable {
+    juce::String text;       // as written, with punctuation: "red,"
+    bool joined = false;     // goes on with the word of the syllable before it
+    int start = 0, length = ticksPerStep; // from the start of the phrase
+    int key = 60;
+    juce::String phonemes;   // on the first syllable of a word: its pronunciation in ARPAbet, if not that of the dictionary
+    int end() const { return start + length; }
+    bool operator==(const Syllable&) const = default;
+};
+
+/** One line of lyrics. The audio made from it is an ordinary clip. */
+struct VocalPhrase {
+    Id id = 0;
+    int start = 0;
+    std::vector<Syllable> syllables; // sorted by start, one at a time
+    float expression = 0.5f;         // how far the voice moves away from an even tone
+    int seed = 1;                    // another seed is another take
+    Id clip = 0;                     // the current take on the playlist; 0 for none
+    juce::String take;               // what that take was made from, see Vocals::fingerprint
+    int takeStart = 0, takeLength = 0; // ticks: where the clip was put, to tell whether it was moved or cut since
+
+    int length() const { return syllables.empty() ? 0 : syllables.back().end(); }
+    int end() const { return start + length(); }
+    juce::String text() const;
+    bool operator==(const VocalPhrase&) const = default;
+};
+
+enum class VocalDelivery { rap, sung, spoken };
+
+/** A voice and what it sings. How it is calculated is a setting of the computer and not of the project. */
+struct VocalTrack {
+    Id id = 0;
+    juce::String name;
+    juce::String engine, voice; // see vocals/VocalEngine.h; unknown ones are kept
+    VocalDelivery delivery = VocalDelivery::rap;
+    int transpose = 0;          // semitones
+    Id track = 0;               // playlist track for the takes
+    Cow<std::vector<VocalPhrase>> phrases; // sorted by start
+    bool operator==(const VocalTrack&) const = default;
+};
+constexpr int maxSyllables = 200, maxPhraseStart = maxTick - maxPatternTicks; // a phrase is not longer than a pattern can be
+
 struct Project {
     juce::String title, author;
     double bpm = 120.0;
@@ -178,6 +221,7 @@ struct Project {
     Cow<std::vector<Clip>> clips; // sorted by start
     std::vector<Marker> markers;  // sorted by tick
     std::vector<ControllerLink> controllers;
+    std::vector<VocalTrack> vocals;
 
     Id nextId = 1;
     Id newId() { return nextId++; }
@@ -193,6 +237,8 @@ struct Project {
     const PlaylistTrack* findTrack(Id) const;
     const Automation* findAutomation(Id) const;
     const Clip* findClip(Id) const;
+    const VocalTrack* findVocal(Id) const;
+    const VocalPhrase* findPhrase(Id) const;
     const Device* findDevice(Id) const; // instruments and effects
     /** The send of a mixer track that is automated as `param` (see sendParam), or nullptr. */
     const Send* findSend(Id track, const juce::String& param) const;

@@ -18,13 +18,13 @@ add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/utf-8;/Zc:__cplusplus;/MP>")
 include(cmake/Juce.cmake)
 
 # Factory sounds and artwork are compiled into the executables.
-file(GLOB_RECURSE SONARIUM_ASSETS CONFIGURE_DEPENDS assets/factory/*.wav assets/factory/*.json assets/art/*.svg assets/demo/*.json assets/templates/*.json assets/presets/*.json docs/GUIDE.md)
+file(GLOB_RECURSE SONARIUM_ASSETS CONFIGURE_DEPENDS assets/factory/*.wav assets/factory/*.json assets/art/*.svg assets/demo/*.json assets/templates/*.json assets/presets/*.json assets/vocals/*.json assets/vocals/*.z docs/GUIDE.md)
 juce_add_binary_data(sonarium_assets NAMESPACE assets HEADER_NAME SonariumAssets.h SOURCES ${SONARIUM_ASSETS})
 
 # Everything that does not draw: model, commands, persistence, audio engine.
 file(GLOB_RECURSE SONARIUM_CORE_SOURCES CONFIGURE_DEPENDS
     src/shared/*.cpp src/core/*.cpp src/commands/*.cpp src/project/*.cpp
-    src/audio/*.cpp src/midi/*.cpp src/ai/*.cpp src/app/*.cpp)
+    src/audio/*.cpp src/midi/*.cpp src/ai/*.cpp src/app/*.cpp src/vocals/*.cpp)
 add_library(sonarium_core STATIC ${SONARIUM_CORE_SOURCES})
 target_include_directories(sonarium_core PUBLIC src)
 target_compile_options(sonarium_core PRIVATE /W4)
@@ -76,7 +76,7 @@ target_sources(SonariumTests PRIVATE ${SONARIUM_TEST_SOURCES})
 target_link_libraries(SonariumTests PRIVATE sonarium_ui)
 target_link_options(SonariumTests PRIVATE /STACK:16777216) # tests keep many whole sessions as local variables
 # One entry per category, so that ctest can run them in parallel.
-foreach(category Commands Project Midi Engine Devices Render Realtime Session Plugins Fuzz Ui)
+foreach(category Commands Project Midi Engine Devices Render Realtime Session Plugins Fuzz Ui Vocals)
     add_test(NAME ${category} COMMAND SonariumTests ${category})
     set_tests_properties(${category} PROPERTIES ENVIRONMENT "SONARIUM_DATA=${CMAKE_BINARY_DIR}/test-data/${category}")
 endforeach()

@@ -4,6 +4,7 @@
 #include "core/Scales.h"
 #include "project/MidiFiles.h"
 #include "project/ProjectFile.h"
+#include "vocals/VocalEngine.h"
 
 #include <juce_dsp/juce_dsp.h>
 
@@ -117,6 +118,20 @@ var summary(const Project& p) {
     set(result, "patterns", patterns);
     set(result, "mixer", mixer);
     set(result, "tracks", tracks);
+    if (! p.vocals.empty()) {
+        List vocals;
+        for (const auto& v : p.vocals) {
+            List phrases;
+            for (const auto& x : *v.phrases) {
+                static const char* const states[] = { "no take", "outdated take", "ready" };
+                phrases.add(String(x.id) + ": bars " + barsText(p, x.start, x.end()) + ": " + x.text() + " (" + states[(int) Vocals::stateOf(p, v, x)] + ")");
+            }
+            const auto* track = p.findTrack(v.track);
+            vocals.add(makeArgs({ { "id", v.id }, { "name", v.name }, { "engine", v.engine }, { "voice", v.voice }, { "delivery", deliveryNames()[(int) v.delivery] },
+                                  { "track", track != nullptr ? track->name : String() }, { "phrases", phrases } }));
+        }
+        set(result, "vocals", vocals);
+    }
     return result;
 }
 
@@ -354,6 +369,23 @@ void checkArrangement(const Project& p, List& errors, List& warnings, const var&
             warnings.add("Automation '" + a.name + "' is not in the playlist");
     for (const auto id : ProjectFile::missingSamples(p))
         errors.add("The audio file of '" + p.findSample(id)->name + "' is missing: " + p.findSample(id)->path);
+
+    for (const auto& v : p.vocals) {
+        int without = 0, outdated = 0;
+        juce::StringArray unknown;
+        for (const auto& x : *v.phrases) {
+            const auto state = Vocals::stateOf(p, v, x);
+            without += state == Vocals::State::empty;
+            outdated += state == Vocals::State::outdated;
+            unknown.mergeArray(Vocals::unknownWords(x));
+        }
+        if (without > 0)
+            warnings.add("Vocals '" + v.name + "': " + String(without) + " phrases have no audio yet. Render them with SonariumCli vocals render");
+        if (outdated > 0)
+            warnings.add("Vocals '" + v.name + "': " + String(outdated) + " phrases were changed after they were rendered");
+        if (! unknown.isEmpty())
+            warnings.add("Vocals '" + v.name + "': nobody knows how to say " + unknown.joinIntoString(", ") + ". Use 'pronounce' in vocal.setPhrase");
+    }
 
     const auto* scale = findScale(p.scale);
     std::map<int, std::set<std::tuple<Id, int, int>>> bars; // what each bar plays

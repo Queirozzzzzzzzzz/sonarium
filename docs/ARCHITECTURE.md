@@ -20,6 +20,7 @@ interface (ui/, modules/)      scripts, AI agents (ai/, cli/)
 | `src/core` | project model, store, device and parameter types | shared |
 | `src/commands` | the command registry, by domain | core |
 | `src/project` | JSON format, files, MIDI files, factory content, presets | core, commands |
+| `src/vocals` | optional vocal engines: phonemes, timing, jobs in a second process, cache ([VOCALS.md](VOCALS.md)) | core, project |
 | `src/audio` | engine, instruments, effects, plugins, recording, export | core |
 | `src/ai` | command scripts, descriptions for agents, project reports | commands, project, audio |
 | `src/app` | `Session`: everything behind the interface | all above |
@@ -79,6 +80,9 @@ not switched off. Tests use a made-up device type, so they never touch real devi
 **MIDI input** (`AudioHost`): notes go to the selected channel, and end on the channel they began on. The pedal
 is handled before the engine. Controllers are queued for the message thread, where `Session` turns them into
 ordinary commands through `Project::controllers`.
+
+**Vocals** (`vocals`, `app/VocalJob`): phrases with syllables and notes are part of the project. `VocalRenderer` turns them into audio files in a second
+process (the program started with `--generate`), as the plugin scan does; `VocalJob` places each with the command `vocal.setTake`. The engine only ever sees audio clips.
 
 **Templates** (`app/Templates`): the demo song and the factory templates are command scripts in `assets/`,
 written by `scripts/make_*.py`. The user's templates are project files.

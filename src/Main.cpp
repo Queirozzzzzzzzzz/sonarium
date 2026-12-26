@@ -35,6 +35,11 @@ public:
             quit();
             return;
         }
+        if (const auto code = Generation::runWorkerProcess(getCommandLineParameterArray())) {
+            setApplicationReturnValue(*code);
+            quit();
+            return;
+        }
         const Options options(getCommandLineParameterArray());
         juce::LookAndFeel::setDefaultLookAndFeel(&look);
         FactoryContent::unpack();

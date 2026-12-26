@@ -1,5 +1,7 @@
 #pragma once
 
+#include "vocals/VocalRenderer.h"
+
 #include <juce_data_structures/juce_data_structures.h>
 
 namespace sonarium {
@@ -27,6 +29,15 @@ public:
 
     int autosaveMinutes() const { return file.getIntValue("autosaveMinutes", 2); }
     void setAutosaveMinutes(int minutes) { file.setValue("autosaveMinutes", minutes); }
+
+    /** How vocals are calculated on this computer. */
+    VocalSettings vocalSettings() const {
+        return { file.getValue("vocalBackend", "auto"), (VocalSettings::Quality) std::max(0, VocalSettings::qualityNames().indexOf(file.getValue("vocalQuality"))) };
+    }
+    void setVocalSettings(const VocalSettings& s) {
+        file.setValue("vocalBackend", s.backend);
+        file.setValue("vocalQuality", VocalSettings::qualityNames()[(int) s.quality]);
+    }
 
     /** For values that only one component cares about, such as layouts. */
     juce::PropertiesFile& values() { return file; }

@@ -1,0 +1,28 @@
+{
+  "comment": "Read by Sonarium and by scripts/install_vocals.ps1. Sizes and checksums are pinned: a file that differs is not used. 'memory' is what a job needs free, in MB.",
+  "runtimeVersion": "0.9.9",
+  "runtimes": [
+    { "id": "cpu", "name": "Processor", "backend": "cpu", "folder": "cpu-portable", "licence": "Apache-2.0",
+      "files": [ { "name": "audio-v0.9.9-lib-windows-x64-cpu-portable.zip", "bytes": 20238460, "sha256": "c840d7ec02983597be12f9362af2d3552f7353795788d3b5504f2059496e7fe8",
+                   "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.9/audio-v0.9.9-lib-windows-x64-cpu-portable.zip" } ] },
+    { "id": "vulkan", "name": "Graphics card (Vulkan)", "backend": "vulkan", "folder": "vulkan-portable", "licence": "Apache-2.0",
+      "files": [ { "name": "audio-v0.9.9-lib-windows-x64-vulkan-portable.zip", "bytes": 37539093, "sha256": "dc7f26aae76fb0bb75e70c136e607ad21b472e71d5abb80aa5266b2ce05d8935",
+                   "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.9/audio-v0.9.9-lib-windows-x64-vulkan-portable.zip" } ] },
+    { "id": "cuda", "name": "NVIDIA graphics card (CUDA)", "backend": "cuda", "folder": "cuda13.3", "licence": "Apache-2.0; the CUDA libraries are NVIDIA's, free but not open source",
+      "files": [ { "name": "audio-v0.9.9-lib-windows-x64-cuda13.3.zip", "bytes": 267708358, "sha256": "6634a1fb4e8307b5875fa385bb0213dd8b7fa46dc2ce46adda5d16d580bd678d",
+                   "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.9/audio-v0.9.9-lib-windows-x64-cuda13.3.zip" },
+                 { "name": "audio-v0.9.9-cudart-windows-x64-cuda13.3.zip", "bytes": 575457454, "sha256": "a93baa4b3807e32eac5aa7024fbaff2a7a4091d1b65cfac15b84e91382375c89",
+                   "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.9/audio-v0.9.9-cudart-windows-x64-cuda13.3.zip" } ] }
+  ],
+  "models": [
+    { "id": "kokoro", "name": "Kokoro 82M", "engine": "kokoro", "precision": "q8", "licence": "Apache-2.0", "memory": 900, "videoMemory": 700,
+      "files": [ { "name": "kokoro-82m-q8_0.gguf", "bytes": 189550976, "sha256": "9a4ca6176460cdc8c7845b804c0bbe85a4791ee3ffff568a3fdadbb708c63f47",
+                   "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/Kokoro-82M-GGUF/kokoro-82m-q8_0.gguf" } ] },
+    { "id": "soulx", "name": "SoulX-Singer", "engine": "soulx", "precision": "q8", "licence": "Apache-2.0", "memory": 3200, "videoMemory": 3000,
+      "files": [ { "name": "soulx-singer-q8_0.gguf", "bytes": 1173681632, "sha256": "c146c09427f88202db37a71869cdd498e6c0e92fa2cd08065bd5c2f735eb82fd",
+                   "url": "https://huggingface.co/audio-cpp/SoulX-Singer-GGUF/resolve/ded36295f789661e590e4bf6ad49a25470cf830d/SoulX-Singer-GGUF/soulx-singer-q8_0.gguf" } ] },
+    { "id": "soulx-f16", "name": "SoulX-Singer, full precision", "engine": "soulx", "precision": "f16", "licence": "Apache-2.0", "memory": 3800, "videoMemory": 3500,
+      "files": [ { "name": "soulx-singer-f16.gguf", "bytes": 1536394464, "sha256": "1b346c8b61b0bc2655dfb48ef8b52f58f4692d247c81230808f8addf057edc3b",
+                   "url": "https://huggingface.co/audio-cpp/SoulX-Singer-GGUF/resolve/ded36295f789661e590e4bf6ad49a25470cf830d/SoulX-Singer-GGUF/soulx-singer-f16.gguf" } ] }
+  ]
+}

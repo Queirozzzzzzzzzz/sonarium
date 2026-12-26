@@ -28,6 +28,13 @@ struct Session {
     }
 };
 
+/** Uses the vocal engines in the folder that SONARIUM_VOCALS names, while it exists. Never delete anything meanwhile. */
+struct InstalledEngines {
+    static inline juce::String folder; // as it was when the program started
+    InstalledEngines() { _wputenv_s(L"SONARIUM_VOCALS", folder.toWideCharPointer()); }
+    ~InstalledEngines() { _wputenv_s(L"SONARIUM_VOCALS", L""); }
+};
+
 /** A folder that is deleted at the end of the test. */
 struct TemporaryFolder {
     juce::File folder = juce::File::getSpecialLocation(juce::File::tempDirectory)

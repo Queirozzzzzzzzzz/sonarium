@@ -186,6 +186,7 @@ TopBar::TopBar(Shell& s, juce::MenuBarModel& model) : Panel(s), menu(&model) {
         { PanelType::pianoRoll, Icon::pianoRoll, "Piano roll (F7)", app::showPianoRoll },
         { PanelType::browser, Icon::browser, "Browser (F8)", app::showBrowser },
         { PanelType::mixer, Icon::mixer, "Mixer (F9)", app::showMixer },
+        { PanelType::vocals, Icon::microphone, "Vocals (F3)", app::showVocals },
     };
     for (const auto& [type, icon, tip, id] : buttons) {
         auto b = std::make_unique<ToolButton>(tip, icon, tip);
@@ -333,7 +334,7 @@ void TopBar::resized() {
     auto arrows = r.removeFromLeft(18).withSizeKeepingCentre(18, 38);
     previousPattern.setBounds(arrows.removeFromTop(19));
     nextPattern.setBounds(arrows);
-    middle(pattern, juce::jlimit(70, 130, r.getWidth() - (showHistory ? 470 : 364)), 28);
+    middle(pattern, juce::jlimit(70, 130, r.getWidth() - (showHistory ? 506 : 400)), 28);
     middle(addPattern, 27, 27);
 
     auto masterArea = r.removeFromRight(130);
@@ -349,8 +350,9 @@ void TopBar::resized() {
         r.removeFromRight(8);
     }
     r.removeFromLeft(6);
-    for (auto type : { PanelType::playlist, PanelType::channelRack, PanelType::pianoRoll, PanelType::browser, PanelType::mixer }) {
-        panels[type]->setBounds(r.removeFromLeft(36).withSizeKeepingCentre(34, 34));
+    const int each = juce::jmin(36, r.getWidth() / 6);
+    for (auto type : { PanelType::playlist, PanelType::channelRack, PanelType::pianoRoll, PanelType::browser, PanelType::mixer, PanelType::vocals }) {
+        panels[type]->setBounds(r.removeFromLeft(each).withSizeKeepingCentre(each - 2, 34));
     }
 }
 

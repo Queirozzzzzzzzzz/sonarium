@@ -37,6 +37,10 @@ UTF-8 JSON, written by `src/project/ProjectSerializer.cpp`. `SonariumCli inspect
 - Hosted plugins have `type` "plugin" with `pluginId`, `pluginName` and `pluginState` (text).
 - `controllers` (only when there are any): `{ "channel": 1, "controller": 21, "target": 11, "param": "cutoff" }`, a knob of a MIDI
   device that moves a parameter, named as in automation.
+- `vocals` (only when there are any): `{ "id", "name", "engine": "soulx", "voice": "am_michael", "delivery": "rap", "transpose": 0, "track": 14, "phrases": [ … ] }`.
+  A phrase: `{ "id", "start", "expression", "seed", "syllables": [ { "text": "Pha", "start": 0, "length": 720, "key": 57 }, { "text": "raoh's", "joined": true, … } ] }`; syllables
+  count from the start of the phrase, `joined` continues the word before, `phonemes` (on its first syllable) replaces the dictionary. `take`, once rendered:
+  `{ "clip", "made", "start", "length" }`: the audio clip, a fingerprint of what it was made from, and where it was put.
 - Sample paths: `factory:` + name, relative to the project file, or absolute.
 
 Readers fill in missing values, clamp numbers and drop dangling references, so a slightly wrong file still

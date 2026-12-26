@@ -29,6 +29,11 @@ mouse gestures, recording and plugins. F1 lists every shortcut and lets you chan
 Windows 7 Aero mode is on at first; switch it in the View menu. **View > Black theme** replaces the glass with a flat,
 modern look in black.
 
+## Vocals (optional)
+
+Sonarium can rap, sing and speak your lyrics with AI voices that run on your computer, offline. `install_vocals.ps1` downloads the
+free engines once (about 1.4 GB); then open the Vocals window (F3). See [Vocals](docs/VOCALS.md) for licences, speed and limits.
+
 ## Build
 
 Needs Visual Studio 2022 Build Tools with the C++ workload (which includes CMake and Ninja), Git, and
@@ -42,6 +47,6 @@ scripts\build.ps1 -Package   # and create dist\Sonarium-<version>-win64.zip
 
 ## Documentation
 
-[Guide](docs/GUIDE.md) · [Architecture](docs/ARCHITECTURE.md) · [Features](docs/FEATURES.md) · [Roadmap](docs/ROADMAP.md) ·
+[Guide](docs/GUIDE.md) · [Vocals](docs/VOCALS.md) · [Architecture](docs/ARCHITECTURE.md) · [Features](docs/FEATURES.md) · [Roadmap](docs/ROADMAP.md) ·
 [Design system](docs/DESIGN_SYSTEM.md) · [Decisions](docs/DECISIONS.md) · [Testing](docs/TESTING.md) ·
 [AI integration](docs/AI_INTEGRATION.md) · [Project format](docs/PROJECT_FORMAT.md) · [Progress](docs/PROGRESS.md)

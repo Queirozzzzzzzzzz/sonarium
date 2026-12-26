@@ -46,6 +46,18 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 | Factory sounds | Done | 44, all synthesized for Sonarium by `scripts/make_factory_samples.py` |
 | Swing | Done | Global |
 
+## Vocals
+
+| Feature | State | Notes |
+|---|---|---|
+| Rapped, sung and spoken vocals, offline | Done | Two optional engines, 20 English voices; [VOCALS.md](VOCALS.md). Heard by one person: acceptable, with little expression or personality |
+| Fast rap, up to about 10 syllables per second | Done | Dense lines are performed slower and tightened onto the beat. It sounds like slower rap sped up, and some words are slurred |
+| Lyrics: typed, pasted, from .txt and .lrc files, or on the notes of a channel | Done | Hyphens divide syllables; no text generator |
+| Editing time, length, pitch, pronunciation and expression of each phrase | Done | Vocals window (F3) |
+| Rendering in the background with progress and cancel; finished phrases are kept | Done | In a process of its own |
+| Takes as audio clips with mixer effects and automation | Done | Changed phrases are shown as outdated |
+| Processor, Vulkan or CUDA, chosen automatically or by hand | Partial | **CUDA is untested**: no NVIDIA card was available |
+
 ## Files
 
 | Feature | State | Notes |
@@ -76,7 +88,7 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 | MIDI in and out, stems and dry runs from the command line | Done | `SonariumCli run --import --midi --stems` |
 | Report on faults, loudness, frequency balance, bass conflicts, compression and arrangement | Done | `SonariumCli check`. Measurements, not a judgement of the music |
 | Example song written through the interface | Done | `examples/pharaohs-legacy`: 96 bars, lyrics with times, vocal guide |
-| Singing or speech synthesis | Not started | [ROADMAP.md](ROADMAP.md) |
+| Vocals from lyrics and notes, rendered from the command line | Done | `vocal.write`, `SonariumCli vocals render` |
 | Inspecting and rendering without the interface | Done | Includes VST3 plugins |
 | Inference, chat, generation | Not started | Design in [AI_INTEGRATION.md](AI_INTEGRATION.md) |
 
@@ -93,5 +105,7 @@ by a checked run. Nothing in the interface is a placeholder: what is missing her
 - One time signature per project.
 - Recording notes does not record the pitch wheel. Record it afterwards with "Record knob movements" while the song plays.
 - The mixer runs on one processor core.
+- Vocals: English only, preset voices only, nothing above 12 kHz, some syllables are slurred, fast rap
+  sounds sped up and delivery is flat ([VOCALS.md](VOCALS.md#what-a-listener-said)).
 - Undo history is not saved with the project.
 - Not tested: how it sounds and feels to a person, ASIO, commercial plugins, real microphones and MIDI keyboards.
